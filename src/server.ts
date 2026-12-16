@@ -4,6 +4,7 @@ import { createInbox } from "./core/inbox.ts";
 import { createPlans } from "./core/plans.ts";
 import { createAttention } from "./core/attention.ts";
 import { createTracker } from "./core/tracker.ts";
+import { createWaker } from "./core/waker.ts";
 import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
@@ -28,6 +29,8 @@ export type ServerOptions = {
   now?: () => Date;
   /** กระจก todo push timings / machine name; pushing itself is switched on via /api/remote. */
   remote?: RemoteOptions;
+  /** How long a wake-up command may run before it counts as started (tests). */
+  wakeTimeoutMs?: number;
 };
 
 export type RunningServer = {
@@ -45,6 +48,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const plans = createPlans(db, board, desk, options.now);
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
+  createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 

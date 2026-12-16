@@ -226,8 +226,8 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
   /**
    * The owner sends the plan back with a comment. The Agent reads it with
    * `get_plan` and answers with `revise_plan`.
-   * Ticket 09 hooks in here: wake the plan's Agent (its `dispatch`, e.g.
-   * `openbot-cli run`) with the comment, on the `plan.revising` change.
+   * The `plan.revising` change wakes the plan's Agent through its dispatch
+   * (`src/core/waker.ts`).
    */
   function sendBack(id: unknown, body: Record<string, unknown>): Plan {
     rejectUnknownKeys(body, ["comment"], "ความเห็น");
