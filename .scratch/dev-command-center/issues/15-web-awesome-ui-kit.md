@@ -4,7 +4,9 @@
 
 เป็น prefactor: ทำหลัง ticket ที่กำลังแก้หน้าเว็บอยู่ merge แล้ว เพื่อย้ายครั้งเดียวโดยไม่ชนกัน และก่อน ticket UI ที่ยังไม่เริ่ม (04, 05, 10)
 
-**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 03 — Agent + MCP endpoint + Activity, 06 — รอคุณ (Inbox), 08 — อัปเดตสด (SSE)
+**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 03 — Agent + MCP endpoint + Activity
+
+(2026-12-16: เจ้าของให้เริ่มทันที ไม่รอ 06 / 08 — หน้าเว็บของ 06, 08, 13 ที่ merge ตามมาให้ ticket นี้ย้ายด้วยตอน merge integration tip)
 
 **Status:** ready-for-agent
 

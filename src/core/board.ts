@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { HEALTHS, PHASES, type Actor, type Health, type Links, type Phase, type Project } from "./domain.ts";
+import { HEALTHS, PHASES, type Actor, type Health, type Links, type Phase, type Project, type Ticket } from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
+import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
 /**
  * Board Core — the one module that owns the domain rules.
@@ -72,6 +73,8 @@ export function createBoard(
   db: Database,
   now: () => Date = () => new Date(),
   recordActivity: ActivityRecorder = () => {},
+  /** Every write publishes here; see changes.ts. */
+  changes: ChangeFeed = createChangeFeed(now),
 ) {
   const tickets = createTicketRules(db, now, recordActivity);
 
@@ -155,7 +158,9 @@ export function createBoard(
       createdAt: stamp,
       updatedAt: stamp,
     });
-    return getProject(code);
+    const project = getProject(code);
+    changes.publish({ type: "project.created", project: code, data: project });
+    return project;
   }
 
   /**
@@ -199,7 +204,16 @@ export function createBoard(
       const text = describeProjectEdit(row, fields);
       if (text) recordActivity({ project: row.code, text });
     }
-    return getProject(row.code);
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
+  /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
+  function ticketChanged(type: "ticket.created" | "ticket.updated", ticket: Ticket): Ticket {
+    changes.publish({ type, project: ticket.project, data: ticket });
+    changes.publish({ type: "project.updated", project: ticket.project, data: getProject(ticket.project) });
+    return ticket;
   }
 
   return {
@@ -209,8 +223,11 @@ export function createBoard(
     updateProject,
     listTickets: tickets.listTickets,
     getTicket: tickets.getTicket,
-    createTicket: tickets.createTicket,
-    updateTicket: tickets.updateTicket,
+    createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
+      ticketChanged("ticket.created", tickets.createTicket(...args)),
+    updateTicket: (...args: Parameters<typeof tickets.updateTicket>) =>
+      ticketChanged("ticket.updated", tickets.updateTicket(...args)),
+    changes,
   };
 }
 

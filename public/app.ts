@@ -11,7 +11,8 @@ import {
   type TicketSummary,
 } from "../src/core/domain.ts";
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
-import { agentViews, initAgents, renderActivityEntry } from "./agents.ts";
+import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgents } from "./agents.ts";
+import { connectLive, createRenderGuard } from "./live.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -230,7 +231,7 @@ const COLUMNS: { status: TicketStatus; shows: TicketStatus[] }[] = [
   { status: "done", shows: ["done"] },
 ];
 
-async function loadProjectPage(code: string) {
+async function loadProjectPage(code: string, live = false) {
   try {
     const [{ project }, { tickets }, { activity }] = await Promise.all([
       api<{ project: Project }>(`/api/projects/${encodeURIComponent(code)}`),
@@ -242,6 +243,11 @@ async function loadProjectPage(code: string) {
   } catch (err) {
     if (state.page?.code !== code) return;
     state.page = { ...state.page, error: err instanceof Error ? err.message : String(err) };
+  }
+  if (live) {
+    liveRender();
+    liveRenderTicket();
+    return;
   }
   render();
   if (ticketDialog.open && openRef) renderTicketDialog();
@@ -747,15 +753,63 @@ $("themeBtn").addEventListener("click", () => {
 
 /* ===== Boot ===== */
 
-async function load() {
+async function load(live = false) {
   try {
     state.projects = (await api<{ projects: Project[] }>("/api/projects")).projects;
     state.loadError = "";
   } catch (err) {
     state.loadError = err instanceof Error ? err.message : String(err);
   }
-  render();
+  if (live) liveRender();
+  else render();
+}
+
+/* ===== Live updates ===== */
+
+/** Re-render for a pushed change, without wiping a field being typed in or a drag. */
+const liveRender = createRenderGuard(() => $("mainView"), render);
+/** Same for the open Ticket dialog: wait until focus leaves its fields. */
+const liveRenderTicket = createRenderGuard(
+  () => ticketDialog,
+  () => ticketDialog.open && openRef && renderTicketDialog(),
+);
+
+function applyProjectChange(project: Project) {
+  const i = state.projects.findIndex((p) => p.code === project.code);
+  if (i === -1) state.projects.push(project);
+  else state.projects[i] = project;
+}
+
+/** One write can push several changes (Ticket + ระบบ + Activity); refetch the ระบบ page once. */
+let pageRefetch: ReturnType<typeof setTimeout> | undefined;
+function refetchPageSoon(code: string) {
+  clearTimeout(pageRefetch);
+  pageRefetch = setTimeout(() => state.page?.code === code && loadProjectPage(code, true), 50);
+}
+
+function setLive(online: boolean) {
+  const el = $("liveStatus");
+  el.dataset.online = String(online);
+  el.title = online ? "อัปเดตสด" : "ขาดการเชื่อมต่อ — กำลังเชื่อมต่อใหม่";
+  el.lastElementChild!.textContent = online ? "สด" : "กำลังเชื่อมต่อใหม่…";
 }
 
 onRoute();
-initAgents({ render, toast, projects: () => state.projects, currentViewId: () => currentView().id });
+initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => currentView().id });
+connectLive({
+  change(change) {
+    if (change.toast) toast(change.toast);
+    if (change.type.startsWith("project.") && change.data) {
+      applyProjectChange(change.data as Project);
+      if (!state.page) liveRender();
+    }
+    if (state.page && change.project === state.page.code) refetchPageSoon(state.page.code);
+    onAgentChange(change);
+  },
+  resync() {
+    if (state.page) loadProjectPage(state.page.code, true);
+    load(true);
+    resyncAgents();
+  },
+  status: setLive,
+});

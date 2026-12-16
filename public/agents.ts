@@ -8,6 +8,7 @@ import {
   type AgentStatus,
 } from "../src/core/agent-domain.ts";
 import type { Project } from "../src/core/domain.ts";
+import type { PublishedChange } from "../src/core/changes.ts";
 
 /**
  * Agents page, connect-an-Agent dialog and the Activity feed.
@@ -17,6 +18,8 @@ import type { Project } from "../src/core/domain.ts";
 export type AgentsContext = {
   /** Re-render the current view. */
   render(): void;
+  /** Re-render for a pushed change; waits while the owner is typing or dragging. */
+  liveRender(): void;
   toast(message: string): void;
   projects(): Project[];
   currentViewId(): string;
@@ -101,8 +104,8 @@ async function loadActivity() {
   state.activity = (await api<{ activity: ActivityEntry[] }>(`/api/activity?${q}`)).activity;
 }
 
-/** Refresh what the visible view needs, then re-render. */
-async function refresh() {
+/** Refresh what the visible view needs, then re-render (`live`: through the render guard). */
+async function refresh(live: boolean | Event = false) {
   const view = ctx.currentViewId();
   if (view !== "agents" && view !== "activity") return;
   try {
@@ -112,7 +115,8 @@ async function refresh() {
   } catch (err) {
     state.error = err instanceof Error ? err.message : String(err);
   }
-  ctx.render();
+  if (live === true) ctx.liveRender();
+  else ctx.render();
 }
 
 export function initAgents(context: AgentsContext) {
@@ -121,11 +125,47 @@ export function initAgents(context: AgentsContext) {
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
   window.addEventListener("hashchange", refresh);
-  // Heartbeats age in real time; keep the visible view current.
+  // Changes arrive live (onAgentChange). Only the passage of time is not pushed:
+  // an Agent turns ออฟไลน์ after 15 min without a heartbeat, and "n นาทีที่แล้ว" ages.
   setInterval(() => {
-    if (!document.hidden && !connect.dialog.open) refresh();
-  }, 15_000);
+    if (!document.hidden) refresh(true);
+  }, 60_000);
   refresh();
+}
+
+/** Apply a pushed change to what this page shows. */
+export function onAgentChange(change: PublishedChange) {
+  if (change.type === "agent.changed") {
+    const agent = change.data as Agent;
+    const i = state.agents.findIndex((a) => a.id === agent.id);
+    if (i === -1) state.agents.push(agent);
+    else state.agents[i] = agent;
+    // A heartbeat newer than the one before the token was issued = the new token works.
+    const fresh = agent.lastHeartbeatAt && agent.lastHeartbeatAt !== connect.beatBefore;
+    if (connect.agent?.id === agent.id && fresh && !connect.agent.lastHeartbeatAt) {
+      connect.agent = agent;
+      if (connect.dialog.open && connect.step === 3) {
+        renderConnect();
+        ctx.toast(`${agent.name} เชื่อมต่อแล้ว`);
+      }
+    }
+  } else if (change.type === "agent.removed") {
+    const { id } = change.data as { id: string };
+    state.agents = state.agents.filter((a) => a.id !== id);
+  } else if (change.type === "activity.added") {
+    const entry = change.data as ActivityEntry;
+    const shown =
+      (!state.actor || entry.actor === state.actor) && (!state.project || entry.project === state.project);
+    if (!shown || state.activity.some((e) => e.id === entry.id)) return;
+    state.activity = [entry, ...state.activity].slice(0, 200);
+  } else return;
+  const view = ctx.currentViewId();
+  if (view === "agents" || view === "activity") ctx.liveRender();
+}
+
+/** After a reconnect: changes may have been missed, refetch. */
+export function resyncAgents() {
+  refresh(true);
 }
 
 /* ===== Agents page ===== */
@@ -252,8 +292,9 @@ const connect = {
   agent: null as Agent | null,
   token: "",
   rotated: false,
+  /** lastHeartbeatAt when the token was issued; a different one means it connected. */
+  beatBefore: null as string | null,
   error: "",
-  poll: undefined as ReturnType<typeof setInterval> | undefined,
 };
 
 function openConnect() {
@@ -332,30 +373,6 @@ function renderConnect() {
     : `<button type="button" class="btn btn-outline" data-connect-back>ย้อนกลับ</button>`;
 }
 
-function startPolling() {
-  stopPolling();
-  connect.poll = setInterval(async () => {
-    if (!connect.dialog.open || connect.step !== 3 || !connect.agent) return stopPolling();
-    try {
-      const { agent } = await api<{ agent: Agent }>(`/api/agents/${connect.agent.id}`);
-      if (agent.lastHeartbeatAt && agent.lastHeartbeatAt !== connect.agent.lastHeartbeatAt) {
-        connect.agent = agent;
-        stopPolling();
-        renderConnect();
-        ctx.toast(`${agent.name} เชื่อมต่อแล้ว`);
-        refresh();
-      }
-    } catch {
-      /* keep waiting */
-    }
-  }, 2000);
-}
-
-function stopPolling() {
-  clearInterval(connect.poll);
-  connect.poll = undefined;
-}
-
 async function createToken() {
   const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim();
   try {
@@ -370,6 +387,7 @@ async function createToken() {
       },
     });
     connect.agent = agent;
+    connect.beatBefore = null;
     connect.token = token;
     connect.step = 2;
     connect.error = "";
@@ -385,6 +403,7 @@ async function rotate(id: string) {
   if (!agent || !confirm(`สร้าง token ใหม่ให้ ${agent.name}? token เดิมจะใช้ไม่ได้ทันที`)) return;
   try {
     const res = await api<{ agent: Agent; token: string }>(`/api/agents/${id}/rotate`, { method: "POST", body: {} });
+    connect.beatBefore = res.agent.lastHeartbeatAt;
     connect.agent = { ...res.agent, lastHeartbeatAt: null };
     connect.token = res.token;
     connect.rotated = true;
@@ -506,7 +525,6 @@ function onClick(e: MouseEvent) {
     state.actor = d.activityActor;
     refresh();
   } else if (d.connectClose !== undefined) {
-    stopPolling();
     connect.token = "";
     connect.dialog.close();
   } else if (d.connectKind) {
@@ -515,10 +533,8 @@ function onClick(e: MouseEvent) {
   } else if (d.connectCreate !== undefined) createToken();
   else if (d.connectTest !== undefined) {
     connect.step = 3;
-    renderConnect();
-    startPolling();
+    renderConnect(); // the first heartbeat arrives live (onAgentChange)
   } else if (d.connectBack !== undefined) {
-    stopPolling();
     connect.step = 2;
     renderConnect();
   } else if (d.copy !== undefined) {
