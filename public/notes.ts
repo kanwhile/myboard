@@ -182,7 +182,10 @@ function renderNotesPage(): string {
     <div class="stack" data-notes-page>
       <div class="feed-bar">
         <p class="muted small">ความรู้ข้ามระบบของคุณและ Agent — ค้นคำไทยหรืออังกฤษบางส่วนได้ · กด <kbd>N</kbd> จดเร็วจากทุกหน้า</p>
-        <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
+        <div class="notes-actions">
+          <wa-button size="s" appearance="plain" href="/api/notes/export" download title="ไฟล์ .tar.gz ของ markdown ทุกโน้ต รวมที่เก็บเข้าคลัง"><wa-icon slot="start" name="download"></wa-icon>export</wa-button>
+          <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
+        </div>
       </div>
       ${renderFilterBar()}
       <div data-notes-results>${renderResults()}</div>

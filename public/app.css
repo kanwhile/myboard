@@ -298,6 +298,7 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .tool-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
 .tool-head code { font-weight: 600; color: var(--primary); }
 .feed-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.notes-actions { display: flex; align-items: center; gap: 8px; }
 .select-sm { min-width: 220px; }
 .feed-item { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--card-border); }
 .feed-item:first-child { border-top: 0; }
