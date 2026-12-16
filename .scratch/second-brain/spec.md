@@ -60,7 +60,7 @@ Status: ready-for-agent
 ## Implementation Decisions
 
 - **ข้อมูล** (migration ต่อท้าย `src/db.ts`): ตาราง `notes` — id, kind, title, body, tags (JSON), project_code?, ticket_ref?, author (`owner` | agent id), visibility, pinned, reviewed_at, archived_at, source (เช่น `request:<id>` / `activity:<id>`), created_at, updated_at; virtual table `notes_fts` (FTS5, `tokenize='trigram'`, ช่อง title + body + tags) ซิงก์ด้วย trigger
-- **ค้นหา**: คำค้น ≥ 3 ตัวอักษรใช้ FTS5 (`bm25`), สั้นกว่าใช้ `LIKE`; คะแนนเพิ่มเมื่อปักหมุดหรือผูกระบบที่ถามถึง; ไม่รวม archived เว้นแต่ขอ
+- **ค้นหา**: คำค้น ≥ 3 ตัวอักษรใช้ FTS5 (`bm25`, MATCH ครั้งเดียวต่อการค้นผ่าน join), สั้นกว่าใช้ `LIKE`; คะแนนเพิ่มเมื่อปักหมุดหรือผูกระบบที่ถามถึง; คำค้นที่มีแต่คำ < 3 ตัวอักษรไม่มีคะแนน bm25 จึงเรียงตามตัวคูณปักหมุด / ระบบที่ถามถึง แล้วตามวันที่แก้ล่าสุด; ไม่รวม archived เว้นแต่ขอ
 - **Board Core** `src/core/notes.ts` (+ `note-domain.ts` สำหรับ validation) ถือกฎทั้งหมด: visibility (Agent ไม่เคยเห็น `owner-only` — กรองที่ Core ไม่ใช่ที่ตัวแปลง), ค่าเริ่มต้นของ visibility ตามชนิด, reviewed_at = now เมื่อเจ้าของสร้าง / null เมื่อ Agent สร้าง, ตรวจรูปแบบความลับ (เตือน ไม่บล็อก), Activity
 - **REST** `src/http/notes-rest.ts`: `GET /api/notes?q=&kind=&project=&tag=&author=&unreviewed=&archived=`, `GET /api/notes/:id`, `POST /api/notes`, `PATCH /api/notes/:id`, `POST /api/notes/:id/review`, `POST /api/notes/from-request/:id`, `POST /api/notes/from-activity/:id`, `POST /api/notes/:id/to-project`, `POST /api/notes/:id/to-plan`, `GET /api/notes/export` (zip หรือ tar ของ markdown)
 - **MCP** `src/http/mcp-notes.ts`: `remember`, `recall`, `get_note`; schema `additionalProperties: false`; `get_project` เพิ่ม `pinnedNotes`; เนื้อหาโน้ตที่ Agent เขียนถือเป็นข้อมูลไม่น่าเชื่อถือ (เหมือนกฎเดิม)

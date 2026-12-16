@@ -329,7 +329,9 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
    * Search and filter. Words of three characters or more go through the FTS5
    * trigram index ranked by bm25; shorter ones (trigram can't match them) use
    * LIKE. Every word must match. Pinned notes and notes of the ระบบ in `about`
-   * rank higher. Archived notes stay out unless asked for.
+   * rank higher. With no word of three characters or more there is no bm25:
+   * results rank by that pin / ระบบ boost, then the latest first. Archived notes
+   * stay out unless asked for.
    */
   function list(filter: NoteFilter = {}, viewer: NoteViewer = "owner"): Note[] {
     const where: string[] = [];
@@ -347,7 +349,6 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
       });
     if (long.length) {
       // Each word is quoted as an FTS5 string, so operators and quotes in it are plain text.
-      where.push("n.id IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH $match)");
       params.match = long.map((w) => `"${w.replace(/"/g, '""')}"`).join(" ");
     }
     if (!filter.archived) where.push("n.archived_at IS NULL");
@@ -371,10 +372,12 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
 
     const boost = `(CASE WHEN n.pinned = 1 THEN ${PINNED_BOOST} ELSE 1 END) *
                    (CASE WHEN n.project_code = $about THEN ${ABOUT_BOOST} ELSE 1 END)`;
-    const relevance = long.length
-      ? `-(SELECT bm25(notes_fts) FROM notes_fts WHERE notes_fts MATCH $match AND rowid = n.id) * ${boost}`
-      : boost;
-    const sql = `${SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""}
+    // With FTS words, MATCH runs once: the hits and their bm25 come in through a join.
+    const hits = long.length
+      ? "JOIN (SELECT rowid AS id, bm25(notes_fts) AS rank FROM notes_fts WHERE notes_fts MATCH $match) hit ON hit.id = n.id"
+      : "";
+    const relevance = long.length ? `-hit.rank * ${boost}` : boost;
+    const sql = `${SELECT} ${hits} ${where.length ? "WHERE " + where.join(" AND ") : ""}
       ORDER BY ${relevance} DESC, n.updated_at DESC, n.id DESC`;
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
