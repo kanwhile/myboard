@@ -10,6 +10,7 @@ import {
   type TicketStatus,
   type TicketSummary,
 } from "../src/core/domain.ts";
+import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, renderActivityEntry } from "./agents.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
@@ -36,7 +37,15 @@ async function api<T>(path: string, init?: { method?: string; body?: unknown }):
 
 /* ===== State ===== */
 
-type ProjectPage = { code: string; project?: Project; tickets: Ticket[]; error?: string };
+type ProjectTab = "tickets" | "timeline";
+type ProjectPage = {
+  code: string;
+  project?: Project;
+  tickets: Ticket[];
+  activity: ActivityEntry[];
+  tab: ProjectTab;
+  error?: string;
+};
 
 const state = {
   projects: [] as Project[],
@@ -69,7 +78,7 @@ function onRoute() {
   const code = projectRoute();
   if (code) {
     if (state.page?.code !== code) {
-      state.page = { code, tickets: [] };
+      state.page = { code, tickets: [], activity: [], tab: "tickets" };
       loadProjectPage(code);
     }
   } else {
@@ -223,15 +232,16 @@ const COLUMNS: { status: TicketStatus; shows: TicketStatus[] }[] = [
 
 async function loadProjectPage(code: string) {
   try {
-    const [{ project }, { tickets }] = await Promise.all([
+    const [{ project }, { tickets }, { activity }] = await Promise.all([
       api<{ project: Project }>(`/api/projects/${encodeURIComponent(code)}`),
       api<{ tickets: Ticket[] }>(`/api/projects/${encodeURIComponent(code)}/tickets`),
+      api<{ activity: ActivityEntry[] }>(`/api/activity?project=${encodeURIComponent(code)}`),
     ]);
     if (state.page?.code !== code) return;
-    state.page = { code, project, tickets };
+    state.page = { ...state.page, project, tickets, activity, error: undefined };
   } catch (err) {
     if (state.page?.code !== code) return;
-    state.page = { code, tickets: [], error: err instanceof Error ? err.message : String(err) };
+    state.page = { ...state.page, error: err instanceof Error ? err.message : String(err) };
   }
   render();
   if (ticketDialog.open && openRef) renderTicketDialog();
@@ -252,9 +262,29 @@ function renderProjectPage(code: string): string {
       ${back}
       ${renderProjectHead(p)}
       <div class="project-layout">
-        <div class="min-w-0">${renderTicketBoard(page.tickets)}</div>
+        <div class="min-w-0">
+          <nav class="page-tabs" aria-label="ส่วนของหน้าระบบ">
+            ${pageTab(page, "tickets", "Tickets", page.tickets.length)}
+            ${pageTab(page, "timeline", "ไทม์ไลน์", page.activity.length)}
+          </nav>
+          ${page.tab === "tickets" ? renderTicketBoard(page.tickets) : renderTimeline(page.activity)}
+        </div>
         <aside class="side">${renderSide(p, page.tickets)}</aside>
       </div>
+    </div>`;
+}
+
+function pageTab(page: ProjectPage, tab: ProjectTab, label: string, count: number) {
+  return `<button type="button" class="page-tab" data-page-tab="${tab}" ${page.tab === tab ? 'aria-current="true"' : ""}>${label} <span class="muted">${count}</span></button>`;
+}
+
+function renderTimeline(activity: ActivityEntry[]) {
+  return `
+    <div class="panel feed">
+      ${activity.map(renderActivityEntry).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
+      <form class="add-ticket timeline-note" data-add-note>
+        <input name="text" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off" aria-label="จดบันทึก" />
+      </form>
     </div>`;
 }
 
@@ -395,6 +425,7 @@ async function patchProject(patch: Partial<Project>, message: string) {
     toast(err instanceof Error ? err.message : String(err));
   }
   render();
+  await loadProjectPage(page.code);
 }
 
 async function patchTicket(ref: string, patch: Record<string, unknown>, message?: string) {
@@ -419,6 +450,11 @@ mainView.addEventListener("click", (e) => {
   }
   const ticket = target.closest<HTMLElement>(".ticket-card");
   if (ticket) return openTicket(ticket.dataset.ref!);
+  const tab = target.closest<HTMLElement>("[data-page-tab]");
+  if (tab && state.page) {
+    state.page.tab = tab.dataset.pageTab as ProjectTab;
+    return render();
+  }
   const phase = target.closest<HTMLElement>("[data-set-phase]");
   if (phase) return void patchProject({ phase: phase.dataset.setPhase as Phase }, `เปลี่ยนเฟสเป็น ${phase.dataset.setPhase}`);
   if (target.closest("[data-clear-blocker]")) {
@@ -451,6 +487,21 @@ mainView.addEventListener(
 );
 
 mainView.addEventListener("submit", async (e) => {
+  const note = (e.target as HTMLElement).closest<HTMLFormElement>("[data-add-note]");
+  if (note && state.page) {
+    e.preventDefault();
+    const text = note.querySelector<HTMLInputElement>("input")!.value.trim();
+    if (!text) return;
+    const code = state.page.code;
+    try {
+      await api("/api/activity", { method: "POST", body: { project: code, text } });
+    } catch (err) {
+      return toast(err instanceof Error ? err.message : String(err));
+    }
+    await loadProjectPage(code);
+    mainView.querySelector<HTMLInputElement>("[data-add-note] input")?.focus();
+    return;
+  }
   const form = (e.target as HTMLElement).closest<HTMLFormElement>("[data-add-ticket]");
   if (!form || !state.page) return;
   e.preventDefault();
