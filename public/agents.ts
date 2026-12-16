@@ -286,12 +286,13 @@ function renderActivity(): string {
         </wa-select>
       </div>
       <div class="panel feed">
-        ${state.activity.map(renderActivityEntry).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
+        ${state.activity.map((e) => renderActivityEntry(e)).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
       </div>
     </div>`;
 }
 
-export function renderActivityEntry(e: ActivityEntry): string {
+/** One Activity line; `action` (e.g. a button) goes at the end of the row. */
+export function renderActivityEntry(e: ActivityEntry, action = ""): string {
   const who =
     e.actor === "agent" && e.agent
       ? `${esc(e.agent.name)} ${roleTag("agent")}`
@@ -307,6 +308,7 @@ export function renderActivityEntry(e: ActivityEntry): string {
         <div>${esc(e.text)}</div>
         <div class="muted small">${who}${e.project ? ` · <span class="mono">${esc(e.project)}</span>` : ""} · ${ago(e.at)}</div>
       </div>
+      ${action}
     </div>`;
 }
 

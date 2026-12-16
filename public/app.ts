@@ -26,7 +26,7 @@ import {
   renderProjectTodos,
   resyncInbox,
 } from "./inbox.ts";
-import { initNotes, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
+import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
 import { initOverview, overviewViews } from "./overview.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
@@ -277,7 +277,12 @@ function renderProjectPage(code: string): string {
 function renderTimeline(activity: ActivityEntry[]) {
   return `
     <div class="panel feed">
-      ${activity.map(renderActivityEntry).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
+      ${
+        activity
+          // Only the owner's own lines can be kept as a note (not an Agent's, git's, or a wake log).
+          .map((e) => renderActivityEntry(e, e.actor === "me" && !e.agent ? liftButton("activity", e.id) : ""))
+          .join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'
+      }
       <form class="inline-add timeline-note" data-add-note>
         <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
       </form>

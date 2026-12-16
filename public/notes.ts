@@ -1,3 +1,4 @@
+import type { Agent } from "../src/core/agent-domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
 import {
@@ -10,7 +11,7 @@ import {
   type NoteWrite,
 } from "../src/core/note-domain.ts";
 import { codeTag, api, esc, projectHref } from "./format.ts";
-import { fromOptionValue, optionValue, pill } from "./kit.ts";
+import { ask, fromOptionValue, optionValue, pill } from "./kit.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 /**
@@ -492,8 +493,14 @@ function renderDialog() {
           : ""
       }
       ${n.body ? `<div class="markdown-body note-body">${renderMarkdown(n.body)}</div>` : `<div class="markdown-body is-empty muted">ไม่มีเนื้อหา</div>`}
-      ${n.source ? `<p class="muted small">ยกมาจาก <span class="mono">${esc(n.source)}</span></p>` : ""}
+      ${n.source ? `<p class="muted small">ยกมาจาก ${sourceLabel(n.source)}</p>` : ""}
     </div>
+    ${
+      n.kind === "idea" && !n.archivedAt
+        ? `${n.project ? "" : `<wa-button slot="footer" appearance="outlined" data-note-to-project>🏗 แปลงเป็นระบบ</wa-button>`}
+           <wa-button slot="footer" appearance="outlined" data-note-to-plan>🤖 ส่งให้ OpenBot วางแผน</wa-button>`
+        : ""
+    }
     <wa-button slot="footer" appearance="outlined" data-note-pin>${n.pinned ? "เลิกปักหมุด" : "📌 ปักหมุด"}</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-archive>${n.archivedAt ? "นำกลับจากคลัง" : "เก็บเข้าคลัง"}</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-edit>แก้ไข</wa-button>
@@ -502,6 +509,14 @@ function renderDialog() {
         ? `<wa-button slot="footer" variant="brand" data-note-review="${n.id}">✓ ตรวจแล้ว</wa-button>`
         : `<wa-button slot="footer" variant="brand" data-dialog="close">ปิด</wa-button>`
     }`;
+}
+
+/** `request:12` → todo #12, `activity:40` → บันทึกไทม์ไลน์ #40. */
+function sourceLabel(source: string): string {
+  const [kind, id] = source.split(":");
+  if (kind === "request") return `todo #${esc(id ?? "")}`;
+  if (kind === "activity") return `บันทึกไทม์ไลน์ #${esc(id ?? "")}`;
+  return `<span class="mono">${esc(source)}</span>`;
 }
 
 function warningCallout(warnings: string[]): string {
@@ -676,6 +691,11 @@ function onClick(e: MouseEvent) {
     return void review(Number(reviewBtn.dataset.noteReview));
   }
   if (target.closest("[data-note-new]")) return openNew();
+  const liftBtn = target.closest<HTMLElement>("[data-note-lift]");
+  if (liftBtn) {
+    e.stopPropagation();
+    return void lift(liftBtn.dataset.noteLift!);
+  }
   if (target.closest("[data-note-filter-clear]")) {
     state.filter = { ...EMPTY_FILTER };
     writeHash();
@@ -701,7 +721,105 @@ function onClick(e: MouseEvent) {
     void patch(n.id, { pinned: !n.pinned }, n.pinned ? "เลิกปักหมุดแล้ว" : "ปักหมุดแล้ว");
   } else if (target.closest("[data-note-archive]")) {
     void patch(n.id, { archived: !n.archivedAt }, n.archivedAt ? "นำกลับจากคลังแล้ว" : "เก็บเข้าคลังแล้ว");
+  } else if (target.closest("[data-note-to-project]")) {
+    void toProject(n);
+  } else if (target.closest("[data-note-to-plan]")) {
+    void toPlan(n);
   }
+}
+
+/* ===== Bridges (ticket 04): lift into a note, grow an idea into work ===== */
+
+/**
+ * `เก็บเป็นโน้ต` on a decided todo (`request:<id>`) or an owner's timeline line
+ * (`activity:<id>`). Lifting twice opens the note made the first time.
+ */
+export function liftButton(what: "request" | "activity", id: number): string {
+  return `<wa-button size="xs" appearance="plain" data-note-lift="${what}:${id}" title="เก็บเป็นโน้ตในคลังโน้ต">📝 เก็บเป็นโน้ต</wa-button>`;
+}
+
+async function lift(ref: string) {
+  const [what, id] = ref.split(":");
+  try {
+    const res = await fetch(`/api/notes/from-${what}/${id}`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
+    const note = (data as NoteWrite).note;
+    fetched = note;
+    ctx.toast(res.status === 201 ? `เก็บเป็นโน้ตแล้ว: ${note.title}` : "เคยเก็บเป็นโน้ตแล้ว — เปิดโน้ตเดิม", "success");
+    await openById(note.id);
+    if (res.status === 201) dialogState.warnings = (data as NoteWrite).warnings;
+    renderDialog();
+  } catch (err) {
+    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+  }
+  await refreshAfterWrite();
+}
+
+async function toProject(n: Note) {
+  const code = await ask("แปลงไอเดียเป็นระบบใหม่ (เฟส Idea / Scoping)", {
+    confirmLabel: "สร้างระบบ",
+    input: { label: `รหัสระบบ — ชื่อระบบจะเป็น "${n.title}"`, placeholder: "เช่น BARBER" },
+  });
+  if (!code) return;
+  try {
+    const res = await api<{ project: Project; note: Note }>(`/api/notes/${n.id}/to-project`, { body: { code } });
+    upsert(res.note);
+    ctx.toast(`สร้างระบบ ${res.project.code} แล้ว`, "success");
+    dialog.open = false;
+    location.hash = projectHref(res.project.code);
+  } catch (err) {
+    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+  }
+  await refreshAfterWrite();
+}
+
+/** Send to the planner. With several planners that can be woken, the owner picks one. */
+async function toPlan(n: Note) {
+  let planners: Agent[];
+  try {
+    planners = (await api<{ agents: Agent[] }>("/api/agents")).agents.filter((a) => a.role === "planner" && a.dispatch);
+  } catch (err) {
+    return ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+  }
+  if (!planners.length) {
+    return ctx.toast("ยังไม่มี Agent ผู้วางแผนที่ตั้งคำสั่งปลุก (dispatch) — ตั้งได้ที่หน้า Agent", "warning");
+  }
+  const agent = planners.length === 1 ? ((await ask(`ส่งไอเดีย "${n.title}" ให้ ${planners[0]!.name} วางแผน?`, { confirmLabel: "ส่งไปวางแผน" })) === null ? null : planners[0]!) : await choosePlanner(planners);
+  if (!agent) return;
+  try {
+    await api(`/api/notes/${n.id}/to-plan`, { body: { agent: agent.id } });
+    ctx.toast(`ส่งให้ ${agent.name} วางแผนแล้ว — แผนจะกลับมาให้ตรวจ`, "success");
+  } catch (err) {
+    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+  }
+}
+
+function choosePlanner(planners: Agent[]): Promise<Agent | null> {
+  const chooser = document.createElement("wa-dialog") as Dialog;
+  chooser.setAttribute("label", "ส่งให้ผู้วางแผนตัวไหน?");
+  chooser.style.setProperty("--width", "440px");
+  chooser.innerHTML = `
+    <div class="stack-sm">
+      ${planners.map((a) => `<wa-button appearance="outlined" data-pick-planner="${esc(a.id)}">🤖 ${esc(a.name)}</wa-button>`).join("")}
+    </div>
+    <wa-button slot="footer" appearance="outlined" data-dialog="close">ยกเลิก</wa-button>`;
+  document.body.append(chooser);
+  return new Promise((resolve) => {
+    let picked: Agent | null = null;
+    chooser.addEventListener("click", (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>("[data-pick-planner]")?.dataset.pickPlanner;
+      if (!id) return;
+      picked = planners.find((a) => a.id === id) ?? null;
+      chooser.open = false;
+    });
+    chooser.addEventListener("wa-after-hide", (e) => {
+      if (e.target !== chooser) return;
+      chooser.remove();
+      resolve(picked);
+    });
+    requestAnimationFrame(() => (chooser.open = true));
+  });
 }
 
 /** Fields where the N key is text, not the shortcut. */

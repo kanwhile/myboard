@@ -3,6 +3,7 @@ import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
 import { ask, pill } from "./kit.ts";
 import { api, esc } from "./format.ts";
+import { liftButton } from "./notes.ts";
 
 /**
  * รอคุณ (Inbox) and Attention Needed, plus the bits other views embed:
@@ -243,6 +244,7 @@ function doneRow(r: InboxRequest): string {
         <div><span class="todo-title strike">${esc(r.title)}</span> <span class="muted">→ ${esc(r.answer ?? "")}</span></div>
         <div class="todo-meta muted">${r.agent ? esc(r.agent.name) : "คุณ"}${r.project ? " · " + esc(r.project) : ""} · ${r.resolvedAt ? ago(r.resolvedAt) : ""}</div>
       </div>
+      ${r.type === "decision" ? liftButton("request", r.id) : ""}
     </div>`;
 }
 
