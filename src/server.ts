@@ -25,7 +25,8 @@ export type RunningServer = {
 
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
-  const board = createBoard(db, options.now);
+  // Owner edits land in the shared Activity feed; `desk` exists by the time an edit happens.
+  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry));
   const desk = createAgentDesk(db, board, options.now);
 
   const server = Bun.serve({

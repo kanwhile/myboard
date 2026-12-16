@@ -219,6 +219,29 @@ describe("Ticket over REST", () => {
     expect(tickets).toHaveLength(1);
   });
 
+  test("the owner's Ticket and ระบบ edits show up in that ระบบ's Activity", async () => {
+    board = await startTestBoard();
+    await addProject("INV");
+    await addProject("OTHER");
+    await addTicket("INV", { title: "สแกนบาร์โค้ด" });
+    await board.patch("/api/tickets/INV-1", { status: "in-progress" });
+    await board.patch("/api/tickets/INV-1", { ac: [{ text: "อ่าน EAN-13", done: true }] });
+    await board.patch("/api/projects/INV", { phase: "Testing / UAT", health: "At Risk" });
+    await addTicket("OTHER", { title: "ไม่เกี่ยว" });
+
+    const { activity } = await (await board.get("/api/activity?project=INV")).json();
+    const texts: string[] = activity.map((e: { text: string }) => e.text).reverse();
+
+    expect(activity.every((e: { actor: string; project: string }) => e.actor === "me" && e.project === "INV")).toBe(true);
+    expect(texts).toHaveLength(4);
+    expect(texts[0]).toContain("INV-1");
+    expect(texts[1]).toContain("INV-1");
+    expect(texts[1]).toContain("in-progress");
+    expect(texts[2]).toContain("INV-1");
+    expect(texts[3]).toContain("Testing / UAT");
+    expect(texts[3]).toContain("At Risk");
+  });
+
   test("Tickets of an unknown ระบบ or an unknown ref are a 404", async () => {
     board = await startTestBoard();
 

@@ -31,7 +31,7 @@ export function restRoutes(board: Board) {
         handle(() => Response.json({ project: board.getProject(req.params.code) })),
       PATCH: (req: CodeRequest) =>
         handle(async () =>
-          Response.json({ project: board.updateProject(req.params.code, await readJson(req)) }),
+          Response.json({ project: board.updateProject(req.params.code, await readJson(req), "owner") }),
         ),
     },
     "/api/projects/:code/tickets": {

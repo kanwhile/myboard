@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { BoardError } from "./board.ts";
+import { BoardError, clip, type ActivityRecorder } from "./board.ts";
 import {
   PRIORITIES,
   TICKET_STATUSES,
@@ -51,7 +51,7 @@ type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to
 
 const SELECT_TICKET = `SELECT t.*, p.code AS project_code FROM tickets t JOIN projects p ON p.id = t.project_id`;
 
-export function createTicketRules(db: Database, now: () => Date) {
+export function createTicketRules(db: Database, now: () => Date, recordActivity: ActivityRecorder) {
   function projectRow(code: string): { id: number; code: string; ticket_seq: number } {
     const row = db
       .query("SELECT id, code, ticket_seq FROM projects WHERE code = ?")
@@ -161,6 +161,7 @@ export function createTicketRules(db: Database, now: () => Date) {
           actor, by, stamp, stamp);
       recordStatus(Number(lastInsertRowid), actor, null, status, stamp);
       touchProject(project.id, stamp);
+      recordActivity({ project: project.code, text: `เพิ่ม Ticket ${ref} "${clip(title)}" (${status})` });
       return getTicket(ref);
     })();
   }
@@ -193,6 +194,11 @@ export function createTicketRules(db: Database, now: () => Date) {
       if (status !== undefined && status !== row.status) recordStatus(row.id, actor, row.status, status, stamp);
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
+      if (status !== undefined && status !== row.status) {
+        recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
+      }
+      const edited = describeTicketEdit(row, columns);
+      if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
     })();
     return getTicket(row.ref);
   }
@@ -210,6 +216,23 @@ export function createTicketRules(db: Database, now: () => Date) {
   }
 
   return { listTickets, getTicket, createTicket, updateTicket, summarize };
+}
+
+/** Which non-status fields of a Ticket changed, in words; "" if none did. */
+function describeTicketEdit(before: TicketRow, columns: Record<string, string>): string {
+  const labels: [keyof TicketRow, string][] = [
+    ["title", "ชื่อ"],
+    ["detail", "รายละเอียด"],
+    ["priority", "priority"],
+    ["blocked_by", "Blocked by"],
+    ["assignee", "ผู้ทำ"],
+  ];
+  const parts = labels.filter(([col]) => columns[col] !== undefined && columns[col] !== before[col]).map(([, l]) => l);
+  if (columns.ac !== undefined && columns.ac !== before.ac) {
+    const ac: AcItem[] = JSON.parse(columns.ac);
+    parts.push(`AC ${ac.filter((a) => a.done).length}/${ac.length}`);
+  }
+  return parts.join(", ");
 }
 
 function requireText(value: unknown, field: string): string {
