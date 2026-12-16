@@ -1,12 +1,10 @@
 import type { NoteBridges } from "../core/note-bridges.ts";
-import { handle, readJson } from "./rest.ts";
+import { handle, readJson, type IdRequest } from "./rest.ts";
 
 /**
  * REST adapter for the คลังโน้ต bridges (second brain ticket 04). Thin: Board
  * Core decides what may be lifted or turned into work.
  */
-
-type IdRequest = Request & { params: { id: string } };
 
 /** 201 when a note was made, 200 when the same thing was lifted before. */
 function lifted(result: { note: unknown; warnings: string[]; created: boolean }) {

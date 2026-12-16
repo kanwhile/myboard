@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { BoardError, type Board } from "./board.ts";
-import { HEALTHS, optionalText, requireText, type Health } from "./domain.ts";
+import { HEALTHS, optionalText, requireId, requireText, type Health } from "./domain.ts";
 import {
   ACTIVITY_ACTORS,
   AGENT_KINDS,
@@ -322,8 +322,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
 
   /** One Activity entry by id (e.g. to lift it into a note). */
   function findActivity(id: unknown): ActivityEntry {
-    const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
-    if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
+    const n = requireId(id);
     const row = db.query(`${ACTIVITY_SELECT} WHERE a.id = ?`).get(n) as ActivityRow | null;
     if (!row) throw new BoardError("not-found", `ไม่พบบันทึก ${n}`);
     return toActivity(row);

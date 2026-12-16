@@ -1,13 +1,11 @@
 import type { Notes } from "../core/notes.ts";
 import { exportNotes } from "../core/notes-export.ts";
-import { handle, readJson } from "./rest.ts";
+import { handle, readJson, type IdRequest } from "./rest.ts";
 
 /**
  * REST adapter for คลังโน้ต (Notes), used by the owner's web page.
  * No domain rules live here: Board Core validates, defaults and warns.
  */
-
-type IdRequest = Request & { params: { id: string } };
 
 /** `?archived=true` / `=1` turns a filter on; anything else leaves it off. */
 function flag(value: string | null): boolean {

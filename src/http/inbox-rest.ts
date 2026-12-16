@@ -1,14 +1,13 @@
 import type { Attention } from "../core/attention.ts";
 import type { Inbox } from "../core/inbox.ts";
 import { parseProjectFilter } from "../core/board.ts";
-import { handle, readJson } from "./rest.ts";
+import { handle, readJson, type IdRequest } from "./rest.ts";
 
 /**
  * REST adapter for รอคุณ (Inbox), used by the owner's web page.
  * No route here takes a secret value; Board Core rejects unknown fields.
  */
 
-type IdRequest = Request & { params: { id: string } };
 type ItemRequest = Request & { params: { id: string; index: string } };
 
 export function inboxRoutes(inbox: Inbox, attention: Attention) {

@@ -224,6 +224,13 @@ export class BoardError extends Error {
   }
 }
 
+/** A numeric id, as a number or the digits of a URL path segment. */
+export function requireId(value: unknown, field = "id"): number {
+  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", `${field} ต้องเป็นตัวเลข`);
+  return n;
+}
+
 /** A required, non-blank string (trimmed), at most `max` characters. */
 export function requireText(value: unknown, field: string, max = Infinity): string {
   if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
