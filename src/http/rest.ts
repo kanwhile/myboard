@@ -6,6 +6,7 @@ import { BoardError, type Board, type BoardErrorKind } from "../core/board.ts";
  */
 
 type CodeRequest = Request & { params: { code: string } };
+type RefRequest = Request & { params: { ref: string } };
 
 const STATUS: Record<BoardErrorKind, number> = {
   invalid: 400,
@@ -29,6 +30,22 @@ export function restRoutes(board: Board) {
       PATCH: (req: CodeRequest) =>
         handle(async () =>
           Response.json({ project: board.updateProject(req.params.code, await readJson(req)) }),
+        ),
+    },
+    "/api/projects/:code/tickets": {
+      GET: (req: CodeRequest) =>
+        handle(() => Response.json({ tickets: board.listTickets(req.params.code) })),
+      POST: (req: CodeRequest) =>
+        handle(async () => {
+          const ticket = board.createTicket(req.params.code, await readJson(req));
+          return Response.json({ ticket }, { status: 201 });
+        }),
+    },
+    "/api/tickets/:ref": {
+      GET: (req: RefRequest) => handle(() => Response.json({ ticket: board.getTicket(req.params.ref) })),
+      PATCH: (req: RefRequest) =>
+        handle(async () =>
+          Response.json({ ticket: board.updateTicket(req.params.ref, await readJson(req)) }),
         ),
     },
   };

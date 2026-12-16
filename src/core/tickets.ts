@@ -1,0 +1,251 @@
+import type { Database } from "bun:sqlite";
+import { BoardError } from "./board.ts";
+import {
+  PRIORITIES,
+  TICKET_STATUSES,
+  type AcItem,
+  type Actor,
+  type Priority,
+  type Ticket,
+  type TicketEvent,
+  type TicketStatus,
+  type TicketSummary,
+} from "./domain.ts";
+
+/**
+ * Ticket rules for Board Core: refs, fields, status changes and the
+ * progress / bucket numbers shown on each ระบบ. Reached through `createBoard`.
+ */
+
+export type TicketInput = {
+  title: string;
+  detail?: string;
+  ac?: (string | { text: string; done?: boolean })[];
+  priority?: Priority;
+  blockedBy?: string[];
+  status?: TicketStatus;
+  by?: string;
+};
+
+export type TicketPatch = Partial<TicketInput>;
+
+const DEFAULT_PRIORITY: Priority = "P2";
+
+type TicketRow = {
+  id: number;
+  project_code: string;
+  ref: string;
+  title: string;
+  detail: string;
+  ac: string;
+  priority: Priority;
+  blocked_by: string;
+  status: TicketStatus;
+  planned_by: string;
+  assignee: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
+
+const SELECT_TICKET = `SELECT t.*, p.code AS project_code FROM tickets t JOIN projects p ON p.id = t.project_id`;
+
+export function createTicketRules(db: Database, now: () => Date) {
+  function projectRow(code: string): { id: number; code: string; ticket_seq: number } {
+    const row = db
+      .query("SELECT id, code, ticket_seq FROM projects WHERE code = ?")
+      .get(code.trim().toUpperCase()) as { id: number; code: string; ticket_seq: number } | null;
+    if (!row) throw new BoardError("not-found", `ไม่พบระบบ ${code}`);
+    return row;
+  }
+
+  function findRow(ref: string): TicketRow | null {
+    return db.query(`${SELECT_TICKET} WHERE t.ref = ?`).get(ref.trim().toUpperCase()) as TicketRow | null;
+  }
+
+  function requireRow(ref: string): TicketRow {
+    const row = findRow(ref);
+    if (!row) throw new BoardError("not-found", `ไม่พบ Ticket ${ref}`);
+    return row;
+  }
+
+  function toTicket(row: TicketRow): Ticket {
+    const blockedBy: string[] = JSON.parse(row.blocked_by);
+    const events = db
+      .query("SELECT at, actor, from_status, to_status FROM ticket_events WHERE ticket_id = ? ORDER BY id")
+      .all(row.id) as EventRow[];
+    return {
+      ref: row.ref,
+      project: row.project_code,
+      title: row.title,
+      detail: row.detail,
+      ac: JSON.parse(row.ac),
+      priority: row.priority,
+      blockedBy,
+      blocked: blockedBy.some((ref) => findRow(ref)?.status !== "done"),
+      status: row.status,
+      plannedBy: row.planned_by,
+      by: row.assignee,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      history: events.map(
+        (e): TicketEvent => ({ at: e.at, actor: e.actor, from: e.from_status, to: e.to_status }),
+      ),
+    };
+  }
+
+  function touchProject(projectId: number, stamp: string) {
+    db.query("UPDATE projects SET updated_at = ? WHERE id = ?").run(stamp, projectId);
+  }
+
+  function recordStatus(ticketId: number, actor: Actor, from: TicketStatus | null, to: TicketStatus, at: string) {
+    db.query(
+      "INSERT INTO ticket_events (ticket_id, at, actor, from_status, to_status) VALUES (?, ?, ?, ?, ?)",
+    ).run(ticketId, at, actor, from, to);
+  }
+
+  function getTicket(ref: string): Ticket {
+    return toTicket(requireRow(ref));
+  }
+
+  function listTickets(code: string): Ticket[] {
+    const project = projectRow(code);
+    const rows = db.query(`${SELECT_TICKET} WHERE t.project_id = ? ORDER BY t.id`).all(project.id) as TicketRow[];
+    return rows.map(toTicket);
+  }
+
+  function summarize(projectCode: string): TicketSummary {
+    const rows = db
+      .query(
+        `SELECT t.status, COUNT(*) AS n FROM tickets t JOIN projects p ON p.id = t.project_id
+         WHERE p.code = ? GROUP BY t.status`,
+      )
+      .all(projectCode) as { status: TicketStatus; n: number }[];
+    const count = (s: TicketStatus) => rows.find((r) => r.status === s)?.n ?? 0;
+    const draft = count("draft");
+    const done = count("done");
+    const total = rows.reduce((sum, r) => sum + r.n, 0) - draft;
+    return {
+      total,
+      active: count("in-progress") + count("in-review") + count("unclear"),
+      queued: count("queued"),
+      done,
+      draft,
+      progress: total === 0 ? 0 : Math.round((done / total) * 100),
+    };
+  }
+
+  function createTicket(code: string, input: TicketInput, actor: Actor = "owner"): Ticket {
+    const project = projectRow(code);
+    const title = requireText(input.title, "title");
+    const detail = optionalText(input.detail, "detail") ?? "";
+    const ac = input.ac === undefined ? [] : normalizeAc(input.ac);
+    const priority = input.priority === undefined ? DEFAULT_PRIORITY : normalizePriority(input.priority);
+    const status = input.status === undefined ? "queued" : normalizeStatus(input.status);
+    const by = optionalText(input.by, "by") ?? "";
+
+    return db.transaction(() => {
+      const n = project.ticket_seq + 1;
+      const ref = `${project.code}-${n}`;
+      const blockedBy = input.blockedBy === undefined ? [] : normalizeBlockedBy(input.blockedBy, ref);
+      const stamp = now().toISOString();
+      db.query("UPDATE projects SET ticket_seq = ? WHERE id = ?").run(n, project.id);
+      const { lastInsertRowid } = db
+        .query(
+          `INSERT INTO tickets (project_id, ref, title, detail, ac, priority, blocked_by, status,
+                                planned_by, assignee, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(project.id, ref, title, detail, JSON.stringify(ac), priority, JSON.stringify(blockedBy), status,
+          actor, by, stamp, stamp);
+      recordStatus(Number(lastInsertRowid), actor, null, status, stamp);
+      touchProject(project.id, stamp);
+      return getTicket(ref);
+    })();
+  }
+
+  function updateTicket(ref: string, patch: TicketPatch & Record<string, unknown>, actor: Actor = "owner"): Ticket {
+    const row = requireRow(ref);
+    for (const fixed of ["ref", "project", "plannedBy", "createdAt", "updatedAt", "history"]) {
+      if (patch[fixed] !== undefined) throw new BoardError("invalid", `แก้ ${fixed} ของ Ticket ไม่ได้`);
+    }
+
+    const columns: Record<string, string> = {};
+    if (patch.title !== undefined) columns.title = requireText(patch.title, "title");
+    if (patch.detail !== undefined) columns.detail = optionalText(patch.detail, "detail")!;
+    if (patch.ac !== undefined) columns.ac = JSON.stringify(normalizeAc(patch.ac));
+    if (patch.priority !== undefined) columns.priority = normalizePriority(patch.priority);
+    if (patch.blockedBy !== undefined) columns.blocked_by = JSON.stringify(normalizeBlockedBy(patch.blockedBy, row.ref));
+    if (patch.by !== undefined) columns.assignee = optionalText(patch.by, "by")!;
+    const status = patch.status === undefined ? undefined : normalizeStatus(patch.status);
+    if (status !== undefined) columns.status = status;
+
+    const stamp = now().toISOString();
+    columns.updated_at = stamp;
+    db.transaction(() => {
+      const names = Object.keys(columns);
+      db.query(`UPDATE tickets SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE id = $id`).run({
+        ...columns,
+        id: row.id,
+      });
+      // The owner may move a Ticket between any two statuses; every move is recorded.
+      if (status !== undefined && status !== row.status) recordStatus(row.id, actor, row.status, status, stamp);
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
+    })();
+    return getTicket(row.ref);
+  }
+
+  function normalizeBlockedBy(value: unknown, selfRef: string): string[] {
+    if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
+      throw new BoardError("invalid", "blockedBy ต้องเป็นรายการ ref ของ Ticket");
+    }
+    const refs = [...new Set((value as string[]).map((v) => v.trim().toUpperCase()).filter(Boolean))];
+    for (const ref of refs) {
+      if (ref === selfRef) throw new BoardError("invalid", "Ticket บล็อกตัวเองไม่ได้");
+      if (!findRow(ref)) throw new BoardError("invalid", `blockedBy: ไม่พบ Ticket ${ref}`);
+    }
+    return refs;
+  }
+
+  return { listTickets, getTicket, createTicket, updateTicket, summarize };
+}
+
+function requireText(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
+  return value.trim();
+}
+
+function optionalText(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
+  return value.trim();
+}
+
+function normalizeAc(value: unknown): AcItem[] {
+  if (!Array.isArray(value)) throw new BoardError("invalid", "ac ต้องเป็นรายการ");
+  return value.map((item): AcItem => {
+    if (typeof item === "string") return { text: requireText(item, "ac[].text"), done: false };
+    if (typeof item === "object" && item !== null) {
+      const { text, done } = item as { text?: unknown; done?: unknown };
+      if (done !== undefined && typeof done !== "boolean") throw new BoardError("invalid", "ac[].done ต้องเป็น true/false");
+      return { text: requireText(text, "ac[].text"), done: done === true };
+    }
+    throw new BoardError("invalid", "ac ต้องเป็นข้อความ หรือ { text, done }");
+  });
+}
+
+function normalizePriority(value: unknown): Priority {
+  if (!PRIORITIES.includes(value as Priority)) {
+    throw new BoardError("invalid", `priority ต้องเป็นหนึ่งใน: ${PRIORITIES.join(", ")}`);
+  }
+  return value as Priority;
+}
+
+function normalizeStatus(value: unknown): TicketStatus {
+  if (!TICKET_STATUSES.includes(value as TicketStatus)) {
+    throw new BoardError("invalid", `status ต้องเป็นหนึ่งใน: ${TICKET_STATUSES.join(", ")}`);
+  }
+  return value as TicketStatus;
+}

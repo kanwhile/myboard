@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { HEALTHS, PHASES, type Health, type Links, type Phase, type Project } from "./domain.ts";
+import { createTicketRules } from "./tickets.ts";
 
 /**
  * Board Core — the one module that owns the domain rules.
@@ -62,6 +63,8 @@ type ProjectRow = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function createBoard(db: Database, now: () => Date = () => new Date()) {
+  const tickets = createTicketRules(db, now);
+
   function toProject(row: ProjectRow): Project {
     const daysSinceUpdate = Math.max(
       0,
@@ -83,6 +86,7 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       updatedAt: row.updated_at,
       daysSinceUpdate,
       stale: daysSinceUpdate >= STALE_AFTER_DAYS && !NEVER_STALE.includes(row.phase),
+      tickets: tickets.summarize(row.code),
     };
   }
 
@@ -176,7 +180,16 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
     return getProject(row.code);
   }
 
-  return { listProjects, getProject, createProject, updateProject };
+  return {
+    listProjects,
+    getProject,
+    createProject,
+    updateProject,
+    listTickets: tickets.listTickets,
+    getTicket: tickets.getTicket,
+    createTicket: tickets.createTicket,
+    updateTicket: tickets.updateTicket,
+  };
 }
 
 function projectNotFound(code: string) {
