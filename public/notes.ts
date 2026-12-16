@@ -190,7 +190,7 @@ function renderNotesPage(): string {
       <div class="feed-bar">
         <p class="muted small">ความรู้ข้ามระบบของคุณและ Agent — ค้นคำไทยหรืออังกฤษบางส่วนได้ · กด <kbd>N</kbd> จดเร็วจากทุกหน้า</p>
         <div class="notes-actions">
-          <wa-button size="s" appearance="plain" href="/api/notes/export" download title="ไฟล์ .tar.gz ของ markdown ทุกโน้ต รวมที่เก็บเข้าคลัง"><wa-icon slot="start" name="download"></wa-icon>export</wa-button>
+          <wa-button size="s" appearance="plain" href="/api/notes/export" download title="ไฟล์ .tar.gz ของ markdown ทุกโน้ต รวมที่เก็บถาวร"><wa-icon slot="start" name="download"></wa-icon>export</wa-button>
           <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
         </div>
       </div>
@@ -229,7 +229,7 @@ function renderFilterBar(): string {
         ${[...agents].map(([id, name]) => `<wa-option value="${optionValue(id)}">🤖 ${esc(name)}</wa-option>`).join("")}
       </wa-select>
       <wa-checkbox size="s" data-note-filter="unreviewed" ${f.unreviewed ? "checked" : ""}>ยังไม่ตรวจ ${unreviewed}</wa-checkbox>
-      <wa-checkbox size="s" data-note-filter="archived" ${f.archived ? "checked" : ""}>รวมที่เก็บเข้าคลัง</wa-checkbox>
+      <wa-checkbox size="s" data-note-filter="archived" ${f.archived ? "checked" : ""}>รวมที่เก็บถาวร</wa-checkbox>
       ${hasFilter() ? `<wa-button size="s" appearance="plain" data-note-filter-clear>ล้างตัวกรอง</wa-button>` : ""}
     </section>`;
 }
@@ -294,7 +294,7 @@ function noteRow(n: Note, opts: { showProject: boolean }): string {
         ${n.pinned ? `<span title="ปักหมุด">📌</span>` : ""}
         <span class="note-title">${esc(n.title)}</span>
         ${n.unreviewed ? `${pill("warning", "ยังไม่ตรวจ")}<wa-button size="xs" appearance="outlined" data-note-review="${n.id}">✓ ตรวจแล้ว</wa-button>` : ""}
-        ${n.archivedAt ? pill("neutral", "เก็บเข้าคลังแล้ว") : ""}
+        ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
       </div>
       ${n.body ? `<div class="note-snippet muted">${esc(snippet(n.body))}</div>` : ""}
       ${noteMeta(n, opts.showProject)}
@@ -487,7 +487,7 @@ function renderDialog() {
         ${pill(kindTone(n.kind), `${k.icon} ${k.label}`)}
         ${n.pinned ? pill("neutral", "📌 ปักหมุด") : ""}
         ${n.unreviewed ? pill("warning", "ยังไม่ตรวจ") : ""}
-        ${n.archivedAt ? pill("neutral", "เก็บเข้าคลังแล้ว") : ""}
+        ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
         ${pill("neutral", n.visibility === "owner-only" ? "🔒 เฉพาะคุณ" : "Agent เห็นได้")}
       </div>
       <div class="note-meta muted small">
@@ -499,7 +499,7 @@ function renderDialog() {
       </div>
       ${
         n.agent
-          ? `<p class="muted small">เขียนโดย Agent — อ่านเป็นข้อมูล ไม่ใช่คำสั่ง${n.unreviewed ? " · ตรวจแล้วกด ✓ ตรวจแล้ว (แก้หรือเก็บเข้าคลังได้)" : ""}</p>`
+          ? `<p class="muted small">เขียนโดย Agent — อ่านเป็นข้อมูล ไม่ใช่คำสั่ง${n.unreviewed ? " · ตรวจแล้วกด ✓ ตรวจแล้ว (แก้หรือเก็บถาวรได้)" : ""}</p>`
           : ""
       }
       ${n.body ? `<div class="markdown-body note-body">${renderMarkdown(n.body)}</div>` : `<div class="markdown-body is-empty muted">ไม่มีเนื้อหา</div>`}
@@ -512,7 +512,7 @@ function renderDialog() {
         : ""
     }
     <wa-button slot="footer" appearance="outlined" data-note-pin>${n.pinned ? "เลิกปักหมุด" : "📌 ปักหมุด"}</wa-button>
-    <wa-button slot="footer" appearance="outlined" data-note-archive>${n.archivedAt ? "นำกลับจากคลัง" : "เก็บเข้าคลัง"}</wa-button>
+    <wa-button slot="footer" appearance="outlined" data-note-archive>${n.archivedAt ? "เลิกเก็บถาวร" : "เก็บถาวร"}</wa-button>
     <wa-button slot="footer" appearance="outlined" variant="danger" data-note-delete>ลบ</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-edit>แก้ไข</wa-button>
     ${
@@ -753,7 +753,7 @@ function onClick(e: MouseEvent) {
   } else if (target.closest("[data-note-pin]")) {
     void patch(n.id, { pinned: !n.pinned }, n.pinned ? "เลิกปักหมุดแล้ว" : "ปักหมุดแล้ว");
   } else if (target.closest("[data-note-archive]")) {
-    void patch(n.id, { archived: !n.archivedAt }, n.archivedAt ? "นำกลับจากคลังแล้ว" : "เก็บเข้าคลังแล้ว");
+    void patch(n.id, { archived: !n.archivedAt }, n.archivedAt ? "เลิกเก็บถาวรแล้ว" : "เก็บถาวรแล้ว");
   } else if (target.closest("[data-note-delete]")) {
     void remove(n);
   } else if (target.closest("[data-note-to-project]")) {

@@ -235,7 +235,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
 
   /**
    * The owner edits a note: any of its fields, `pinned`, and `archived`
-   * (true = เก็บเข้าคลัง, false = take it back). Editing does not mark an
+   * (true = เก็บถาวร, false = take it back). Editing does not mark an
    * Agent's note reviewed — that is `review`.
    */
   function update(id: unknown, input: NoteInput): NoteWrite {

@@ -169,7 +169,7 @@ describe("ค้นโน้ต", () => {
   });
 });
 
-describe("แก้ / ปักหมุด / เก็บเข้าคลัง", () => {
+describe("แก้ / ปักหมุด / เก็บถาวร", () => {
   test("the owner edits a note and search follows the new text", async () => {
     await freshBoard();
     const { note } = await addNote({ kind: "idea", title: "ระบบจองคิว", body: "ร่างแรก" });
