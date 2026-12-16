@@ -17,6 +17,9 @@ export function agentRoutes(desk: AgentDesk) {
       POST: (req: Request) =>
         handle(async () => Response.json(desk.connectAgent(await readJson(req)), { status: 201 })),
     },
+    "/api/agents/me": {
+      GET: (req: Request) => handle(() => Response.json({ agent: desk.authenticate(bearer(req)) })),
+    },
     "/api/agents/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ agent: desk.getAgent(req.params.id) })),
       DELETE: (req: IdRequest) =>

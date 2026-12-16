@@ -93,6 +93,8 @@ const MIGRATIONS: string[] = [
      resolved_at    TEXT
    );
    CREATE INDEX requests_by_status ON requests (status, project_code)`,
+  // How the board wakes an Agent: argv prefix as JSON (e.g. openbot-cli run <agent>); NULL = it polls.
+  `ALTER TABLE agents ADD COLUMN dispatch TEXT`,
   // กระจก todo (ADR-0003): one row while pushing is on; no row = off (the default).
   `CREATE TABLE remote_mirror (
      id              INTEGER PRIMARY KEY CHECK (id = 1),

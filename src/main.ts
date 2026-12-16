@@ -7,6 +7,7 @@
  * Env: DEVBOARD_DB (SQLite file), DEVBOARD_PORT (port) override the user data folder / config.
  */
 import * as cli from "./cli/commands.ts";
+import { connect, token } from "./cli/connect.ts";
 import { VERSION } from "./version.ts";
 
 const HELP = `devboard ${VERSION} — Dev Command Center
@@ -18,6 +19,10 @@ const HELP = `devboard ${VERSION} — Dev Command Center
   devboard update [--force] [--file <binary>]
                                อัปเดตจาก GitHub Releases (หรือไฟล์ในเครื่อง) — สำรองฐานข้อมูลก่อน
   devboard uninstall [--purge] ถอน service และ binary (ถามก่อนลบข้อมูล)
+  devboard connect <claude-code|opencode|codex|cursor|openbot> [--scope S] [--role R] [--name N] [--yes]
+                               สร้าง token และตั้งค่า MCP ของ Agent บนเครื่องนี้ (สำรอง config เดิมก่อนแก้)
+  devboard connect --list      Agent ที่ตั้งค่าไว้บนเครื่องนี้
+  devboard token create [--kind K] [--name N] [--scope S] [--json] | rotate <id> | revoke <id>
   devboard remote enable <url> [--name <ชื่อเครื่อง>]
                                ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY: DEVBOARD_MIRROR_KEY หรือ --key)
   devboard remote disable      หยุดส่งและสั่งลบข้อมูลของบอร์ดนี้ที่กระจก
@@ -63,6 +68,12 @@ try {
       break;
     case "uninstall":
       await cli.uninstall(args);
+      break;
+    case "connect":
+      await connect(args);
+      break;
+    case "token":
+      await token(args);
       break;
     case "version":
     case "--version":
