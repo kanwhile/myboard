@@ -1,21 +1,26 @@
 import type { Database } from "bun:sqlite";
 import { BoardError, clip, type ActivityRecorder } from "./board.ts";
 import {
-  ATTACHMENT_TYPES,
   MAX_ATTACHMENT_BYTES,
+  isImageType,
   type Actor,
   type AttachmentType,
   type TicketAttachment,
 } from "./domain.ts";
 
 /**
- * Board Core — images attached to a Ticket (ticket 16). The type is read from
- * the bytes, never from what the sender claims, so only raster images the
- * page can show inline are ever stored or served.
+ * Board Core — files attached to a Ticket: images (ticket 16), and .md /
+ * .html (ticket 17). An image's type is read from its bytes, never from what
+ * the sender claims. A text file's type comes from its extension (or, with
+ * none, the declared type) and its content must be UTF-8 text. HTML is kept
+ * as data only: the adapters must never serve it as a page.
  */
 
-/** An image as it arrives: raw bytes and the name the sender gave it (may be empty). */
-export type AttachmentFile = { bytes: Uint8Array; filename?: unknown };
+/**
+ * A file as it arrives: raw bytes, the name the sender gave it (may be empty)
+ * and the content-type it declared (used only for a text file without a known extension).
+ */
+export type AttachmentFile = { bytes: Uint8Array; filename?: unknown; declaredType?: string };
 
 type AttachmentRow = {
   id: number;
@@ -34,10 +39,19 @@ const EXTENSION: Record<AttachmentType, string> = {
   "image/jpeg": "jpg",
   "image/gif": "gif",
   "image/webp": "webp",
+  "text/markdown": "md",
+  "text/html": "html",
 };
+const TEXT_EXTENSIONS: Record<string, AttachmentType> = {
+  md: "text/markdown",
+  markdown: "text/markdown",
+  html: "text/html",
+  htm: "text/html",
+};
+const ACCEPTED = "รูป PNG / JPEG / GIF / WebP หรือไฟล์ .md / .html";
 
-/** Why an image over MAX_ATTACHMENT_BYTES is refused. */
-export const TOO_LARGE = `รูปใหญ่ได้ไม่เกิน ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`;
+/** Why a file over MAX_ATTACHMENT_BYTES is refused. */
+export const TOO_LARGE = `ไฟล์ใหญ่ได้ไม่เกิน ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`;
 
 export function attachmentUrl(id: number) {
   return `/api/attachments/${id}`;
@@ -74,7 +88,7 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
           )
           .get(n) as FullRow | null)
       : null;
-    if (!row) throw new BoardError("not-found", `ไม่พบรูปแนบ #${String(id)}`);
+    if (!row) throw new BoardError("not-found", `ไม่พบไฟล์แนบ #${String(id)}`);
     return row;
   }
 
@@ -84,20 +98,21 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
   }
 
   /**
-   * Attach an image. The owner's attachments are logged here; an Agent's are
+   * Attach a file. The owner's attachments are logged here; an Agent's are
    * logged by the tracker as that Agent. Returns the attachment and the Ticket's ref.
    */
   function add(ref: string, file: AttachmentFile, actor: Actor = "owner"): { attachment: TicketAttachment; ref: string } {
     const ticket = ticketRow(ref);
-    const mime = sniffImage(file.bytes);
-    const filename = cleanFilename(file.filename, mime);
+    const name = cleanName(file.filename);
+    const mime = detectType(file.bytes, name, file.declaredType);
+    const filename = name || `${isImageType(mime) ? "image" : "file"}.${EXTENSION[mime]}`;
     const stamp = now().toISOString();
     const id = db.transaction(() => {
       const { lastInsertRowid } = db
         .query("INSERT INTO ticket_attachments (ticket_id, filename, mime, size, data, author, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(ticket.id, filename, mime, file.bytes.length, file.bytes, actor, stamp);
       touch(ticket.id, ticket.project_id, stamp);
-      if (actor === "owner") recordActivity({ project: ticket.project_code, text: `แนบรูป "${clip(filename, 80)}" กับ ${ticket.ref}` });
+      if (actor === "owner") recordActivity({ project: ticket.project_code, text: `แนบ${noun(mime)} "${clip(filename, 80)}" กับ ${ticket.ref}` });
       return Number(lastInsertRowid);
     })();
     return { attachment: get(id), ref: ticket.ref };
@@ -124,7 +139,7 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
         return null;
       }
     })();
-    if (!row || row.ticket_id !== ticket.id) throw new BoardError("not-found", `${ticket.ref} ไม่มีรูปแนบ #${String(id)}`);
+    if (!row || row.ticket_id !== ticket.id) throw new BoardError("not-found", `${ticket.ref} ไม่มีไฟล์แนบ #${String(id)}`);
     return read(row.id);
   }
 
@@ -135,7 +150,7 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
     db.transaction(() => {
       db.query("DELETE FROM ticket_attachments WHERE id = ?").run(row.id);
       touch(row.ticket_id, row.project_id, stamp);
-      recordActivity({ project: row.project_code, text: `ลบรูป "${clip(row.filename, 80)}" จาก ${row.ref}` });
+      recordActivity({ project: row.project_code, text: `ลบ${noun(row.mime)} "${clip(row.filename, 80)}" จาก ${row.ref}` });
     })();
     return { attachment: toAttachment(row), ref: row.ref };
   }
@@ -143,26 +158,50 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
   return { add, get, read, readOf, remove };
 }
 
-/** The image type from the file's magic bytes; anything else is refused. */
-export function sniffImage(bytes: Uint8Array): AttachmentType {
+/** "รูป" for an image, "ไฟล์" for anything else (Activity lines). */
+export function noun(mime: string): string {
+  return isImageType(mime) ? "รูป" : "ไฟล์";
+}
+
+/** What the file is: an image by its bytes, else .md / .html by extension (or declared type) with UTF-8 content. */
+function detectType(bytes: Uint8Array, name: string, declared = ""): AttachmentType {
   if (bytes.length === 0) throw new BoardError("invalid", "ไฟล์ว่าง");
-  if (bytes.length > MAX_ATTACHMENT_BYTES) {
-    throw new BoardError("invalid", TOO_LARGE);
-  }
+  if (bytes.length > MAX_ATTACHMENT_BYTES) throw new BoardError("invalid", TOO_LARGE);
+  const image = sniffImage(bytes);
+  if (image) return image;
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
+  const declaredText = /^text\/(markdown|html)\b/i.exec(declared)?.[1]?.toLowerCase();
+  const mime = ext ? TEXT_EXTENSIONS[ext] : declaredText ? (`text/${declaredText}` as AttachmentType) : undefined;
+  if (!mime) throw new BoardError("invalid", `รับเฉพาะ${ACCEPTED}`);
+  if (!isUtf8Text(bytes)) throw new BoardError("invalid", `${name || "ไฟล์"} ไม่ใช่ข้อความ UTF-8`);
+  return mime;
+}
+
+/** The image type from the file's magic bytes, or null. */
+function sniffImage(bytes: Uint8Array): AttachmentType | null {
   const starts = (sig: number[], at = 0) => sig.every((b, i) => bytes[at + i] === b);
   const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
   if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
   if (starts([0xff, 0xd8, 0xff])) return "image/jpeg";
   if (starts(ascii("GIF87a")) || starts(ascii("GIF89a"))) return "image/gif";
   if (starts(ascii("RIFF")) && starts(ascii("WEBP"), 8)) return "image/webp";
-  throw new BoardError("invalid", `รับเฉพาะรูป ${ATTACHMENT_TYPES.map((t) => EXTENSION[t].toUpperCase()).join(" / ")}`);
+  return null;
 }
 
-/** A display name without paths or control characters; a missing one becomes `image.<ext>`. */
-function cleanFilename(value: unknown, mime: AttachmentType): string {
+function isUtf8Text(bytes: Uint8Array): boolean {
+  if (bytes.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A display name without paths or control characters ("" when none was given). */
+function cleanName(value: unknown): string {
   if (value !== undefined && value !== null && typeof value !== "string") {
     throw new BoardError("invalid", "filename ต้องเป็นข้อความ");
   }
-  const base = (value ?? "").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  return base ? base.slice(0, MAX_FILENAME) : `image.${EXTENSION[mime]}`;
+  return (value ?? "").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_FILENAME);
 }

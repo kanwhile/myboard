@@ -88,11 +88,18 @@ export const SECTION = {
 export type TicketSection = { heading: string; body: string; by: Actor; at: string };
 
 /** Image types a Ticket accepts, recognised from the file's bytes (never SVG: it can carry script). */
-export const ATTACHMENT_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+/** Text files a Ticket accepts (ticket 17), recognised by extension; the content must be UTF-8. */
+export const TEXT_TYPES = ["text/markdown", "text/html"] as const;
+export const ATTACHMENT_TYPES = [...IMAGE_TYPES, ...TEXT_TYPES] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
-/** An image attached to a Ticket, without its bytes. `url` serves the file; `by` is the Agent's name or "owner". */
+export function isImageType(mime: string): boolean {
+  return (IMAGE_TYPES as readonly string[]).includes(mime);
+}
+
+/** A file attached to a Ticket, without its bytes. `url` serves the file; `by` is the Agent's name or "owner". */
 export type TicketAttachment = {
   id: number;
   filename: string;

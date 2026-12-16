@@ -23,8 +23,8 @@ function safeLink(href: string): string | null {
   }
 }
 
-/** A renderer that shows only `images` (the Ticket's attachment URLs). */
-function markedFor(images: ReadonlySet<string>): Marked {
+/** A renderer that shows and links only `attached` (the Ticket's attachment URLs, whatever their type). */
+function markedFor(attached: ReadonlySet<string>): Marked {
   return new Marked({
     gfm: true,
     breaks: true,
@@ -34,13 +34,18 @@ function markedFor(images: ReadonlySet<string>): Marked {
         const safe = safeLink(href);
         if (!safe) return text;
         const t = title ? ` title="${title}"` : "";
+        if (ATTACHMENT.test(safe)) {
+          // Opened by the page in its own viewer, never as a page of its own.
+          if (!attached.has(safe)) return `<span class="md-missing-image">📄 ${text} (ถูกลบแล้ว)</span>`;
+          return `<a href="${safe}"${t} data-md-attachment>📄 ${text}</a>`;
+        }
         return `<a href="${esc(safe)}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`;
       },
       image(href: string, title: string | null, text: string) {
         if (!ATTACHMENT.test(href)) {
           return `<span class="md-missing-image" title="แสดงได้เฉพาะรูปที่แนบกับบอร์ด">🖼 ${text || esc(href)}</span>`;
         }
-        if (!images.has(href)) return `<span class="md-missing-image">🖼 ${text || "รูป"} (ถูกลบแล้ว)</span>`;
+        if (!attached.has(href)) return `<span class="md-missing-image">🖼 ${text || "รูป"} (ถูกลบแล้ว)</span>`;
         const t = title ? ` title="${title}"` : "";
         return `<img src="${href}" alt="${text}"${t} loading="lazy" data-md-image>`;
       },
@@ -49,11 +54,16 @@ function markedFor(images: ReadonlySet<string>): Marked {
 }
 
 /**
- * Markdown → HTML that is safe to put in the page. `images` are the attachment
+ * Markdown → HTML that is safe to put in the page. `attached` are the attachment
  * URLs it may show; any other attachment (deleted, or another Ticket's) becomes a note.
  */
-export function renderMarkdown(source: string, images: Iterable<string> = []): string {
-  return markedFor(new Set(images)).parse(source, { async: false }) as string;
+export function renderMarkdown(source: string, attached: Iterable<string> = []): string {
+  return markedFor(new Set(attached)).parse(source, { async: false }) as string;
+}
+
+/** `[name](url)` for an attached .md / .html, with the brackets in the name escaped. */
+export function linkMarkdown(name: string, url: string): string {
+  return `[${name.replace(/([\\[\]])/g, "\\$1")}](${url})`;
 }
 
 /** `![name](url)` for an attachment, with the brackets in the name escaped. */

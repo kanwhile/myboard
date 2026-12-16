@@ -169,6 +169,77 @@ describe("owner attaches an image to a Ticket", () => {
   });
 });
 
+const utf8 = (s: string) => new TextEncoder().encode(s) as Uint8Array<ArrayBuffer>;
+
+describe("owner attaches a .md or .html file (ticket 17)", () => {
+  test("they are kept by extension and served as a download that never runs", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+    const md = "# ขั้นตอน\n- จ่ายเงิน";
+    const html = "<h1>mock</h1><script>alert(1)</script>";
+
+    const a = (await (await upload("SHOP-1", utf8(md), { name: "flow.md", type: "text/markdown" })).json()).attachment;
+    const b = (await (await upload("SHOP-1", utf8(html), { name: "mock.html", type: "text/html" })).json()).attachment;
+    expect(a).toMatchObject({ filename: "flow.md", mime: "text/markdown", size: utf8(md).length });
+    expect(b).toMatchObject({ filename: "mock.html", mime: "text/html" });
+
+    for (const [att, body] of [[a, md], [b, html]] as const) {
+      const res = await board.get(att.url);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+      expect(res.headers.get("content-disposition")).toStartWith("attachment;");
+      expect(res.headers.get("content-security-policy")).toContain("sandbox");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(await res.text()).toBe(body);
+    }
+  });
+
+  test("a text file without a known extension takes its type from the content-type", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+
+    const { attachment } = await (await upload("SHOP-1", utf8("# x"), { type: "text/markdown" })).json();
+    expect(attachment).toMatchObject({ filename: "file.md", mime: "text/markdown" });
+    const html = (await (await upload("SHOP-1", utf8("<p>x</p>"), { name: "page.htm", type: "text/html" })).json()).attachment;
+    expect(html.mime).toBe("text/html");
+  });
+
+  test("a browser revalidates, so an id reused after a delete never shows the old file", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+    const first = (await (await upload("SHOP-1", PNG)).json()).attachment;
+    const firstRes = await board.get(first.url);
+    const etag = firstRes.headers.get("etag")!;
+    expect(firstRes.headers.get("cache-control")).toBe("private, no-cache");
+    expect((await fetch(board.url + first.url, { headers: { "if-none-match": etag } })).status).toBe(304);
+
+    await fetch(`${board.url}${first.url}`, { method: "DELETE" });
+    const second = (await (await upload("SHOP-1", utf8("# ใหม่"), { name: "new.md", type: "text/markdown" })).json()).attachment;
+    expect(second.url).toBe(first.url); // SQLite reuses the id of the last row
+
+    const res = await fetch(board.url + second.url, { headers: { "if-none-match": etag } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("# ใหม่");
+  });
+
+  test("other extensions, binary content and text/plain are refused", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+
+    expect((await upload("SHOP-1", utf8("x"), { name: "run.sh", type: "text/markdown" })).status).toBe(400);
+    expect((await upload("SHOP-1", utf8("<svg/>"), { name: "x.svg", type: "text/html" })).status).toBe(400);
+    expect((await upload("SHOP-1", Uint8Array.from([0xff, 0xfe, 0x00]), { name: "x.md", type: "text/markdown" })).status).toBe(400);
+    expect((await upload("SHOP-1", utf8("a\u0000b"), { name: "x.md", type: "text/markdown" })).status).toBe(400);
+    // A simple content type: a cross-site form could send it without a preflight.
+    expect((await upload("SHOP-1", utf8("# x"), { name: "x.md", type: "text/plain" })).status).toBe(415);
+    expect((await board.get("/api/tickets/SHOP-1").then((r) => r.json())).ticket.attachments).toEqual([]);
+  });
+});
+
 const PNG_BASE64 = btoa(String.fromCharCode(...PNG));
 
 async function tool(token: string, name: string, args: Record<string, unknown> = {}) {
@@ -214,13 +285,13 @@ describe("an Agent reads a Ticket's images over MCP", () => {
 });
 
 describe("an Agent attaches an image over MCP", () => {
-  test("attach_card_image stores it under the Agent's name and logs it as the Agent", async () => {
+  test("attach_card_file stores an image under the Agent's name and logs it as the Agent", async () => {
     board = await startTestBoard();
     await addProject("SHOP");
     await addTicket("SHOP");
     const { token } = await connectAgent(board, { name: "cc-1" });
 
-    const got = await tool(token, "attach_card_image", {
+    const got = await tool(token, "attach_card_file", {
       ref: "shop-1",
       data: `data:image/png;base64,${PNG_BASE64}`,
       filename: "verify.png",
@@ -234,6 +305,40 @@ describe("an Agent attaches an image over MCP", () => {
     expect(activity[0]).toMatchObject({ actor: "agent", text: 'SHOP-1: แนบรูป "verify.png"', agent: { name: "cc-1" } });
   });
 
+  test("attach_card_file takes a .md or .html as text, and get_card_attachment gives it back as text", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+    const { token } = await connectAgent(board, { name: "cc-1" });
+    const html = "<h1>ผลทดสอบ</h1><script>alert(1)</script>";
+
+    const md = (await tool(token, "attach_card_file", { ref: "SHOP-1", filename: "notes.md", text: "# สรุป\n- ผ่าน" })).structuredContent;
+    expect(md.attachment).toMatchObject({ filename: "notes.md", mime: "text/markdown", by: "cc-1" });
+    const page = (await tool(token, "attach_card_file", { ref: "SHOP-1", filename: "report.html", data: btoa(unescape(encodeURIComponent(html))) }))
+      .structuredContent;
+    expect(page.attachment).toMatchObject({ filename: "report.html", mime: "text/html" });
+
+    const got = await tool(token, "get_card_attachment", { ref: "SHOP-1", id: page.attachment.id });
+    expect(got.content[0]).toEqual({ type: "text", text: html });
+    expect(got.content.some((c) => c.type === "image")).toBe(false);
+    expect(got.structuredContent).toEqual({ ref: "SHOP-1", attachment: page.attachment });
+
+    const { activity } = await (await board.get("/api/activity?project=SHOP")).json();
+    expect(activity[0]).toMatchObject({ actor: "agent", text: 'SHOP-1: แนบไฟล์ "report.html"' });
+  });
+
+  test("attach_card_file needs exactly one of data or text, and a filename for text", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+    const { token } = await connectAgent(board);
+
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-1", filename: "a.md" })).kind).toBe("invalid");
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-1", filename: "a.md", text: "x", data: PNG_BASE64 })).kind).toBe("invalid");
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-1", text: "# no name" })).kind).toBe("invalid");
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-1", filename: "a.sh", text: "rm -rf" })).kind).toBe("invalid");
+  });
+
   test("a read-only Agent cannot attach, and data must be a base64 image", async () => {
     board = await startTestBoard();
     await addProject("SHOP");
@@ -241,10 +346,10 @@ describe("an Agent attaches an image over MCP", () => {
     const { token } = await connectAgent(board);
     const reader = await connectAgent(board, { name: "reader", scope: "read" });
 
-    expect((await toolError(reader.token, "attach_card_image", { ref: "SHOP-1", data: PNG_BASE64 })).kind).toBe("forbidden");
-    expect((await toolError(token, "attach_card_image", { ref: "SHOP-1", data: "not base64!" })).kind).toBe("invalid");
-    expect((await toolError(token, "attach_card_image", { ref: "SHOP-1", data: btoa("<svg/>") })).kind).toBe("invalid");
-    expect((await toolError(token, "attach_card_image", { ref: "SHOP-9", data: PNG_BASE64 })).kind).toBe("not-found");
+    expect((await toolError(reader.token, "attach_card_file", { ref: "SHOP-1", data: PNG_BASE64 })).kind).toBe("forbidden");
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-1", data: "not base64!" })).kind).toBe("invalid");
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-1", data: btoa("<svg/>") })).kind).toBe("invalid");
+    expect((await toolError(token, "attach_card_file", { ref: "SHOP-9", data: PNG_BASE64 })).kind).toBe("not-found");
     expect((await board.get("/api/tickets/SHOP-1").then((r) => r.json())).ticket.attachments).toEqual([]);
   });
 });

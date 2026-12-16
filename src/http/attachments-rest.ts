@@ -1,14 +1,21 @@
 import type { Board } from "../core/board.ts";
 import { TOO_LARGE } from "../core/attachments.ts";
-import { MAX_ATTACHMENT_BYTES } from "../core/domain.ts";
+import { MAX_ATTACHMENT_BYTES, isImageType } from "../core/domain.ts";
 import { handle } from "./rest.ts";
 
 /**
- * REST adapter for images attached to a Ticket (ticket 16). The upload body
- * is the raw file. Requiring an `image/*` content-type keeps the request
- * "non-simple", so another site cannot post one through the owner's browser
- * without a preflight the board never answers. No domain rules live here.
+ * REST adapter for files attached to a Ticket (tickets 16, 17). The upload
+ * body is the raw file. Only `image/*`, `text/markdown` and `text/html` are
+ * accepted: all are "non-simple", so another site cannot post one through the
+ * owner's browser without a preflight the board never answers (`text/plain`
+ * is simple, so it is refused).
+ *
+ * An attached .md / .html is served as a plain-text download, never as a
+ * page: HTML that ran on the board's origin could drive its whole API.
+ * No domain rules live here.
  */
+
+const UPLOAD_TYPE = /^(image\/[^;\s]+|text\/(markdown|html))\s*(;|$)/i;
 
 type RefRequest = Request & { params: { ref: string } };
 type IdRequest = Request & { params: { id: string } };
@@ -19,9 +26,9 @@ export function attachmentRoutes(board: Board) {
       POST: (req: RefRequest) =>
         handle(async () => {
           const type = req.headers.get("content-type") ?? "";
-          if (!/^image\//i.test(type)) {
+          if (!UPLOAD_TYPE.test(type)) {
             return Response.json(
-              { error: { kind: "invalid", message: "content-type ต้องเป็น image/* (ส่งไฟล์รูปเป็น body)" } },
+              { error: { kind: "invalid", message: "content-type ต้องเป็น image/*, text/markdown หรือ text/html (ส่งไฟล์เป็น body)" } },
               { status: 415 },
             );
           }
@@ -30,7 +37,7 @@ export function attachmentRoutes(board: Board) {
           const bytes = new Uint8Array(await req.arrayBuffer());
           if (bytes.length > MAX_ATTACHMENT_BYTES) return tooLarge();
           const filename = new URL(req.url).searchParams.get("name") ?? undefined;
-          const { attachment, ref } = board.addTicketAttachment(req.params.ref, { bytes, filename });
+          const { attachment, ref } = board.addTicketAttachment(req.params.ref, { bytes, filename, declaredType: type });
           return Response.json({ attachment, ticket: board.getTicket(ref) }, { status: 201 });
         }),
     },
@@ -38,16 +45,23 @@ export function attachmentRoutes(board: Board) {
       GET: (req: IdRequest) =>
         handle(() => {
           const { attachment, bytes } = board.readAttachment(req.params.id);
+          const image = isImageType(attachment.mime);
+          // An id can be reused (the last row deleted, a database restored), so the browser
+          // revalidates every time; the tag changes whenever the file behind the id does.
+          const etag = `"${attachment.id}-${attachment.size}-${Date.parse(attachment.at)}"`;
+          if (req.headers.get("if-none-match") === etag) {
+            return new Response(null, { status: 304, headers: { etag, "cache-control": "private, no-cache" } });
+          }
           return new Response(bytes, {
             headers: {
-              "content-type": attachment.mime,
+              etag,
+              "content-type": image ? attachment.mime : "text/plain; charset=utf-8",
               "content-length": String(bytes.length),
-              "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`,
+              "content-disposition": `${image ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`,
               "x-content-type-options": "nosniff",
               // Never run anything even if opened directly.
               "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-              // An id is never reused for other bytes.
-              "cache-control": "private, max-age=31536000, immutable",
+              "cache-control": "private, no-cache",
             },
           });
         }),
