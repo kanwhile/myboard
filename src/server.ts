@@ -53,7 +53,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const inbox = createInbox(db, board, desk, options.now);
   const plans = createPlans(db, board, desk, options.now);
   const notes = createNotes(db, board, desk, options.now);
-  const noteBridges = createNoteBridges(notes, inbox, desk);
+  const noteBridges = createNoteBridges(board, notes, inbox, desk);
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });

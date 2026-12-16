@@ -125,3 +125,49 @@ describe("เก็บบันทึกไทม์ไลน์เป็นโ�
     expect((await board.post("/api/notes/from-activity/999", {})).status).toBe(404);
   });
 });
+
+async function ideaNote(extra: Record<string, unknown> = {}) {
+  const res = await board.post("/api/notes", {
+    kind: "idea",
+    title: "แอปจองคิวร้านตัดผม",
+    body: "ลูกค้าจองผ่าน LINE, ร้านเห็นตารางวันนี้",
+    ...extra,
+  });
+  expect(res.status).toBe(201);
+  return (await res.json()).note;
+}
+
+describe("แปลงไอเดียเป็นระบบ", () => {
+  test("an idea note becomes a new ระบบ in Idea / Scoping and the note links to it", async () => {
+    await freshBoard();
+    const idea = await ideaNote();
+
+    const res = await board.post(`/api/notes/${idea.id}/to-project`, { code: "barber" });
+
+    expect(res.status).toBe(201);
+    const { project, note } = await json(res);
+    expect(project).toMatchObject({ code: "BARBER", name: "แอปจองคิวร้านตัดผม", phase: "Idea / Scoping" });
+    expect(note).toMatchObject({ id: idea.id, project: "BARBER" });
+    expect((await json(board.get(`/api/notes?project=BARBER`))).notes.map((n: any) => n.id)).toEqual([idea.id]);
+    const [line] = (await json(board.get("/api/activity?project=BARBER"))).activity;
+    expect(line).toMatchObject({ actor: "me" });
+    expect(line.text).toContain("แอปจองคิวร้านตัดผม");
+  });
+
+  test("the owner can name the ระบบ; a taken code or a non-idea note is refused and nothing changes", async () => {
+    await freshBoard();
+    const idea = await ideaNote();
+    const named = await json(board.post(`/api/notes/${idea.id}/to-project`, { code: "BARBER", name: "จองคิว", category: "ลูกค้า" }));
+    expect(named.project).toMatchObject({ name: "จองคิว", category: "ลูกค้า" });
+
+    const other = await ideaNote({ title: "ไอเดียอื่น" });
+    expect((await board.post(`/api/notes/${other.id}/to-project`, { code: "PAY-GW" })).status).toBe(409);
+    expect((await board.post(`/api/notes/${other.id}/to-project`, {})).status).toBe(400);
+    expect((await board.post(`/api/notes/${other.id}/to-project`, { code: "NEW", phase: "Build" })).status).toBe(400);
+    expect((await json(board.get(`/api/notes/${other.id}`))).note.project).toBeNull();
+
+    const lesson = await json(board.post("/api/notes", { kind: "lesson", title: "บทเรียน" }));
+    expect((await board.post(`/api/notes/${lesson.note.id}/to-project`, { code: "LESSON" })).status).toBe(409);
+    expect((await board.get("/api/projects/LESSON")).status).toBe(404);
+  });
+});

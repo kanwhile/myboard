@@ -1,4 +1,6 @@
-import { BoardError, clip } from "./board.ts";
+import { BoardError, clip, type Board } from "./board.ts";
+import { optionalText, requireText } from "./domain.ts";
+import { rejectUnknownKeys } from "./inbox.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox } from "./inbox.ts";
 import type { Notes } from "./notes.ts";
@@ -14,7 +16,13 @@ export type NoteBridges = ReturnType<typeof createNoteBridges>;
 
 const ACTIVITY_TITLE = 80;
 
-export function createNoteBridges(notes: Notes, inbox: Inbox, desk: AgentDesk) {
+export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk: AgentDesk) {
+  function idea(id: unknown) {
+    const note = notes.get(id);
+    if (note.kind !== "idea") throw new BoardError("conflict", `โน้ต ${note.id} ไม่ใช่ไอเดีย`);
+    return note;
+  }
+
   /** `เก็บเป็นโน้ต` on a todo: only a decision the owner has answered. */
   function fromRequest(id: unknown) {
     const r = inbox.get(id);
@@ -43,5 +51,21 @@ export function createNoteBridges(notes: Notes, inbox: Inbox, desk: AgentDesk) {
     return notes.lift({ kind: "general", title: clip(firstLine, ACTIVITY_TITLE), body: e.text, project: e.project }, `activity:${e.id}`);
   }
 
-  return { fromRequest, fromActivity };
+  /**
+   * `แปลงเป็นระบบ`: a new ระบบ in Idea / Scoping, named after the idea unless
+   * the owner names it, and the note now belongs to it.
+   */
+  function toProject(id: unknown, input: Record<string, unknown>) {
+    const note = idea(id);
+    rejectUnknownKeys(input, ["code", "name", "category"], "ระบบใหม่");
+    const code = requireText(input.code, "code", 32);
+    const name = input.name === undefined ? clip(note.title, 120) : requireText(input.name, "name", 120);
+    const category = optionalText(input.category, "category", 60);
+    const project = board.createProject({ code, name, category, phase: "Idea / Scoping" });
+    const linked = notes.update(note.id, { project: project.code }).note;
+    desk.recordActivity({ project: project.code, text: `💡 แปลงไอเดีย "${clip(note.title)}" (โน้ต #${note.id}) เป็นระบบ` });
+    return { project, note: linked };
+  }
+
+  return { fromRequest, fromActivity, toProject };
 }

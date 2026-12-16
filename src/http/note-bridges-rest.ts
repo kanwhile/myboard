@@ -27,5 +27,9 @@ export function noteBridgeRoutes(bridges: NoteBridges) {
     "/api/notes/from-activity/:id": {
       POST: (req: IdRequest) => handle(() => lifted(bridges.fromActivity(req.params.id))),
     },
+    "/api/notes/:id/to-project": {
+      POST: (req: IdRequest) =>
+        handle(async () => Response.json(bridges.toProject(req.params.id, await readJson(req)), { status: 201 })),
+    },
   };
 }
