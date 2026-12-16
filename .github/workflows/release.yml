@@ -30,6 +30,10 @@ jobs:
       # Installs real binaries into a temporary HOME on a random port;
       # service files are generated and inspected, never registered.
       - run: bun run smoke
+      # Todo Mirror (ticket 14): its own package; tests run on the local Workers runtime.
+      - run: bun install --frozen-lockfile
+        working-directory: mirror
+      - run: bun run test:mirror
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

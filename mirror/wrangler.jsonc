@@ -6,6 +6,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // Preview URLs would serve the page outside Cloudflare Access.
+  "preview_urls": false,
   "durable_objects": {
     "bindings": [{ "name": "MIRROR", "class_name": "MirrorStore" }]
   },
