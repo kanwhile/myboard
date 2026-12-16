@@ -157,6 +157,27 @@ describe("เก็บบันทึกไทม์ไลน์เป็นโ�
   });
 });
 
+describe("สิ่งที่เก็บเป็นโน้ตแล้ว", () => {
+  test("the page can tell which todos and timeline lines already have a note, even archived, until it is deleted", async () => {
+    await freshBoard();
+    expect(await json(board.get("/api/notes/sources"))).toEqual({ sources: {} });
+    const id = await askDecision();
+    await board.post(`/api/requests/${id}/resolve`, { option: 0 });
+    const fromTodo = (await json(board.post(`/api/notes/from-request/${id}`, {}))).note;
+    const entry = await json(board.post("/api/activity", { project: "PAY-GW", text: "คุยกับธนาคารแล้ว" }));
+    const fromLine = (await json(board.post(`/api/notes/from-activity/${entry.activity.id}`, {}))).note;
+    await board.post("/api/notes", { kind: "lesson", title: "จดเอง" });
+    await board.patch(`/api/notes/${fromLine.id}`, { archived: true });
+
+    expect(await json(board.get("/api/notes/sources"))).toEqual({
+      sources: { [`request:${id}`]: fromTodo.id, [`activity:${entry.activity.id}`]: fromLine.id },
+    });
+
+    await board.delete(`/api/notes/${fromTodo.id}`);
+    expect((await json(board.get("/api/notes/sources"))).sources).toEqual({ [`activity:${entry.activity.id}`]: fromLine.id });
+  });
+});
+
 async function ideaNote(extra: Record<string, unknown> = {}) {
   const res = await board.post("/api/notes", {
     kind: "idea",

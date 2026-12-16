@@ -51,6 +51,8 @@ const state = {
   /** What the filters on #/notes match; equal to `all` when no filter is set. */
   results: [] as Note[],
   filter: { ...EMPTY_FILTER } as Filter,
+  /** What has been lifted into a note already: `request:12` / `activity:40` → note id. */
+  sources: {} as Record<string, number>,
   error: "",
 };
 
@@ -66,7 +68,12 @@ const unreviewedCount = () => state.all.filter((n) => n.unreviewed).length;
 
 async function refresh(live = false) {
   try {
-    state.all = (await api<{ notes: Note[] }>("/api/notes")).notes;
+    const [list, lifted] = await Promise.all([
+      api<{ notes: Note[] }>("/api/notes"),
+      api<{ sources: Record<string, number> }>("/api/notes/sources"),
+    ]);
+    state.all = list.notes;
+    state.sources = lifted.sources;
     state.loaded = true;
     state.error = "";
   } catch (err) {
@@ -712,6 +719,11 @@ function onClick(e: MouseEvent) {
     return void review(Number(reviewBtn.dataset.noteReview));
   }
   if (target.closest("[data-note-new]")) return openNew();
+  const viewBtn = target.closest<HTMLElement>("[data-note-view]");
+  if (viewBtn) {
+    e.stopPropagation();
+    return void openById(Number(viewBtn.dataset.noteView));
+  }
   const liftBtn = target.closest<HTMLElement>("[data-note-lift]");
   if (liftBtn) {
     e.stopPropagation();
@@ -755,9 +767,13 @@ function onClick(e: MouseEvent) {
 
 /**
  * `เก็บเป็นโน้ต` on a decided todo (`request:<id>`) or an owner's timeline line
- * (`activity:<id>`). Lifting twice opens the note made the first time.
+ * (`activity:<id>`). Once lifted it reads `ดูโน้ต` and opens that note.
  */
 export function liftButton(what: "request" | "activity", id: number): string {
+  const noteId = state.sources[`${what}:${id}`];
+  if (noteId !== undefined) {
+    return `<wa-button size="xs" appearance="plain" data-note-view="${noteId}" title="เก็บเป็นโน้ตแล้ว — เปิดโน้ต">📖 ดูโน้ต</wa-button>`;
+  }
   return `<wa-button size="xs" appearance="plain" data-note-lift="${what}:${id}" title="เก็บเป็นโน้ตในคลังโน้ต">📝 เก็บเป็นโน้ต</wa-button>`;
 }
 

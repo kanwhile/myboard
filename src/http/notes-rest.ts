@@ -35,6 +35,9 @@ export function noteRoutes(notes: Notes) {
         }),
       POST: (req: Request) => handle(async () => Response.json(notes.addOwnNote(await readJson(req)), { status: 201 })),
     },
+    "/api/notes/sources": {
+      GET: () => handle(() => Response.json({ sources: notes.sources() })),
+    },
     "/api/notes/export": {
       GET: () =>
         handle(async () => {

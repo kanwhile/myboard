@@ -154,6 +154,19 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
   }
 
   /**
+   * What has been lifted already, `source` → note id (archived notes too, as
+   * lifting again opens them), so the page can offer ดูโน้ต instead of
+   * เก็บเป็นโน้ต. A deleted note frees its source.
+   */
+  function sources(): Record<string, number> {
+    const rows = db.query("SELECT source, MIN(id) AS id FROM notes WHERE source IS NOT NULL GROUP BY source").all() as {
+      source: string;
+      id: number;
+    }[];
+    return Object.fromEntries(rows.map((r) => [r.source, r.id]));
+  }
+
+  /**
    * An Agent remembers something (`remember`). It needs a write token. The note
    * is usable at once — visible to Agents whatever its kind — but stays
    * ยังไม่ตรวจ until the owner reviews it, and lands in Activity.
@@ -366,7 +379,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, lift, update, review, remove };
+  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, lift, sources, update, review, remove };
 }
 
 /**
