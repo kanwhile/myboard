@@ -123,3 +123,20 @@ export type TicketSummary = {
   /** done ÷ total as a whole percent; 0 when there are no non-draft Tickets. */
   progress: number;
 };
+
+/**
+ * What the next /run-task-queue round does with a Ticket in review:
+ * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·
+ * owner-review (OPEN, waits for the owner) · close (MERGED, owner marks done) · no-pr.
+ */
+export const REVIEW_NEXT = ["fix-conflict", "address-review", "owner-review", "close", "no-pr"] as const;
+export type ReviewNext = (typeof REVIEW_NEXT)[number];
+
+/** The คิว tab (GET /api/queue). */
+export type QueueView = {
+  /** in-progress Tickets, oldest first. */
+  running: Ticket[];
+  /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
+  queued: (Ticket & { waitingOn: string[] })[];
+  review: (Ticket & { next: ReviewNext })[];
+};

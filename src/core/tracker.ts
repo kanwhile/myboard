@@ -6,6 +6,8 @@ import {
   PICK_STEPS,
   PR_STATES,
   TICKET_STATUSES,
+  type QueueView,
+  type ReviewNext,
   type Ticket,
   type TicketStatus,
 } from "./domain.ts";
@@ -186,7 +188,55 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return { ref: card.ref, status: card.status, pr: card.pr };
   }
 
-  return { listCards, getCard, setCardStatus, reportCard, setCardPr, getCardPr };
+  /**
+   * The owner's "หยิบ Ticket นี้" (or a drag from ต้องทำ to กำลังทำ): the Ticket
+   * goes in-progress and the board records the `/pick-task <ref>` command to run.
+   * Same rules as an Agent picking up: it must be queued and not blocked.
+   */
+  function pick(ref: unknown) {
+    const card = board.getTicket(requireRef(ref));
+    if (card.status !== "queued") {
+      throw new BoardError("conflict", `${card.ref} ไม่ได้อยู่ในคิว (สถานะ ${card.status}) — หยิบได้เฉพาะ Ticket ที่ queued`);
+    }
+    const waiting = waitingOn(card);
+    if (waiting.length) throw new BoardError("conflict", `${card.ref} ยังถูกบล็อก — รอ ${waiting.join(", ")} เสร็จก่อน`);
+    const command = `/pick-task ${card.ref}`;
+    const ticket = board.updateTicket(card.ref, { status: "in-progress" }, "owner");
+    desk.recordActivity({ project: card.project, text: `สั่ง ${command}` });
+    return { ticket, command };
+  }
+
+  /** The คิว tab: running sessions, the queue (blocked ones last) and PRs waiting for review. */
+  function queue(): QueueView {
+    const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t) }));
+    return {
+      running: board.listTicketsByStatus("in-progress"),
+      queued: [...queued.filter((t) => !t.blocked), ...queued.filter((t) => t.blocked)],
+      review: board.listTicketsByStatus("in-review").map((t) => ({ ...t, next: reviewNext(t) })),
+    };
+  }
+
+  function waitingOn(card: Ticket): string[] {
+    return card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
+  }
+
+  return { listCards, getCard, setCardStatus, reportCard, setCardPr, getCardPr, pick, queue };
+}
+
+/** What the next /run-task-queue round does with a Ticket in review. */
+function reviewNext(card: Ticket): ReviewNext {
+  switch (card.pr?.state) {
+    case "DIRTY":
+      return "fix-conflict";
+    case "CHANGES_REQUESTED":
+      return "address-review";
+    case "MERGED":
+      return "close";
+    case "OPEN":
+      return "owner-review";
+    default:
+      return "no-pr";
+  }
 }
 
 function text(value: unknown, field: string, max: number): string {

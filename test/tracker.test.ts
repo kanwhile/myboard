@@ -285,6 +285,65 @@ describe("pick-task's report (report_card, set_card_pr, get_card_pr)", () => {
   });
 });
 
+describe("owner: หยิบ Ticket นี้ and the คิว tab", () => {
+  test("picking a Ticket moves it to in-progress, records the /pick-task command and returns it to copy", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    await addTicket("POS", { title: "a" });
+
+    const res = await board.post("/api/tickets/POS-1/pick", {});
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.command).toBe("/pick-task POS-1");
+    expect(body.ticket.status).toBe("in-progress");
+    const { activity } = await (await board.get("/api/activity?project=POS&actor=me")).json();
+    expect(activity[0].text).toBe("สั่ง /pick-task POS-1");
+  });
+
+  test("a blocked Ticket, or one not in the queue, cannot be picked", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    await addTicket("POS", { title: "a", status: "draft" });
+    await addTicket("POS", { title: "b", blockedBy: ["POS-1"] });
+
+    const blocked = await board.post("/api/tickets/POS-2/pick", {});
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()).error.message).toContain("POS-1");
+    expect((await board.post("/api/tickets/POS-1/pick", {})).status).toBe(409);
+    expect((await board.post("/api/tickets/NOPE-9/pick", {})).status).toBe(404);
+  });
+
+  test("GET /api/queue: running sessions, the queue (blocked last, with what they wait on) and PRs with the next round's job", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board, { name: "cc-1" });
+    await addTicket("POS", { title: "running", priority: "P1" }); // POS-1
+    await addTicket("POS", { title: "blocked", priority: "P1", blockedBy: ["POS-1"] }); // POS-2
+    await addTicket("POS", { title: "next", priority: "P3" }); // POS-3
+    for (const title of ["dirty", "changes", "waiting owner"]) await addTicket("POS", { title }); // POS-4..6
+
+    await tool(token, "set_card_status", { ref: "POS-1", status: "in-progress" });
+    await tool(token, "report_card", { ref: "POS-1", step: "verify", tab: "herdr w1 · task-1" });
+    for (const [ref, state] of [["POS-4", "DIRTY"], ["POS-5", "CHANGES_REQUESTED"], ["POS-6", "OPEN"]] as const) {
+      await tool(token, "set_card_status", { ref, status: "in-progress" });
+      await tool(token, "set_card_pr", { ref, number: Number(ref.slice(4)) + 40, state });
+      await tool(token, "set_card_status", { ref, status: "in-review" });
+    }
+
+    const queue = await (await board.get("/api/queue")).json();
+    expect(queue.running.map((t: any) => [t.ref, t.step, t.tab])).toEqual([["POS-1", "verify", "herdr w1 · task-1"]]);
+    expect(queue.queued.map((t: any) => [t.ref, t.blocked, t.waitingOn])).toEqual([
+      ["POS-3", false, []],
+      ["POS-2", true, ["POS-1"]],
+    ]);
+    expect(queue.review.map((t: any) => [t.ref, t.pr.state, t.next])).toEqual([
+      ["POS-4", "DIRTY", "fix-conflict"],
+      ["POS-5", "CHANGES_REQUESTED", "address-review"],
+      ["POS-6", "OPEN", "owner-review"],
+    ]);
+  });
+});
+
 describe("list_cards", () => {
   test("queued Tickets come by priority, then by when they were approved, and skip blocked ones", async () => {
     board = await startTestBoard();

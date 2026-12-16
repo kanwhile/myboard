@@ -12,6 +12,7 @@ import { mcpRoutes } from "./http/mcp.ts";
 import { remoteRoutes } from "./http/remote-rest.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
 import { systemRoutes } from "./http/system.ts";
+import { trackerRoutes } from "./http/tracker-rest.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -55,6 +56,7 @@ export function startServer(options: ServerOptions): RunningServer {
       ...agentRoutes(desk),
       ...inboxRoutes(inbox, attention),
       ...mcpRoutes(board, desk, inbox, tracker),
+      ...trackerRoutes(tracker),
       ...systemRoutes(db, desk, options.dbPath),
       ...remoteRoutes(remote),
       ...events.routes,
