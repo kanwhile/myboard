@@ -12,15 +12,20 @@ Progress = done ÷ Tickets ที่ไม่ใช่ draft · Bucket: ทำ�
 
 **Blocked by:** 01 — Walking skeleton
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] สร้าง Ticket ได้ ได้ `ref` = `<code>-<n>` ที่ไม่เปลี่ยนตลอดชีวิต พร้อมชื่อ รายละเอียด AC (รายการ + done) priority P1–P3 และ Blocked by
-- [ ] เปลี่ยนสถานะ Ticket ได้ทุกทางเมื่อเป็นเจ้าของ และทุกการเปลี่ยนถูกบันทึก
-- [ ] progress และ bucket ที่ REST คืนให้ตรงกับนิยามใน spec (ไม่นับ draft)
-- [ ] การ์ดบน Command Center แสดงความคืบหน้า (n Tickets), %, ชิป ทำอยู่ / รอทำ / เสร็จ x/n และชิป Draft เมื่อมี
-- [ ] คลิกการ์ดหรือ "เปิดดู Tickets ›" เปิดหน้าระบบ `#/p/<code>` (URL แชร์ได้, กด Back ได้)
-- [ ] หน้าระบบ: ส่วนหัว (ชื่อ หมวด รหัส repo กำหนดส่ง อัปเดตล่าสุด stack %), เลือกเฟส/สุขภาพงานจากส่วนหัวได้, แถบขวา ขั้นถัดไป (แก้ได้) · ติดปัญหา (ปุ่มแก้แล้ว) · Milestones (เฟส) · Git
-- [ ] บอร์ด 4 คอลัมน์ ลาก Ticket ข้ามคอลัมน์แล้วสถานะเปลี่ยนและคงอยู่หลัง reload
-- [ ] เพิ่ม Ticket ท้ายคอลัมน์ต้องทำ แล้วเข้าคิว (`queued`) ทันที
-- [ ] คลิก Ticket เปิดหน้าต่างรายละเอียด: AC ติ๊กได้, ผู้วางแผน, ผู้ทำ, priority, Blocked by, เปลี่ยนสถานะเอง
-- [ ] test ครอบ: สร้าง Ticket, ref ต่อเนื่องต่อระบบ, progress/bucket, เปลี่ยนสถานะโดยเจ้าของ
+- [x] สร้าง Ticket ได้ ได้ `ref` = `<code>-<n>` ที่ไม่เปลี่ยนตลอดชีวิต พร้อมชื่อ รายละเอียด AC (รายการ + done) priority P1–P3 และ Blocked by
+- [x] เปลี่ยนสถานะ Ticket ได้ทุกทางเมื่อเป็นเจ้าของ และทุกการเปลี่ยนถูกบันทึก
+- [x] progress และ bucket ที่ REST คืนให้ตรงกับนิยามใน spec (ไม่นับ draft)
+- [x] การ์ดบน Command Center แสดงความคืบหน้า (n Tickets), %, ชิป ทำอยู่ / รอทำ / เสร็จ x/n และชิป Draft เมื่อมี
+- [x] คลิกการ์ดหรือ "เปิดดู Tickets ›" เปิดหน้าระบบ `#/p/<code>` (URL แชร์ได้, กด Back ได้)
+- [x] หน้าระบบ: ส่วนหัว (ชื่อ หมวด รหัส repo กำหนดส่ง อัปเดตล่าสุด stack %), เลือกเฟส/สุขภาพงานจากส่วนหัวได้, แถบขวา ขั้นถัดไป (แก้ได้) · ติดปัญหา (ปุ่มแก้แล้ว) · Milestones (เฟส) · Git
+- [x] บอร์ด 4 คอลัมน์ ลาก Ticket ข้ามคอลัมน์แล้วสถานะเปลี่ยนและคงอยู่หลัง reload
+- [x] เพิ่ม Ticket ท้ายคอลัมน์ต้องทำ แล้วเข้าคิว (`queued`) ทันที
+- [x] คลิก Ticket เปิดหน้าต่างรายละเอียด: AC ติ๊กได้, ผู้วางแผน, ผู้ทำ, priority, Blocked by, เปลี่ยนสถานะเอง
+- [x] test ครอบ: สร้าง Ticket, ref ต่อเนื่องต่อระบบ, progress/bucket, เปลี่ยนสถานะโดยเจ้าของ
+
+## Comments
+
+- 2026-12-16 — Implemented. Core rules in `src/core/tickets.ts` (exposed through `createBoard`); REST: `GET|POST /api/projects/:code/tickets`, `GET|PATCH /api/tickets/:ref`. A ref comes from a per-ระบบ counter (`projects.ticket_seq`), so it is never reused. Every status change is stored in `ticket_events` and returned as `ticket.history`. `project.tickets` returns `{ total, active, queued, done, draft, progress }` (drafts not counted in total/progress). Changing a Ticket refreshes the ระบบ's `updatedAt`. Page: card progress + chips, `#/p/<code>` with header, 4-column drag board (drafts listed under ต้องทำ), add-to-queue input, ticket dialog (AC ticks, ผู้ทำ, priority, Blocked by, status, history), right rail ขั้นถัดไป / ติดปัญหา / Milestones / Git. Seed now adds sample Tickets to INV-POS and PAY-GW. Run: `bun run seed && bun start`, open `#/p/INV-POS`; `bun test` (24 tests).
+  - Follow-ups: only the owner (REST) changes status today, so any → any is allowed. The agent state machine and "blocked Tickets can't move to in-progress" belong in ticket 04 via MCP. `ticket_events` should feed the ระบบ Activity from ticket 03, or be merged into it. The Git box shows repo + in-progress/in-review refs only; branch, worktree and PR come with tickets 04/11. Ticket timeline and Agent tabs are not built yet.
