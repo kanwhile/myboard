@@ -164,3 +164,75 @@ describe("ค้นโน้ต", () => {
     expect(await search("")).toEqual(["ปักหมุด", "ใหม่", "เก่า"]);
   });
 });
+
+describe("แก้ / ปักหมุด / เก็บเข้าคลัง", () => {
+  test("the owner edits a note and search follows the new text", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "idea", title: "ระบบจองคิว", body: "ร่างแรก" });
+
+    const res = await board.patch(`/api/notes/${note.id}`, {
+      kind: "decision",
+      title: "ระบบจองคิวร้านตัดผม",
+      body: "ใช้ LINE แจ้งเตือน",
+      tags: ["line"],
+      ticket: "PAY-GW-1",
+      visibility: "owner-only",
+      pinned: true,
+    });
+
+    expect(res.status).toBe(200);
+    const { note: edited, warnings } = await res.json();
+    expect(warnings).toEqual([]);
+    expect(edited).toMatchObject({
+      id: note.id,
+      kind: "decision",
+      title: "ระบบจองคิวร้านตัดผม",
+      body: "ใช้ LINE แจ้งเตือน",
+      tags: ["line"],
+      project: "PAY-GW",
+      ticket: "PAY-GW-1",
+      visibility: "owner-only",
+      pinned: true,
+      createdAt: note.createdAt,
+    });
+    expect(await search(`q=${encodeURIComponent("แจ้งเตือน")}`)).toEqual(["ระบบจองคิวร้านตัดผม"]);
+    expect(await search(`q=${encodeURIComponent("ร่างแรก")}`)).toEqual([]);
+  });
+
+  test("unlinking: an empty ระบบ clears the ระบบ and its Ticket", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "lesson", title: "x", ticket: "PAY-GW-1" });
+
+    const { note: edited } = await (await board.patch(`/api/notes/${note.id}`, { project: null })).json();
+
+    expect(edited).toMatchObject({ project: null, ticket: null });
+  });
+
+  test("an archived note leaves search and lists unless archived ones are asked for", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "reference", title: "ลิงก์เก่า" });
+    await addNote({ kind: "reference", title: "ลิงก์ใหม่" });
+
+    const { note: archived } = await (await board.patch(`/api/notes/${note.id}`, { archived: true })).json();
+
+    expect(archived.archivedAt).toBeString();
+    expect(await search("")).toEqual(["ลิงก์ใหม่"]);
+    expect(await search(`q=${encodeURIComponent("ลิงก์")}`)).toEqual(["ลิงก์ใหม่"]);
+    expect(await search(`q=${encodeURIComponent("ลิงก์")}&archived=true`)).toEqual(["ลิงก์ใหม่", "ลิงก์เก่า"]);
+
+    const { note: restored } = await (await board.patch(`/api/notes/${note.id}`, { archived: false })).json();
+    expect(restored.archivedAt).toBeNull();
+    expect(await search("")).toHaveLength(2);
+  });
+
+  test("bad edits are refused", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "idea", title: "x" });
+
+    for (const body of [{ title: "" }, { kind: "memo" }, { pinned: "yes" }, { reviewedAt: null }, { author: "x" }]) {
+      const res = await board.patch(`/api/notes/${note.id}`, body);
+      expect({ body, status: res.status }).toEqual({ body, status: 400 });
+    }
+    expect((await board.patch("/api/notes/999", { title: "y" })).status).toBe(404);
+  });
+});

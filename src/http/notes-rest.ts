@@ -8,18 +8,26 @@ import { handle, readJson } from "./rest.ts";
 
 type IdRequest = Request & { params: { id: string } };
 
+/** `?archived=true` / `=1` turns a filter on; anything else leaves it off. */
+function flag(value: string | null): boolean {
+  return value === "true" || value === "1";
+}
+
 export function noteRoutes(notes: Notes) {
   return {
     "/api/notes": {
       GET: (req: Request) =>
         handle(() => {
           const q = new URL(req.url).searchParams;
-          return Response.json({ notes: notes.list({ q: q.get("q"), about: q.get("about") }) });
+          return Response.json({
+            notes: notes.list({ q: q.get("q"), about: q.get("about"), archived: flag(q.get("archived")) }),
+          });
         }),
       POST: (req: Request) => handle(async () => Response.json(notes.addOwnNote(await readJson(req)), { status: 201 })),
     },
     "/api/notes/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ note: notes.get(req.params.id) })),
+      PATCH: (req: IdRequest) => handle(async () => Response.json(notes.update(req.params.id, await readJson(req)))),
     },
   };
 }

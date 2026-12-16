@@ -94,6 +94,57 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
     return { note, warnings: warningsFor(note) };
   }
 
+  /**
+   * The owner edits a note: any of its fields, `pinned`, and `archived`
+   * (true = เก็บเข้าคลัง, false = take it back). Editing does not mark an
+   * Agent's note reviewed — that is `review`.
+   */
+  function update(id: unknown, input: NoteInput): NoteWrite {
+    const before = get(id);
+    rejectUnknownKeys(input, [...CREATE_KEYS, "archived"], "การแก้โน้ต");
+    const kind = input.kind === undefined ? before.kind : oneOf(input.kind, NOTE_KINDS, "kind");
+    const title = input.title === undefined ? before.title : requireText(input.title, "title", MAX_TITLE);
+    const body = input.body === undefined ? before.body : optionalText(input.body, "body", MAX_BODY);
+    const tags = input.tags === undefined ? before.tags : normalizeTags(input.tags);
+    const visibility = input.visibility === undefined ? before.visibility : oneOf(input.visibility, NOTE_VISIBILITIES, "visibility");
+    const pinned = optionalBool(input.pinned, "pinned") ?? before.pinned;
+    const archived = optionalBool(input.archived, "archived");
+    const archivedAt = archived === undefined ? before.archivedAt : archived ? (before.archivedAt ?? now().toISOString()) : null;
+
+    let link = { project: before.project, ticket: before.ticket };
+    if (input.ticket !== undefined && !blank(input.ticket)) {
+      link = normalizeLink(input.project, input.ticket);
+    } else if (input.project !== undefined) {
+      // A new ระบบ keeps the Ticket only if the Ticket belongs to it.
+      const { project } = normalizeLink(input.project, null);
+      const keep = input.ticket === undefined && before.ticket && project && before.project === project;
+      link = { project, ticket: keep ? before.ticket : null };
+    } else if (input.ticket !== undefined) {
+      link = { project: before.project, ticket: null };
+    }
+
+    db.query(
+      `UPDATE notes SET kind = $kind, title = $title, body = $body, tags = $tags, project_code = $project,
+         ticket_ref = $ticket, visibility = $visibility, pinned = $pinned, archived_at = $archivedAt, updated_at = $at
+       WHERE id = $id`,
+    ).run({
+      id: before.id,
+      kind,
+      title,
+      body,
+      tags: JSON.stringify(tags),
+      project: link.project,
+      ticket: link.ticket,
+      visibility,
+      pinned: pinned ? 1 : 0,
+      archivedAt,
+      at: now().toISOString(),
+    });
+    const note = get(before.id);
+    board.changes.publish({ type: "note.updated", project: note.project, data: note });
+    return { note, warnings: warningsFor(note) };
+  }
+
   /** A Ticket ref fixes the ระบบ; a ระบบ given with it must match. */
   function normalizeLink(projectValue: unknown, ticketValue: unknown): { project: string | null; ticket: string | null } {
     let project: string | null = null;
@@ -157,7 +208,7 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, addOwnNote };
+  return { get, list, addOwnNote, update };
 }
 
 /** Secret-looking content anywhere a person or Agent can type. */
