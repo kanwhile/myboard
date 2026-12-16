@@ -5,6 +5,7 @@ import {
   PICK_STEP_LABELS,
   PICK_STEPS,
   PR_STATES,
+  SECTION,
   TICKET_STATUSES,
   type QueueView,
   type ReviewNext,
@@ -14,6 +15,7 @@ import {
 import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
+import { parseOptions } from "./write-back.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
@@ -24,7 +26,8 @@ export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
   queued: ["in-progress"],
   "in-progress": ["in-review", "unclear"],
   "in-review": ["done"],
-  unclear: [],
+  // pick-task writes `## รอเจ้าของตัดสิน` during self-review and still opens its PR.
+  unclear: ["in-review"],
   done: [],
 };
 
@@ -193,10 +196,48 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     const h = sectionHeading(heading);
     const b = text(body, "body", MAX_SECTION_BODY);
     if (!b) throw new BoardError("invalid", "ต้องระบุ body (ข้อความใต้หัวข้อ)");
-    const updated = board.appendTicketSection(card.ref, h, b, agent.name);
+    board.appendTicketSection(card.ref, h, b, agent.name);
     desk.logProgress(agent.id, card.project, `${card.ref}: เขียนกลับ ## ${h}`);
-    return { card: updated };
+
+    if (h === SECTION.question || h === SECTION.ownerDecision) {
+      // pick-task stops on an in-progress Ticket; in review it keeps going and the PR stays open.
+      const stops = card.status === "in-progress";
+      if (stops) {
+        board.updateTicket(card.ref, { status: "unclear" }, agent.name);
+        desk.logProgress(agent.id, card.project, `${card.ref} in-progress → unclear`);
+      }
+      const request = inbox.fileForAgent(agent.id, {
+        type: "decision",
+        project: card.project,
+        ticket: card.ref,
+        title: `${card.ref} ${h}: ${card.title}`,
+        detail: b,
+        options: parseOptions(b),
+        blocking: stops,
+        source: `## ${h}`,
+        toast: `🤔 ${agent.name} ${h === SECTION.question ? "ถาม" : "ขอให้ตัดสิน"} ${card.ref}`,
+      });
+      return { card: board.getTicket(card.ref), request };
+    }
+    return { card: board.getTicket(card.ref) };
   }
+
+  // The owner answered a question pick-task wrote back: the answer goes on the
+  // Ticket, and once nothing else is open the Ticket goes back in the queue.
+  inbox.onResolved((request) => {
+    if (!request.ticket || !DECISION_SOURCES.includes(request.source ?? "")) return;
+    board.appendTicketSection(
+      request.ticket,
+      SECTION.answer,
+      `ตอบ ${request.source} (todo #${request.id}): ${request.answer ?? ""}`,
+      "owner",
+    );
+    const card = board.getTicket(request.ticket);
+    const pending = inbox.openForTicket(card.ref).some((r) => DECISION_SOURCES.includes(r.source ?? ""));
+    if (card.status === "unclear" && !pending) {
+      board.updateTicket(card.ref, { status: "queued" }, "owner");
+    }
+  });
 
   /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
   function getCardPr(ref: unknown) {
@@ -240,6 +281,9 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
 }
 
 const MAX_SECTION_BODY = 4000;
+
+/** `source` of the decision todos filed from a write-back. */
+const DECISION_SOURCES = [`## ${SECTION.question}`, `## ${SECTION.ownerDecision}`];
 
 /** `## รอเจ้าของตัดสิน`, `รอเจ้าของตัดสิน` → `รอเจ้าของตัดสิน`. */
 function sectionHeading(value: unknown): string {

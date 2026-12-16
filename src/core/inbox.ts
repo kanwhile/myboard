@@ -230,21 +230,48 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     agentId: string,
     input: { project: string; ticket: string; title: string; detail: string; source: string },
   ): InboxRequest {
-    const open = db
-      .query("SELECT id FROM requests WHERE status = 'open' AND source = ? AND ticket_ref = ?")
-      .get(input.source, input.ticket) as { id: number } | null;
-    if (open) return get(open.id);
+    return fileForAgent(agentId, { ...input, type: "approve", once: true });
+  }
+
+  /**
+   * Board Core files a todo on an Agent's behalf, from something the Agent did
+   * (a write-back heading, a PR in review, a close it may not do alone).
+   * `source` says where it came from; `once` keeps one open todo per source + Ticket.
+   * Input is built by Board Core, not taken from the Agent as is.
+   */
+  function fileForAgent(
+    agentId: string,
+    input: {
+      type: "decision" | "approve";
+      project: string;
+      ticket: string;
+      title: string;
+      detail: string;
+      source: string;
+      options?: RequestOption[];
+      where?: RequestWhere;
+      blocking?: boolean;
+      once?: boolean;
+      toast?: string;
+    },
+  ): InboxRequest {
+    if (input.once) {
+      const open = db
+        .query("SELECT id FROM requests WHERE status = 'open' AND source = ? AND ticket_ref = ?")
+        .get(input.source, input.ticket) as { id: number } | null;
+      if (open) return get(open.id);
+    }
     const request = get(
       insert({
-        type: "approve",
+        type: input.type,
         project: input.project,
         ticket: input.ticket,
-        title: input.title,
-        detail: input.detail,
-        where: {},
-        options: [],
+        title: clipText(input.title, MAX_TITLE),
+        detail: clipText(input.detail, MAX_TEXT),
+        where: input.where ?? {},
+        options: input.options ?? [],
         checklist: [],
-        blocking: false,
+        blocking: input.blocking === true,
         agentId,
         source: input.source,
       }),
@@ -253,9 +280,16 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       type: "todo.created",
       project: request.project,
       data: request,
-      toast: `✅ ${request.agent?.name ?? "Agent"} ขอให้ยืนยัน: ${request.title}`,
+      toast: input.toast ?? `✅ ${request.agent?.name ?? "Agent"} ขอให้ยืนยัน: ${request.title}`,
     });
+    if (request.blocking) desk.setWorkState(agentId, "waiting", `รอคุณ: ${request.title}`);
     return request;
+  }
+
+  /** Open todos filed for one Ticket (any source). */
+  function openForTicket(ref: string): InboxRequest[] {
+    const rows = db.query(`${SELECT} WHERE r.status = 'open' AND r.ticket_ref = ? ORDER BY r.id`).all(ref) as RequestRow[];
+    return rows.map(toRequest);
   }
 
   type Fields = ReturnType<typeof normalize>;
@@ -322,7 +356,24 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     return out;
   }
 
-  return { get, list, summary, requestFromAgent, addOwnTodo, resolve, checkItem, requestConfirmation, onResolved };
+  return {
+    get,
+    list,
+    summary,
+    requestFromAgent,
+    addOwnTodo,
+    resolve,
+    checkItem,
+    requestConfirmation,
+    fileForAgent,
+    openForTicket,
+    onResolved,
+  };
+}
+
+function clipText(s: string, max: number): string {
+  const t = s.trim();
+  return t.length > max ? t.slice(0, max - 1) + "…" : t;
 }
 
 const SELECT = `
