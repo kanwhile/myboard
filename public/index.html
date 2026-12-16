@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dev Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./app.css" />
+  <script>
+    // Apply the saved theme before first paint.
+    if (localStorage.getItem("devboard-theme") === "dark") document.documentElement.dataset.theme = "dark";
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner container">
+      <div class="brand">
+        <div class="brand-mark">DC</div>
+        <div class="brand-text">
+          <h1>Dev Command Center</h1>
+          <p class="muted">ศูนย์รวมติดตามสถานะการพัฒนาระบบทั้งหมด</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="themeBtn" type="button" class="btn btn-outline" title="สลับธีมสว่าง / มืด" aria-label="สลับธีมสว่าง / มืด">◐</button>
+        <button id="openAddBtn" type="button" class="btn btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span>เพิ่มระบบใหม่</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main">
+    <nav id="viewTabs" class="panel tabs" aria-label="มุมมอง"></nav>
+    <section id="mainView" aria-live="polite"></section>
+  </main>
+
+  <dialog id="addDialog" class="dialog" aria-labelledby="addDialogTitle">
+    <form id="addForm" method="dialog" novalidate>
+      <div class="dialog-head">
+        <h2 id="addDialogTitle">เพิ่มระบบใหม่เข้าบอร์ด</h2>
+        <button type="button" class="icon-btn" data-close aria-label="ปิด">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <div class="grid-3">
+          <label class="field span-2">
+            <span>ชื่อระบบ *</span>
+            <input name="name" required placeholder="เช่น ระบบแจ้งซ่อมออนไลน์" />
+          </label>
+          <label class="field">
+            <span>รหัสระบบ *</span>
+            <input name="code" required maxlength="16" placeholder="FIX-APP" class="mono upper" pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*" />
+          </label>
+        </div>
+        <label class="field">
+          <span>หมวด</span>
+          <input name="category" placeholder="เช่น Core Operations" />
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>เฟส</span>
+            <select name="phase" id="phaseSelect"></select>
+          </label>
+          <label class="field">
+            <span>สุขภาพงาน</span>
+            <select name="health" id="healthSelect"></select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Next Focus</span>
+          <input name="nextFocus" placeholder="เช่น ออกแบบ Database Schema และ API Spec" />
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Stack (คั่นด้วยจุลภาค)</span>
+            <input name="stack" placeholder="Next.js, PostgreSQL" />
+          </label>
+          <label class="field">
+            <span>กำหนดส่ง</span>
+            <input name="targetDate" type="date" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Blocker (ถ้ามี)</span>
+          <input name="blocker" placeholder="เว้นว่างได้ถ้ายังไม่มีปัญหา" />
+        </label>
+        <p id="addError" class="form-error" role="alert" hidden></p>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-outline" data-close>ยกเลิก</button>
+        <button type="submit" class="btn btn-primary">เพิ่มเข้าบอร์ด</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="./app.ts"></script>
+</body>
+</html>

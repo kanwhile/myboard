@@ -1,0 +1,269 @@
+import type { Database } from "bun:sqlite";
+import { HEALTHS, PHASES, type Health, type Links, type Phase, type Project } from "./domain.ts";
+
+/**
+ * Board Core — the one module that owns the domain rules.
+ * REST (and later MCP) are thin adapters that call into this and map
+ * `BoardError` kinds onto their own status codes.
+ */
+
+/** A ระบบ is "นิ่ง" once it has gone this many days without an update. */
+export const STALE_AFTER_DAYS = 7;
+const NEVER_STALE: readonly Phase[] = ["Deployed / Live", "Maintenance / On Hold"];
+
+export type ProjectInput = {
+  code: string;
+  name: string;
+  category?: string;
+  phase?: Phase;
+  health?: Health;
+  nextFocus?: string;
+  blocker?: string;
+  stack?: string[];
+  links?: Partial<Links>;
+  startDate?: string | null;
+  targetDate?: string | null;
+};
+
+export type ProjectPatch = Partial<Omit<ProjectInput, "code">>;
+
+/** Longest allowed ระบบ code; Ticket refs are `<code>-<n>`, so keep it short. */
+export const MAX_CODE_LENGTH = 16;
+
+export type BoardErrorKind = "invalid" | "not-found" | "conflict";
+
+export class BoardError extends Error {
+  constructor(
+    readonly kind: BoardErrorKind,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type Board = ReturnType<typeof createBoard>;
+
+type ProjectRow = {
+  code: string;
+  name: string;
+  category: string;
+  phase: Phase;
+  health: Health;
+  next_focus: string;
+  blocker: string;
+  stack: string;
+  links: string;
+  start_date: string | null;
+  target_date: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function createBoard(db: Database, now: () => Date = () => new Date()) {
+  function toProject(row: ProjectRow): Project {
+    const daysSinceUpdate = Math.max(
+      0,
+      Math.floor((now().getTime() - Date.parse(row.updated_at)) / DAY_MS),
+    );
+    return {
+      code: row.code,
+      name: row.name,
+      category: row.category,
+      phase: row.phase,
+      health: row.health,
+      nextFocus: row.next_focus,
+      blocker: row.blocker,
+      stack: JSON.parse(row.stack),
+      links: JSON.parse(row.links),
+      startDate: row.start_date,
+      targetDate: row.target_date,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      daysSinceUpdate,
+      stale: daysSinceUpdate >= STALE_AFTER_DAYS && !NEVER_STALE.includes(row.phase),
+    };
+  }
+
+  function findRow(code: string): ProjectRow | null {
+    return db
+      .query("SELECT * FROM projects WHERE code = ?")
+      .get(normalizeCode(code)) as ProjectRow | null;
+  }
+
+  function getProject(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    return toProject(row);
+  }
+
+  function listProjects(): Project[] {
+    const rows = db.query("SELECT * FROM projects ORDER BY id").all() as ProjectRow[];
+    return rows.map(toProject);
+  }
+
+  function createProject(input: ProjectInput): Project {
+    const code = normalizeCode(requireString(input.code, "code"));
+    if (!/^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(code)) {
+      throw new BoardError("invalid", "code ใช้ได้เฉพาะ A-Z, 0-9 และ - (เช่น INV-POS)");
+    }
+    if (code.length > MAX_CODE_LENGTH) {
+      throw new BoardError("invalid", `code ยาวได้ไม่เกิน ${MAX_CODE_LENGTH} ตัวอักษร`);
+    }
+    if (findRow(code)) throw new BoardError("conflict", `มีระบบรหัส ${code} อยู่แล้ว`);
+
+    const stamp = now().toISOString();
+    const fields = normalizeFields({
+      phase: "Idea / Scoping",
+      health: "On Track",
+      ...input,
+      name: requireString(input.name, "name"),
+    });
+
+    db.query(
+      `INSERT INTO projects (code, name, category, phase, health, next_focus, blocker, stack, links,
+                             start_date, target_date, created_at, updated_at)
+       VALUES ($code, $name, $category, $phase, $health, $nextFocus, $blocker, $stack, $links,
+               $startDate, $targetDate, $createdAt, $updatedAt)`,
+    ).run({
+      code,
+      name: fields.name ?? "",
+      category: fields.category ?? "",
+      phase: fields.phase!,
+      health: fields.health!,
+      nextFocus: fields.nextFocus ?? "",
+      blocker: fields.blocker ?? "",
+      stack: JSON.stringify(fields.stack ?? []),
+      links: JSON.stringify(fields.links ?? emptyLinks()),
+      startDate: fields.startDate ?? null,
+      targetDate: fields.targetDate ?? null,
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    return getProject(code);
+  }
+
+  function updateProject(code: string, patch: ProjectPatch & { code?: unknown; updatedAt?: unknown }): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    if (patch.code !== undefined && normalizeCode(String(patch.code)) !== row.code) {
+      throw new BoardError("invalid", "เปลี่ยน code ของระบบไม่ได้ (Ticket อ้างอิงด้วย code)");
+    }
+    if (patch.updatedAt !== undefined) {
+      throw new BoardError("invalid", "updatedAt ถูกตั้งโดยบอร์ดเอง");
+    }
+
+    const fields = normalizeFields(patch, JSON.parse(row.links));
+    const columns: Record<string, string | null> = {};
+    if (fields.name !== undefined) columns.name = fields.name;
+    if (fields.category !== undefined) columns.category = fields.category;
+    if (fields.phase !== undefined) columns.phase = fields.phase;
+    if (fields.health !== undefined) columns.health = fields.health;
+    if (fields.nextFocus !== undefined) columns.next_focus = fields.nextFocus;
+    if (fields.blocker !== undefined) columns.blocker = fields.blocker;
+    if (fields.stack !== undefined) columns.stack = JSON.stringify(fields.stack);
+    if (fields.links !== undefined) columns.links = JSON.stringify(fields.links);
+    if (fields.startDate !== undefined) columns.start_date = fields.startDate;
+    if (fields.targetDate !== undefined) columns.target_date = fields.targetDate;
+    columns.updated_at = now().toISOString();
+
+    const names = Object.keys(columns);
+    db.query(`UPDATE projects SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE code = $code`).run({
+      ...columns,
+      code: row.code,
+    });
+    return getProject(row.code);
+  }
+
+  return { listProjects, getProject, createProject, updateProject };
+}
+
+function projectNotFound(code: string) {
+  return new BoardError("not-found", `ไม่พบระบบ ${code}`);
+}
+
+function normalizeCode(code: string) {
+  return code.trim().toUpperCase();
+}
+
+function emptyLinks(): Links {
+  return { repo: "", staging: "", prod: "" };
+}
+
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new BoardError("invalid", `ต้องระบุ ${field}`);
+  }
+  return value.trim();
+}
+
+
+type NormalizedFields = {
+  name?: string;
+  category?: string;
+  phase?: Phase;
+  health?: Health;
+  nextFocus?: string;
+  blocker?: string;
+  stack?: string[];
+  links?: Links;
+  startDate?: string | null;
+  targetDate?: string | null;
+};
+
+/** Validate the editable fields that are present; absent fields stay absent. */
+function normalizeFields(input: ProjectPatch, base: Links = emptyLinks()): NormalizedFields {
+  const out: NormalizedFields = {};
+  if (input.name !== undefined) out.name = requireString(input.name, "name");
+  for (const key of ["category", "nextFocus", "blocker"] as const) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string") throw new BoardError("invalid", `${key} ต้องเป็นข้อความ`);
+    out[key] = value.trim();
+  }
+  if (input.phase !== undefined) {
+    if (!PHASES.includes(input.phase)) {
+      throw new BoardError("invalid", `phase ต้องเป็นหนึ่งใน: ${PHASES.join(", ")}`);
+    }
+    out.phase = input.phase;
+  }
+  if (input.health !== undefined) {
+    if (!HEALTHS.includes(input.health)) {
+      throw new BoardError("invalid", `health ต้องเป็นหนึ่งใน: ${HEALTHS.join(", ")}`);
+    }
+    out.health = input.health;
+  }
+  if (input.stack !== undefined) {
+    if (!Array.isArray(input.stack) || input.stack.some((s) => typeof s !== "string")) {
+      throw new BoardError("invalid", "stack ต้องเป็นรายการข้อความ");
+    }
+    out.stack = input.stack.map((s) => s.trim()).filter(Boolean);
+  }
+  if (input.links !== undefined) {
+    if (typeof input.links !== "object" || input.links === null) {
+      throw new BoardError("invalid", "links ต้องเป็น object { repo, staging, prod }");
+    }
+    const links = { ...base };
+    for (const key of ["repo", "staging", "prod"] as const) {
+      const value = input.links[key];
+      if (value === undefined) continue;
+      if (typeof value !== "string") throw new BoardError("invalid", `links.${key} ต้องเป็นข้อความ`);
+      links[key] = value.trim();
+    }
+    out.links = links;
+  }
+  for (const key of ["startDate", "targetDate"] as const) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (value === null || value === "") {
+      out[key] = null;
+      continue;
+    }
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) {
+      throw new BoardError("invalid", `${key} ต้องเป็นวันที่แบบ YYYY-MM-DD`);
+    }
+    out[key] = value;
+  }
+  return out;
+}
