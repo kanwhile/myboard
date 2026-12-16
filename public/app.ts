@@ -1,5 +1,6 @@
 import { HEALTHS, PHASES, type Health, type Phase, type Project } from "../src/core/domain.ts";
 import { agentViews, initAgents } from "./agents.ts";
+import { inboxChip, inboxViews, initInbox, renderInboxKpis } from "./inbox.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -32,9 +33,13 @@ const state = {
 
 /* ===== Routing (hash based: #/overview, later #/inbox, #/p/<code> …) ===== */
 
-type View = { id: string; label: string; render: () => string };
+type View = { id: string; label: string; render: () => string; badge?: () => number };
 
-const VIEWS: View[] = [{ id: "overview", label: "Command Center", render: renderOverview }, ...agentViews];
+const VIEWS: View[] = [
+  { id: "overview", label: "Command Center", render: renderOverview },
+  ...inboxViews,
+  ...agentViews,
+];
 const DEFAULT_VIEW = "overview";
 
 function currentView(): View {
@@ -55,9 +60,14 @@ function render() {
   }
   $("viewTabs").innerHTML = VIEWS.map(
     (v) =>
-      `<a class="tab" href="#/${v.id}" ${v.id === view.id ? 'aria-current="page"' : ""}>${esc(v.label)}</a>`,
+      `<a class="tab" href="#/${v.id}" ${v.id === view.id ? 'aria-current="page"' : ""}>${esc(v.label)}${tabBadge(v)}</a>`,
   ).join("");
   $("mainView").innerHTML = view.render();
+}
+
+function tabBadge(v: View): string {
+  const n = v.badge?.() ?? 0;
+  return n ? ` <span class="tab-badge">${n}</span>` : "";
 }
 
 function renderOverview(): string {
@@ -72,7 +82,7 @@ function renderOverview(): string {
         <button type="button" class="btn btn-ghost" data-open-add>เพิ่มระบบใหม่</button>
       </div>`;
   }
-  return `<div class="grid-cards">${state.projects.map(renderProjectCard).join("")}</div>`;
+  return `<div class="stack">${renderInboxKpis()}<div class="grid-cards">${state.projects.map(renderProjectCard).join("")}</div></div>`;
 }
 
 function renderProjectCard(p: Project): string {
@@ -90,6 +100,7 @@ function renderProjectCard(p: Project): string {
       <div class="pills">
         <span class="pill ${phaseClass(p.phase)}">${esc(p.phase)}</span>
         ${p.stale ? `<span class="pill pill-warning">นิ่ง ${p.daysSinceUpdate} วัน</span>` : ""}
+        ${inboxChip(p.code)}
       </div>
       <div class="focus-box">
         <div><span class="label">Next Focus: </span><span class="value">${p.nextFocus ? esc(p.nextFocus) : '<span class="label">—</span>'}</span></div>
@@ -221,3 +232,4 @@ async function load() {
 render();
 load();
 initAgents({ render, toast, projects: () => state.projects, currentViewId: () => currentView().id });
+initInbox({ render, toast, projects: () => state.projects, currentViewId: () => currentView().id });
