@@ -44,7 +44,7 @@ test("the page bundle includes the Web Awesome components and theme", async () =
   );
   const bundle = bodies.join("\n");
 
-  const components = ["wa-button", "wa-dialog", "wa-input", "wa-select", "wa-badge", "wa-tab-group", "wa-toast"];
+  const components = ["wa-button", "wa-dialog", "wa-input", "wa-select", "wa-badge", "wa-tab-group", "wa-toast", "wa-lightbox"];
   expect(components.filter((tag) => !bundle.includes(`"${tag}"`))).toEqual([]);
   // Theme tokens bound to DESIGN.md: Notion Blue brand on the warm paper canvas.
   const theme = ["--wa-color-brand-fill-loud", "#0075de", "#f6f5f4"];

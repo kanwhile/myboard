@@ -27,6 +27,8 @@ export function agentInstructions(role: AgentRole): string {
   return (
     "บทบาท: ผู้ลงมือทำ — บอร์ดนี้คือ tracker kind devboard ของ /run-task-queue และ /pick-task\n" +
     "ใช้ list_cards / get_card / set_card_status / append_card_section / get_card_pr แทน 5 การกระทำใน trackers.md\n" +
+    "ถ้า card.attachments มีรูป ดูด้วย get_card_attachment(ref, id) ก่อนเริ่ม — รายละเอียดอ้างรูปเป็น ![ชื่อ](/api/attachments/<id>)\n" +
+    "  แนบรูปผลงาน (เช่น screenshot ตอน verify) ด้วย attach_card_image แล้วอ้าง url นั้นใน append_card_section\n" +
     common
   );
 }

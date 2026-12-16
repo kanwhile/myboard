@@ -8,6 +8,7 @@ import { createWaker } from "./core/waker.ts";
 import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
+import { attachmentRoutes } from "./http/attachments-rest.ts";
 import { inboxRoutes } from "./http/inbox-rest.ts";
 import { planRoutes } from "./http/plans-rest.ts";
 import { createEventHub } from "./http/events.ts";
@@ -63,6 +64,7 @@ export function startServer(options: ServerOptions): RunningServer {
       // Every API route answers only this machine's pages and tools.
       ...guardRoutes({
         ...restRoutes(board),
+        ...attachmentRoutes(board),
         ...agentRoutes(desk),
         ...inboxRoutes(inbox, attention),
         ...planRoutes(plans),

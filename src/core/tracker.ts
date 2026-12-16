@@ -274,6 +274,38 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     }
   });
 
+  /**
+   * `get_card_attachment`: one image of the Ticket, with its bytes, so the Agent
+   * can look at it. An attachment of another Ticket counts as not found.
+   */
+  function getCardAttachment(ref: unknown, id: unknown) {
+    const card = board.getTicket(requireRef(ref));
+    const notFound = () => new BoardError("not-found", `${card.ref} ไม่มีรูปแนบ #${String(id)}`);
+    let file: ReturnType<typeof board.readAttachment>;
+    try {
+      file = board.readAttachment(id);
+    } catch (err) {
+      if (err instanceof BoardError && err.kind === "not-found") throw notFound();
+      throw err;
+    }
+    if (file.ref !== card.ref) throw notFound();
+    return { ref: card.ref, attachment: file.attachment, bytes: file.bytes };
+  }
+
+  /**
+   * `attach_card_image`: the Agent attaches an image (e.g. a screenshot from
+   * verify) under its own name. Removing one is the owner's.
+   */
+  function attachCardImage(agentId: string, ref: unknown, input: { data?: unknown; filename?: unknown }) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const card = board.getTicket(requireRef(ref));
+    const bytes = decodeBase64(input.data);
+    const { attachment } = board.addTicketAttachment(card.ref, { bytes, filename: input.filename }, agent.name);
+    desk.logProgress(agent.id, card.project, `${card.ref}: แนบรูป "${attachment.filename}"`);
+    return { attachment, card: board.getTicket(card.ref) };
+  }
+
   /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
   function getCardPr(ref: unknown) {
     const card = board.getTicket(requireRef(ref));
@@ -336,6 +368,8 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     setCardPr,
     appendCardSection,
     getCardPr,
+    getCardAttachment,
+    attachCardImage,
     pick,
     requeue,
     queue,
@@ -374,6 +408,16 @@ function text(value: unknown, field: string, max: number): string {
   if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
   if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
   return value.trim();
+}
+
+/** Standard base64 (a `data:` URL prefix is allowed); the size limit is checked when the image is stored. */
+function decodeBase64(value: unknown): Uint8Array {
+  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", "ต้องระบุ data (รูปเป็น base64)");
+  const b64 = value.trim().replace(/^data:[^,]*;base64,/i, "").replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) {
+    throw new BoardError("invalid", "data ต้องเป็น base64");
+  }
+  return new Uint8Array(Buffer.from(b64, "base64"));
 }
 
 function requireRef(value: unknown): string {

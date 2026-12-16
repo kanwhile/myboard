@@ -142,6 +142,18 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX ticket_sections_by_ticket ON ticket_sections (ticket_id, id);
    ALTER TABLE tickets ADD COLUMN quota_stop_at TEXT`,
+  // Images attached to a Ticket (ticket 16). Kept in the database so one file backs up everything (ADR-0002).
+  `CREATE TABLE ticket_attachments (
+     id        INTEGER PRIMARY KEY,
+     ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+     filename  TEXT NOT NULL,
+     mime      TEXT NOT NULL,
+     size      INTEGER NOT NULL,
+     data      BLOB NOT NULL,
+     author    TEXT NOT NULL,
+     at        TEXT NOT NULL
+   );
+   CREATE INDEX ticket_attachments_by_ticket ON ticket_attachments (ticket_id, id)`,
 ];
 
 export function openDatabase(path: string): Database {

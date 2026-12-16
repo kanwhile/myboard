@@ -111,6 +111,50 @@ export const TRACKER_TOOLS: ToolDef[] = [
     run: (args, { agent, tracker }) => tracker.appendCardSection(agent.id, args.ref, args.heading, args.body),
   },
   {
+    name: "get_card_attachment",
+    group: "tracker",
+    description:
+      "ดูรูปที่แนบกับ Ticket (id จาก card.attachments ของ get_card — รายละเอียดอ้างรูปเป็น ![ชื่อ](/api/attachments/<id>)) " +
+      "คืนเป็นรูปจริง (image content) พร้อมชื่อไฟล์ ชนิด ขนาด และผู้แนบ",
+    inputSchema: {
+      type: "object",
+      properties: { ref: refArg, id: { type: "integer", minimum: 1, description: "id ของรูปแนบ" } },
+      required: ["ref", "id"],
+      additionalProperties: false,
+    },
+    readOnly: true,
+    run: (args, { tracker }) => tracker.getCardAttachment(args.ref, args.id),
+    present: ({ ref, attachment, bytes }) => {
+      const meta = { ref, attachment };
+      return {
+        content: [
+          { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType: attachment.mime },
+          { type: "text", text: JSON.stringify(meta) },
+        ],
+        structuredContent: meta,
+      };
+    },
+  },
+  {
+    name: "attach_card_image",
+    group: "tracker",
+    description:
+      "แนบรูปกับ Ticket ในชื่อ Agent เช่น screenshot ตอน verify — data เป็น base64 ของไฟล์ PNG / JPEG / GIF / WebP ไม่เกิน 10 MB " +
+      "(ชนิดตรวจจากเนื้อไฟล์) ได้ { attachment: { id, url … }, card } — ใส่ ![ชื่อ](url) ใน body ของ append_card_section เพื่ออ้างรูป; ลบรูปได้เฉพาะเจ้าของ",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        data: { type: "string", description: "เนื้อไฟล์รูปเป็น base64 (มี data:image/...;base64, นำหน้าได้)" },
+        filename: { type: "string", description: "ชื่อไฟล์ที่แสดง เช่น checkout-after.png (ไม่ใส่ = image.<ext>)" },
+      },
+      required: ["ref", "data"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.attachCardImage(agent.id, args.ref, args),
+  },
+  {
     name: "get_card_pr",
     group: "tracker",
     description: "หา PR ของ Ticket: { ref, status, pr: { number, state, url } | null } — ใช้ตัดสินว่ารอบนี้ต้องแก้ conflict / แก้ตามรีวิว",

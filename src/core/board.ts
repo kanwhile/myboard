@@ -13,6 +13,7 @@ import {
   type Ticket,
 } from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
+import { createAttachmentRules } from "./attachments.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
 /**
@@ -81,6 +82,13 @@ export function createBoard(
   changes: ChangeFeed = createChangeFeed(now),
 ) {
   const tickets = createTicketRules(db, now, recordActivity);
+  const attachments = createAttachmentRules(db, now, recordActivity);
+
+  /** An attachment write changes its Ticket: push the Ticket (and its ระบบ) like any other edit. */
+  function attachmentChanged<T extends { ref: string }>(result: T): T {
+    ticketChanged("ticket.updated", tickets.getTicket(result.ref));
+    return result;
+  }
 
   function toProject(row: ProjectRow): Project {
     const daysSinceUpdate = Math.max(
@@ -271,6 +279,11 @@ export function createBoard(
       ticketChanged("ticket.updated", tickets.setQuotaStop(...args)),
     deleteDraftTicket: (...args: Parameters<typeof tickets.deleteDraft>) =>
       ticketChanged("ticket.deleted", tickets.deleteDraft(...args)),
+    addTicketAttachment: (...args: Parameters<typeof attachments.add>) => attachmentChanged(attachments.add(...args)),
+    removeTicketAttachment: (...args: Parameters<typeof attachments.remove>) =>
+      attachmentChanged(attachments.remove(...args)),
+    getAttachment: attachments.get,
+    readAttachment: attachments.read,
     changes,
   };
 }
