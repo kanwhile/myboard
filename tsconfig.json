@@ -16,5 +16,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["bun"]
   },
-  "include": ["src", "test", "public"]
+  "include": ["src", "test", "public", "smoke", "scripts"]
 }
