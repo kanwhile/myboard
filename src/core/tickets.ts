@@ -42,6 +42,7 @@ type TicketRow = {
   blocked_by: string;
   status: TicketStatus;
   planned_by: string;
+  plan_id: number | null;
   assignee: string;
   created_at: string;
   updated_at: string;
@@ -86,6 +87,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       blocked: blockedBy.some((ref) => findRow(ref)?.status !== "done"),
       status: row.status,
       plannedBy: row.planned_by,
+      planId: row.plan_id,
       by: row.assignee,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -136,7 +138,12 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     };
   }
 
-  function createTicket(code: string, input: TicketInput, actor: Actor = "owner"): Ticket {
+  /**
+   * `actor` other than "owner" is an Agent's name: it becomes plannedBy, and the
+   * Agent's own adapter logs Activity (the owner's recorder stays quiet).
+   * `planId` ties a draft to its แผน; it is never taken from a request body.
+   */
+  function createTicket(code: string, input: TicketInput, actor: Actor = "owner", planId: number | null = null): Ticket {
     const project = projectRow(code);
     const title = requireText(input.title, "title");
     const detail = optionalText(input.detail, "detail") ?? "";
@@ -154,14 +161,18 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       const { lastInsertRowid } = db
         .query(
           `INSERT INTO tickets (project_id, ref, title, detail, ac, priority, blocked_by, status,
-                                planned_by, assignee, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                planned_by, assignee, created_at, updated_at, plan_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(project.id, ref, title, detail, JSON.stringify(ac), priority, JSON.stringify(blockedBy), status,
-          actor, by, stamp, stamp);
+          actor, by, stamp, stamp, planId);
+      // New Tickets go to the end of their plan; reordering rewrites plan_order.
+      db.query("UPDATE tickets SET plan_order = id WHERE id = ?").run(lastInsertRowid);
       recordStatus(Number(lastInsertRowid), actor, null, status, stamp);
       touchProject(project.id, stamp);
-      recordActivity({ project: project.code, text: `เพิ่ม Ticket ${ref} "${clip(title)}" (${status})` });
+      if (actor === "owner") {
+        recordActivity({ project: project.code, text: `เพิ่ม Ticket ${ref} "${clip(title)}" (${status})` });
+      }
       return getTicket(ref);
     })();
   }
@@ -194,6 +205,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       if (status !== undefined && status !== row.status) recordStatus(row.id, actor, row.status, status, stamp);
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
+      if (actor !== "owner") return; // the Agent's adapter logs its own Activity
       if (status !== undefined && status !== row.status) {
         recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
       }
@@ -201,6 +213,32 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
     })();
     return getTicket(row.ref);
+  }
+
+  /**
+   * Remove a draft for good (the owner trims a plan, or a revision replaces it).
+   * Only drafts: anything that reached the queue has history worth keeping.
+   * Its ref is never reused, and other Tickets stop waiting on it.
+   */
+  function deleteDraft(ref: string, actor: Actor = "owner"): Ticket {
+    const ticket = toTicket(requireRow(ref));
+    if (ticket.status !== "draft") throw new BoardError("conflict", `${ticket.ref} ไม่ใช่ draft — ลบได้เฉพาะ draft`);
+    db.transaction(() => {
+      const waiting = db
+        .query(`SELECT id, blocked_by FROM tickets WHERE blocked_by LIKE ?`)
+        .all(`%"${ticket.ref}"%`) as { id: number; blocked_by: string }[];
+      for (const w of waiting) {
+        const rest = (JSON.parse(w.blocked_by) as string[]).filter((r) => r !== ticket.ref);
+        db.query("UPDATE tickets SET blocked_by = ? WHERE id = ?").run(JSON.stringify(rest), w.id);
+      }
+      const row = requireRow(ref);
+      db.query("DELETE FROM ticket_events WHERE ticket_id = ?").run(row.id);
+      db.query("DELETE FROM tickets WHERE id = ?").run(row.id);
+      const project = projectRow(ticket.project);
+      touchProject(project.id, now().toISOString());
+      if (actor === "owner") recordActivity({ project: ticket.project, text: `ลบ Draft ${ticket.ref} "${clip(ticket.title)}"` });
+    })();
+    return ticket;
   }
 
   function normalizeBlockedBy(value: unknown, selfRef: string): string[] {
@@ -215,7 +253,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return refs;
   }
 
-  return { listTickets, getTicket, createTicket, updateTicket, summarize };
+  return { listTickets, getTicket, createTicket, updateTicket, deleteDraft, summarize };
 }
 
 /** Which non-status fields of a Ticket changed, in words; "" if none did. */

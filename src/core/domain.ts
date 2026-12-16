@@ -49,8 +49,8 @@ export type Priority = (typeof PRIORITIES)[number];
 
 export type AcItem = { text: string; done: boolean };
 
-/** Who changed a Ticket. Only the owner exists until agents arrive (ticket 03). */
-export type Actor = "owner";
+/** Who changed a Ticket: "owner", or the name of the Agent that did it. */
+export type Actor = "owner" | (string & {});
 
 export type TicketEvent = {
   at: string;
@@ -74,6 +74,8 @@ export type Ticket = {
   blocked: boolean;
   status: TicketStatus;
   plannedBy: string;
+  /** แผน (Plan) the Ticket came from, or null for one added by hand. */
+  planId: number | null;
   /** ผู้ทำ — who is working on the Ticket. */
   by: string;
   createdAt: string;
