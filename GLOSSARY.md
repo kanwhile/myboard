@@ -1,0 +1,67 @@
+# Dev Command Center
+
+บอร์ดกลางในเครื่องของเจ้าของ ติดตามระบบที่กำลังพัฒนา และเป็น tracker ของคิวงานที่ Agent วางแผนและลงมือทำ (รายละเอียดฟิลด์: `.scratch/dev-command-center/spec.md` หัวข้อ "ภาษาโดเมน")
+
+## Language
+
+### งาน
+
+**ระบบ (Project)**:
+งานพัฒนาหนึ่งชิ้นที่ติดตามบนบอร์ด มีรหัส `code` ไม่ซ้ำ (เช่น `INV-POS`) เฟส และสุขภาพงาน
+_Avoid_: โปรเจกต์ (ในหน้าเว็บ), app
+
+**เฟส (Phase)**:
+ช่วงชีวิตของระบบ: Idea/Scoping · Design/Architecture · In Development · Testing/UAT · Deployed/Live · Maintenance/On Hold
+_Avoid_: stage, milestone (Milestones ในหน้าระบบคือรายการเฟส)
+
+**สุขภาพงาน (Health)**:
+On Track · At Risk · Blocked
+_Avoid_: status (ใช้กับ Ticket และ Agent)
+
+**Ticket**:
+งานย่อยของระบบ มี `ref` = `<code>-<n>` ที่ไม่เปลี่ยนตลอดชีวิต
+_Avoid_: card (คำของ `trackers.md`; บนบอร์ดเรียก Ticket), task
+
+**ขั้นตอน pick-task (Pick step)**:
+ขั้นที่ `/pick-task` ทำ Ticket อยู่: worktree → TDD → แก้โค้ด → verify → เปิด PR → self-review → CI
+
+**แผน (Plan)**:
+ชุด Ticket draft ที่ Agent ผู้วางแผนส่งให้เจ้าของตรวจ อนุมัติเข้าคิว หรือส่งกลับให้แก้
+
+**Attention**:
+ระบบที่ต้องโฟกัส: สุขภาพงานไม่ใช่ On Track นิ่งเกิน 7 วัน มี todo ที่ blocking หรือมี Ticket ที่หยุดเพราะโควตา
+
+### เจ้าของกับ Agent
+
+**เจ้าของ (Owner)**:
+คนที่ใช้บอร์ด ตรวจแผน ตอบ todo และอนุมัติการรีวิว PR — คนเดียวที่ปิด Ticket เป็น done ได้
+_Avoid_: user, admin
+
+**Agent**:
+โปรแกรม AI ที่เชื่อมกับบอร์ดด้วย token ของตัวเอง มีบทบาทวางแผนหรือลงมือทำ
+_Avoid_: bot, worker
+
+**Agent Desk (desk)**:
+ส่วนของ Board Core ที่ดูแล Agent: การเชื่อมต่อ token สิทธิ์ heartbeat และ Activity
+_Avoid_: agent registry, agent manager
+
+**Activity**:
+บรรทัดบันทึกว่าใคร (Agent / เจ้าของ / git) ทำอะไรกับระบบไหน เมื่อไร
+_Avoid_: log, history (history คือการเปลี่ยนสถานะของ Ticket หนึ่งใบ)
+
+**Todo (รอคุณ)**:
+เรื่องที่ Agent ฝากให้เจ้าของทำ (secret · login · decision · approve · manual) หรือที่เจ้าของจดเอง; ถ้า blocking แปลว่า Agent รออยู่
+_Avoid_: request (ใช้เฉพาะในโค้ดและ API), task
+
+**ช่องทางปลุก (Dispatch)**:
+คำสั่งที่บอร์ดรันเพื่อปลุก Agent เมื่อ todo ที่ block มันหมดแล้ว หรือเมื่อแผนถูกส่งกลับ
+_Avoid_: webhook, callback
+
+### ส่วนของระบบ
+
+**Board Core**:
+แกนเดียวที่ถือกฎโดเมนทั้งหมด; REST, MCP และหน้าเว็บเป็นตัวแปลงบาง ๆ รอบมัน
+
+**กระจก todo (Todo Mirror)**:
+หน้าอ่านอย่างเดียวนอกเครื่องที่แสดง todo ที่ยังเปิด บอร์ดส่งข้อมูลออกไปทางเดียว (ADR-0003)
+_Avoid_: remote board, sync

@@ -1,103 +1,70 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" class="wa-light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dev Command Center</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./app.css" />
   <script>
-    // Apply the saved theme before first paint.
-    if (localStorage.getItem("devboard-theme") === "dark") document.documentElement.dataset.theme = "dark";
+    // Apply the saved theme before first paint (Web Awesome reads .wa-dark / .wa-light).
+    if (localStorage.getItem("devboard-theme") === "dark") document.documentElement.className = "wa-dark";
   </script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner container">
       <div class="brand">
-        <div class="brand-mark">DC</div>
+        <div class="brand-mark" aria-hidden="true">DC</div>
         <div class="brand-text">
           <h1>Dev Command Center</h1>
           <p class="muted">ศูนย์รวมติดตามสถานะการพัฒนาระบบทั้งหมด</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="themeBtn" type="button" class="btn btn-outline" title="สลับธีมสว่าง / มืด" aria-label="สลับธีมสว่าง / มืด">◐</button>
-        <button id="openAddBtn" type="button" class="btn btn-primary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          <span>เพิ่มระบบใหม่</span>
-        </button>
+        <wa-badge id="liveStatus" class="live-status" variant="warning" appearance="filled" pill data-online="false" role="status" title="กำลังเชื่อมต่อ"><span class="dot" aria-hidden="true"></span><span>กำลังเชื่อมต่อ…</span></wa-badge>
+        <wa-button id="themeBtn" appearance="outlined" title="สลับธีมสว่าง / มืด">
+          <wa-icon name="circle-half-stroke" label="สลับธีมสว่าง / มืด"></wa-icon>
+        </wa-button>
+        <wa-button id="openAddBtn" variant="brand">
+          <wa-icon slot="start" name="plus"></wa-icon>
+          เพิ่มระบบใหม่
+        </wa-button>
       </div>
     </div>
   </header>
 
   <main class="container main">
-    <nav id="viewTabs" class="panel tabs" aria-label="มุมมอง"></nav>
+    <wa-tab-group id="viewTabs" class="panel view-tabs" aria-label="มุมมอง" without-scroll-controls></wa-tab-group>
     <section id="mainView" aria-live="polite"></section>
   </main>
 
-  <dialog id="addDialog" class="dialog" aria-labelledby="addDialogTitle">
-    <form id="addForm" method="dialog" novalidate>
-      <div class="dialog-head">
-        <h2 id="addDialogTitle">เพิ่มระบบใหม่เข้าบอร์ด</h2>
-        <button type="button" class="icon-btn" data-close aria-label="ปิด">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-        </button>
+  <wa-dialog id="addDialog" label="เพิ่มระบบใหม่เข้าบอร์ด" style="--width: 560px">
+    <form id="addForm" class="form" novalidate>
+      <div class="grid-3">
+        <wa-input class="span-2" name="name" label="ชื่อระบบ" autofocus required placeholder="เช่น ระบบแจ้งซ่อมออนไลน์"></wa-input>
+        <wa-input name="code" label="รหัสระบบ" required maxlength="16" placeholder="FIX-APP" class="code-input" pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"></wa-input>
       </div>
-      <div class="dialog-body">
-        <div class="grid-3">
-          <label class="field span-2">
-            <span>ชื่อระบบ *</span>
-            <input name="name" required placeholder="เช่น ระบบแจ้งซ่อมออนไลน์" />
-          </label>
-          <label class="field">
-            <span>รหัสระบบ *</span>
-            <input name="code" required maxlength="16" placeholder="FIX-APP" class="mono upper" pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*" />
-          </label>
-        </div>
-        <label class="field">
-          <span>หมวด</span>
-          <input name="category" placeholder="เช่น Core Operations" />
-        </label>
-        <div class="grid-2">
-          <label class="field">
-            <span>เฟส</span>
-            <select name="phase" id="phaseSelect"></select>
-          </label>
-          <label class="field">
-            <span>สุขภาพงาน</span>
-            <select name="health" id="healthSelect"></select>
-          </label>
-        </div>
-        <label class="field">
-          <span>Next Focus</span>
-          <input name="nextFocus" placeholder="เช่น ออกแบบ Database Schema และ API Spec" />
-        </label>
-        <div class="grid-2">
-          <label class="field">
-            <span>Stack (คั่นด้วยจุลภาค)</span>
-            <input name="stack" placeholder="Next.js, PostgreSQL" />
-          </label>
-          <label class="field">
-            <span>กำหนดส่ง</span>
-            <input name="targetDate" type="date" />
-          </label>
-        </div>
-        <label class="field">
-          <span>Blocker (ถ้ามี)</span>
-          <input name="blocker" placeholder="เว้นว่างได้ถ้ายังไม่มีปัญหา" />
-        </label>
-        <p id="addError" class="form-error" role="alert" hidden></p>
+      <wa-input name="category" label="หมวด" placeholder="เช่น Core Operations"></wa-input>
+      <div class="grid-2">
+        <wa-select name="phase" id="phaseSelect" label="เฟส"></wa-select>
+        <wa-select name="health" id="healthSelect" label="สุขภาพงาน"></wa-select>
       </div>
-      <div class="dialog-foot">
-        <button type="button" class="btn btn-outline" data-close>ยกเลิก</button>
-        <button type="submit" class="btn btn-primary">เพิ่มเข้าบอร์ด</button>
+      <wa-input name="nextFocus" label="Next Focus" placeholder="เช่น ออกแบบ Database Schema และ API Spec"></wa-input>
+      <div class="grid-2">
+        <wa-input name="stack" label="Stack (คั่นด้วยจุลภาค)" placeholder="Next.js, PostgreSQL"></wa-input>
+        <wa-input name="targetDate" type="date" label="กำหนดส่ง"></wa-input>
       </div>
+      <wa-input name="blocker" label="Blocker (ถ้ามี)" placeholder="เว้นว่างได้ถ้ายังไม่มีปัญหา"></wa-input>
+      <wa-callout id="addError" variant="danger" size="s" role="alert" hidden></wa-callout>
     </form>
-  </dialog>
+    <wa-button slot="footer" appearance="outlined" data-dialog="close">ยกเลิก</wa-button>
+    <wa-button slot="footer" variant="brand" type="submit" form="addForm">เพิ่มเข้าบอร์ด</wa-button>
+  </wa-dialog>
 
-  <div id="toast" class="toast" role="status" hidden></div>
+  <wa-dialog id="ticketDialog" label="รายละเอียด Ticket" style="--width: 600px"></wa-dialog>
+
+  <wa-toast placement="bottom-end"></wa-toast>
 
   <script type="module" src="./app.ts"></script>
 </body>

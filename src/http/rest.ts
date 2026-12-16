@@ -1,4 +1,4 @@
-import { BoardError, type Board, type BoardErrorKind } from "../core/board.ts";
+import { BoardError, parseProjectFilter, type Board, type BoardErrorKind } from "../core/board.ts";
 
 /**
  * REST adapter: parse the request, call Board Core, map the result.
@@ -6,17 +6,23 @@ import { BoardError, type Board, type BoardErrorKind } from "../core/board.ts";
  */
 
 type CodeRequest = Request & { params: { code: string } };
+type RefRequest = Request & { params: { ref: string } };
 
 const STATUS: Record<BoardErrorKind, number> = {
   invalid: 400,
   "not-found": 404,
   conflict: 409,
+  unauthorized: 401,
+  forbidden: 403,
 };
 
 export function restRoutes(board: Board) {
   return {
     "/api/projects": {
-      GET: () => handle(() => Response.json({ projects: board.listProjects() })),
+      GET: (req: Request) =>
+        handle(() =>
+          Response.json({ projects: board.listProjects(parseProjectFilter(new URL(req.url).searchParams)) }),
+        ),
       POST: (req: Request) =>
         handle(async () => {
           const project = board.createProject(await readJson(req));
@@ -28,7 +34,29 @@ export function restRoutes(board: Board) {
         handle(() => Response.json({ project: board.getProject(req.params.code) })),
       PATCH: (req: CodeRequest) =>
         handle(async () =>
-          Response.json({ project: board.updateProject(req.params.code, await readJson(req)) }),
+          Response.json({ project: board.updateProject(req.params.code, await readJson(req), "owner") }),
+        ),
+    },
+    "/api/projects/:code/checkin": {
+      POST: (req: CodeRequest) => handle(() => Response.json({ project: board.checkIn(req.params.code) })),
+    },
+    "/api/projects/:code/unblock": {
+      POST: (req: CodeRequest) => handle(() => Response.json({ project: board.unblock(req.params.code) })),
+    },
+    "/api/projects/:code/tickets": {
+      GET: (req: CodeRequest) =>
+        handle(() => Response.json({ tickets: board.listTickets(req.params.code) })),
+      POST: (req: CodeRequest) =>
+        handle(async () => {
+          const ticket = board.createTicket(req.params.code, await readJson(req));
+          return Response.json({ ticket }, { status: 201 });
+        }),
+    },
+    "/api/tickets/:ref": {
+      GET: (req: RefRequest) => handle(() => Response.json({ ticket: board.getTicket(req.params.ref) })),
+      PATCH: (req: RefRequest) =>
+        handle(async () =>
+          Response.json({ ticket: board.updateTicket(req.params.ref, await readJson(req)) }),
         ),
     },
   };
@@ -38,10 +66,16 @@ export function apiNotFound() {
   return Response.json({ error: { kind: "not-found", message: "ไม่พบ endpoint นี้" } }, { status: 404 });
 }
 
-async function handle(fn: () => Response | Promise<Response>): Promise<Response> {
+/** A state-changing body that is not JSON (blocks cross-site text/plain form posts). */
+class NotJson extends Error {}
+
+export async function handle(fn: () => Response | Promise<Response>): Promise<Response> {
   try {
     return await fn();
   } catch (err) {
+    if (err instanceof NotJson) {
+      return Response.json({ error: { kind: "invalid", message: err.message } }, { status: 415 });
+    }
     if (err instanceof BoardError) {
       return Response.json({ error: { kind: err.kind, message: err.message } }, { status: STATUS[err.kind] });
     }
@@ -50,7 +84,9 @@ async function handle(fn: () => Response | Promise<Response>): Promise<Response>
   }
 }
 
-async function readJson(req: Request): Promise<any> {
+export async function readJson(req: Request): Promise<any> {
+  const type = req.headers.get("content-type") ?? "";
+  if (!/^application\/json\s*(;|$)/i.test(type)) throw new NotJson("content-type ต้องเป็น application/json");
   try {
     const body = await req.json();
     if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error();

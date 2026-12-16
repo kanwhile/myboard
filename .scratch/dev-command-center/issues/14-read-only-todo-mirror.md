@@ -4,15 +4,22 @@
 
 **Blocked by:** 06 — รอคุณ (Inbox), 12 — Installer คำสั่งเดียว + CLI `devboard`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Todo Mirror เป็น deployable แยกบน Cloudflare Workers: รับ snapshot ต่อบอร์ด (ยืนยันด้วย push token ต่อบอร์ด), เก็บเฉพาะชุดล่าสุด, ลบได้เมื่อบอร์ดสั่ง
-- [ ] หน้าเว็บอ่านอย่างเดียวแบบมือถือ รวม todo ทุกบอร์ด แยกตาม blocking, แสดงประเภท ชื่อ รหัสระบบ Agent อายุ ชื่อเครื่อง และเวลาอัปเดตล่าสุด / ออฟไลน์ต่อบอร์ด; หน้าตาตาม `DESIGN.md`
-- [ ] หน้าเว็บไม่มีปุ่มหรือ endpoint ที่เปลี่ยนข้อมูลบอร์ด
-- [ ] เอกสารวิธี deploy (wrangler) และตั้ง Cloudflare Access ให้หน้าเว็บ
-- [ ] บอร์ดส่ง snapshot ทั้งชุดเมื่อ todo เปิด / ปิด / เปลี่ยน (debounce) และส่ง heartbeat เป็นระยะ
-- [ ] snapshot มีเฉพาะฟิลด์ใน whitelist (id, ประเภท, ชื่อ, รหัสระบบ, ref, Agent, blocking, เวลาสร้าง, ชื่อเครื่อง) — ไม่มี detail, path, URL, ตัวเลือก, checklist
-- [ ] ส่งไม่สำเร็จไม่กระทบบอร์ด: ลองใหม่ภายหลัง และ `devboard status` แสดงผลการส่งล่าสุด
-- [ ] `devboard remote enable <url>` ตั้งค่าและส่งครั้งแรก, `disable` หยุดส่งและสั่งลบ snapshot ของบอร์ดนี้, `status` แสดงสถานะ; ค่าเริ่มต้นปิด
-- [ ] test ฝั่งบอร์ด (seam HTTP เดิม): ชี้ URL กระจกไปที่ตัวรับปลอม แล้วตรวจว่า snapshot ถูกส่งเมื่อ todo เปลี่ยนและมีเฉพาะฟิลด์ใน whitelist; ไม่ส่งเมื่อปิดอยู่
-- [ ] test ฝั่งกระจก (seam HTTP ของมันเอง บน runtime ของ Workers ในเครื่อง): token ถูกเก็บได้ / token ผิดถูกปฏิเสธ, หลายบอร์ดรวมกัน, ลบ snapshot, หน้าอ่านอย่างเดียวแสดงข้อมูลล่าสุด
+- [x] Todo Mirror เป็น deployable แยกบน Cloudflare Workers: รับ snapshot ต่อบอร์ด (ยืนยันด้วย push token ต่อบอร์ด), เก็บเฉพาะชุดล่าสุด, ลบได้เมื่อบอร์ดสั่ง
+- [x] หน้าเว็บอ่านอย่างเดียวแบบมือถือ รวม todo ทุกบอร์ด แยกตาม blocking, แสดงประเภท ชื่อ รหัสระบบ Agent อายุ ชื่อเครื่อง และเวลาอัปเดตล่าสุด / ออฟไลน์ต่อบอร์ด; หน้าตาตาม `DESIGN.md`
+- [x] หน้าเว็บไม่มีปุ่มหรือ endpoint ที่เปลี่ยนข้อมูลบอร์ด
+- [x] เอกสารวิธี deploy (wrangler) และตั้ง Cloudflare Access ให้หน้าเว็บ
+- [x] บอร์ดส่ง snapshot ทั้งชุดเมื่อ todo เปิด / ปิด / เปลี่ยน (debounce) และส่ง heartbeat เป็นระยะ
+- [x] snapshot มีเฉพาะฟิลด์ใน whitelist (id, ประเภท, ชื่อ, รหัสระบบ, ref, Agent, blocking, เวลาสร้าง, ชื่อเครื่อง) — ไม่มี detail, path, URL, ตัวเลือก, checklist
+- [x] ส่งไม่สำเร็จไม่กระทบบอร์ด: ลองใหม่ภายหลัง และ `devboard status` แสดงผลการส่งล่าสุด
+- [x] `devboard remote enable <url>` ตั้งค่าและส่งครั้งแรก, `disable` หยุดส่งและสั่งลบ snapshot ของบอร์ดนี้, `status` แสดงสถานะ; ค่าเริ่มต้นปิด
+- [x] test ฝั่งบอร์ด (seam HTTP เดิม): ชี้ URL กระจกไปที่ตัวรับปลอม แล้วตรวจว่า snapshot ถูกส่งเมื่อ todo เปลี่ยนและมีเฉพาะฟิลด์ใน whitelist; ไม่ส่งเมื่อปิดอยู่
+- [x] test ฝั่งกระจก (seam HTTP ของมันเอง บน runtime ของ Workers ในเครื่อง): token ถูกเก็บได้ / token ผิดถูกปฏิเสธ, หลายบอร์ดรวมกัน, ลบ snapshot, หน้าอ่านอย่างเดียวแสดงข้อมูลล่าสุด
+
+## Comments
+
+- 2026-12-16 — Implemented. **Mirror** (`mirror/`, its own package, not touched by the board's `bun test` / `tsc`): Worker + one SQLite Durable Object `MirrorStore`. `PUT /api/boards/:id` replaces a board's snapshot, `DELETE /api/boards/:id` removes it (both `Authorization: Bearer <push token>`; the mirror stores only its SHA-256). A board it does not know must also send `X-Enroll-Key` = the Worker secret `ENROLL_KEY` once — without this anyone who found the URL could add boards to the page (the ADR did not say how a token gets trusted). With no `ENROLL_KEY` set, no board can enrol. The mirror re-applies the whitelist on receipt and drops any other field. `GET /` is the mobile page: blocking / ทำเมื่อสะดวก, type, title, ระบบ, ref, Agent, age, machine, per-board ออนไลน์ / ออฟไลน์ + อัปเดตล่าสุด (offline after `OFFLINE_AFTER_MINUTES`=15). It has no form, button or script, refreshes itself every 60 s, sends a strict CSP, and uses DESIGN.md tokens in plain CSS (a separate deployable, so no Web Awesome). `GET /api/todos` returns the same data as JSON. Every other method on these paths returns 405. **Board**: `src/core/remote.ts` (migration `remote_mirror` appended; no row = off) subscribes to `board.changes` and pushes the full set of open todos (`{ machine, sentAt, todos[id,type,title,project,ticket,agent,blocking,createdAt] }`) 2 s after a `todo.*` change, plus a heartbeat every 5 min and once at start-up while enabled. A failure is recorded and retried from 30 s, doubling up to 5 min; writes never wait on it. REST (loopback): `GET /api/remote`, `POST /api/remote/enable { url, enrollKey, machine? }` (the first push must succeed, otherwise it stays off), `POST /api/remote/disable` (DELETE with the same token). The token is never returned. CLI: `devboard remote enable <url> [--name] [--key | DEVBOARD_MIRROR_KEY]`, `disable`, `status [--json]`; `devboard status` shows a กระจก todo line and `remote` in `--json`. Docs: `mirror/README.md` (wrangler deploy, `ENROLL_KEY` secret, Cloudflare Access via workers.dev or a custom domain, with a Bypass app for `/api/boards` so boards can push). Tests: `test/remote.test.ts` (10, fake receiver on 127.0.0.1), smoke +1 (enable / status / disable on the real binary), `mirror/test/mirror.test.ts` (12, vitest on the local workerd via `@cloudflare/vitest-plugin`); run `bun run test:mirror` (after `cd mirror && bun install`), which CI also runs. I checked a real board against `wrangler dev` end to end locally: enable, the debounced update, the page and disable/delete all worked.
+  - **Not done here (needs the owner's Cloudflare account):** the real `wrangler deploy` and the Access setup. Only `wrangler deploy --dry-run` was run; nothing was deployed or logged in.
+  - Follow-ups: if `disable` cannot reach the mirror, the snapshot stays there (it shows as ออฟไลน์) and the CLI prints the error, but nothing retries the delete. The Worker trusts Access in front of it and does not verify the `Cf-Access-Jwt-Assertion` itself; checking it against the team's AUD would be defence in depth. The board's own page shows nothing about the mirror (CLI only), so it does not overlap with ticket 15.
+- 2026-12-16 — Code review fixes. ADR-0003 now records the `ENROLL_KEY` enrolment (first push carries `X-Enroll-Key`, later pushes only the push token) and the mirror's API, including the read-only `GET /api/todos`. `POST /api/remote/enable` is behind the loopback guard, so a web page can no longer switch the mirror on through the owner's browser.

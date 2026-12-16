@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer, type RunningServer } from "../src/server.ts";
+import { startServer, type RunningServer, type ServerOptions } from "../src/server.ts";
 
 export type TestBoard = {
   url: string;
@@ -16,13 +16,17 @@ export type TestBoard = {
 export type TestBoardOptions = {
   /** Fixed clock for the server; defaults to the real clock. */
   now?: () => Date;
+  /** Todo Mirror push timings / machine name (ticket 14). */
+  remote?: ServerOptions["remote"];
+  /** Wake-up command timeout (ticket 09). */
+  wakeTimeoutMs?: number;
 };
 
 /** Start a board server on a random port with a throwaway SQLite file. */
 export async function startTestBoard(options: TestBoardOptions = {}): Promise<TestBoard> {
   const dir = mkdtempSync(join(tmpdir(), "devboard-test-"));
   const dbPath = join(dir, "board.sqlite");
-  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now });
+  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs });
 
   const send = (method: string, path: string, body?: unknown) =>
     fetch(server.url + path, {
@@ -40,7 +44,7 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     patch: (path, body) => send("PATCH", path, body),
     async restart() {
       await server.stop();
-      server = startServer({ port: 0, dbPath, now: options.now });
+      server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs });
     },
     async stop() {
       await server.stop();

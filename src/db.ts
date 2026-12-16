@@ -23,6 +23,125 @@ const MIGRATIONS: string[] = [
      created_at  TEXT NOT NULL,
      updated_at  TEXT NOT NULL
    )`,
+  `CREATE TABLE agents (
+     id             TEXT PRIMARY KEY,
+     name           TEXT NOT NULL,
+     kind           TEXT NOT NULL,
+     role           TEXT NOT NULL,
+     scope          TEXT NOT NULL,
+     token_hash     TEXT NOT NULL UNIQUE,
+     status         TEXT NOT NULL DEFAULT 'idle',
+     project_code   TEXT,
+     task           TEXT NOT NULL DEFAULT '',
+     host           TEXT NOT NULL DEFAULT '',
+     events         INTEGER NOT NULL DEFAULT 0,
+     last_heartbeat TEXT,
+     created_at     TEXT NOT NULL,
+     revoked_at     TEXT
+   );
+   CREATE TABLE activity (
+     id           INTEGER PRIMARY KEY,
+     at           TEXT NOT NULL,
+     project_code TEXT,
+     actor        TEXT NOT NULL,
+     agent_id     TEXT REFERENCES agents(id),
+     text         TEXT NOT NULL
+   );
+   CREATE INDEX activity_by_project ON activity (project_code, id)`,
+  // Ticket refs are `<code>-<n>`; n comes from this per-ระบบ counter so a ref is never reused.
+  `ALTER TABLE projects ADD COLUMN ticket_seq INTEGER NOT NULL DEFAULT 0`,
+  `CREATE TABLE tickets (
+     id          INTEGER PRIMARY KEY,
+     project_id  INTEGER NOT NULL REFERENCES projects(id),
+     ref         TEXT NOT NULL UNIQUE,
+     title       TEXT NOT NULL,
+     detail      TEXT NOT NULL DEFAULT '',
+     ac          TEXT NOT NULL DEFAULT '[]',
+     priority    TEXT NOT NULL,
+     blocked_by  TEXT NOT NULL DEFAULT '[]',
+     status      TEXT NOT NULL,
+     planned_by  TEXT NOT NULL DEFAULT '',
+     assignee    TEXT NOT NULL DEFAULT '',
+     created_at  TEXT NOT NULL,
+     updated_at  TEXT NOT NULL
+   )`,
+  `CREATE TABLE ticket_events (
+     id          INTEGER PRIMARY KEY,
+     ticket_id   INTEGER NOT NULL REFERENCES tickets(id),
+     at          TEXT NOT NULL,
+     actor       TEXT NOT NULL,
+     from_status TEXT,
+     to_status   TEXT NOT NULL
+   )`,
+  // รอคุณ (Inbox). No column ever holds a secret value — see ticket 06.
+  `CREATE TABLE requests (
+     id             INTEGER PRIMARY KEY,
+     type           TEXT NOT NULL,
+     status         TEXT NOT NULL DEFAULT 'open',
+     agent_id       TEXT REFERENCES agents(id),
+     project_code   TEXT,
+     ticket_ref     TEXT,
+     title          TEXT NOT NULL,
+     detail         TEXT NOT NULL DEFAULT '',
+     where_json     TEXT NOT NULL DEFAULT '{}',
+     options_json   TEXT NOT NULL DEFAULT '[]',
+     checklist_json TEXT NOT NULL DEFAULT '[]',
+     blocking       INTEGER NOT NULL DEFAULT 0,
+     source         TEXT,
+     answer         TEXT,
+     created_at     TEXT NOT NULL,
+     resolved_at    TEXT
+   );
+   CREATE INDEX requests_by_status ON requests (status, project_code)`,
+  // How the board wakes an Agent: argv prefix as JSON (e.g. openbot-cli run <agent>); NULL = it polls.
+  `ALTER TABLE agents ADD COLUMN dispatch TEXT`,
+  // กระจก todo (ADR-0003): one row while pushing is on; no row = off (the default).
+  `CREATE TABLE remote_mirror (
+     id              INTEGER PRIMARY KEY CHECK (id = 1),
+     url             TEXT NOT NULL,
+     board_id        TEXT NOT NULL,
+     machine         TEXT NOT NULL,
+     push_token      TEXT NOT NULL,
+     enabled_at      TEXT NOT NULL,
+     last_attempt_at TEXT,
+     last_success_at TEXT,
+     last_error      TEXT
+   )`,
+  // pick-task's report on a Ticket (ticket 04): where it runs, which step, which PR.
+  `ALTER TABLE tickets ADD COLUMN branch TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN worktree TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN tab TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN step TEXT;
+   ALTER TABLE tickets ADD COLUMN model TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN pr_number INTEGER;
+   ALTER TABLE tickets ADD COLUMN pr_state TEXT;
+   ALTER TABLE tickets ADD COLUMN pr_url TEXT NOT NULL DEFAULT ''`,
+  // แผน (Plan) from a planner Agent. 'closed' is never stored: a pending plan with no draft left is closed.
+  `CREATE TABLE plans (
+     id           INTEGER PRIMARY KEY,
+     project_code TEXT NOT NULL,
+     agent_id     TEXT REFERENCES agents(id),
+     title        TEXT NOT NULL,
+     note         TEXT NOT NULL DEFAULT '',
+     status       TEXT NOT NULL DEFAULT 'pending',
+     feedback     TEXT NOT NULL DEFAULT '',
+     new_project  INTEGER NOT NULL DEFAULT 0,
+     created_at   TEXT NOT NULL,
+     updated_at   TEXT NOT NULL
+   );
+   ALTER TABLE tickets ADD COLUMN plan_id INTEGER REFERENCES plans(id);
+   ALTER TABLE tickets ADD COLUMN plan_order INTEGER`,
+  // pick-task's write-back (ticket 07): sections under a heading, and the quota stop flag.
+  `CREATE TABLE ticket_sections (
+     id        INTEGER PRIMARY KEY,
+     ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+     at        TEXT NOT NULL,
+     author    TEXT NOT NULL,
+     heading   TEXT NOT NULL,
+     body      TEXT NOT NULL
+   );
+   CREATE INDEX ticket_sections_by_ticket ON ticket_sections (ticket_id, id);
+   ALTER TABLE tickets ADD COLUMN quota_stop_at TEXT`,
 ];
 
 export function openDatabase(path: string): Database {

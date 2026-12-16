@@ -1,0 +1,234 @@
+/*
+ * Web Awesome theme bound to the design tokens in DESIGN.md
+ * ("warm paper notebook"). Unlayered, so it wins over the kit's
+ * `@layer wa-theme`. Light first, then `.wa-dark` (toggled on <html>).
+ */
+
+:root {
+  /* DESIGN.md tokens */
+  --color-notion-blue: #0075de;
+  --color-paper-warmth: #f6f5f4;
+  --color-sky-tint: #e6f3fe;
+  --color-marigold: #ffb110;
+
+  /* Board tokens used by hand-written layout CSS (app.css) */
+  --background: var(--color-paper-warmth);
+  --foreground: #000000;
+  --card: #ffffff;
+  --border: rgba(0, 0, 0, 0.08);
+  --card-border: rgba(0, 0, 0, 0.06);
+  --muted-foreground: rgba(0, 0, 0, 0.54);
+  --subtle: rgba(0, 0, 0, 0.04);
+  --primary: var(--color-notion-blue);
+  --ghost: var(--color-sky-tint);
+  --info: var(--color-notion-blue);
+  --success: #448361;
+  --warning: #e89d01;
+  --error: #e32d14;
+  --draft: #6940a5;
+  --pill-draft-bg: #ece6fb;
+  --pill-draft-fg: #4b2a9a;
+  /* Accent feature card (DESIGN.md): the "OpenBot ส่งแผน" bar */
+  --plan-bar-bg: var(--color-marigold);
+  --plan-bar-fg: #000000;
+  --plan-bar-muted: rgba(0, 0, 0, 0.65);
+  --plan-bar-btn-bg: #ffffff;
+  --plan-bar-btn-fg: #000000;
+
+  --radius-cards: 12px;
+  --radius-buttons: 8px;
+  --radius-small: 4px;
+  --radius-pills: 9999px;
+
+  /* ===== Web Awesome ===== */
+  --wa-font-family-body: "Inter", "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, "Sukhumvit Set", sans-serif;
+  --wa-font-family-heading: var(--wa-font-family-body);
+  --wa-font-family-code: ui-monospace, Menlo, monospace;
+  /* 14px body (DESIGN.md body-sm) */
+  --wa-font-size-scale: 0.875;
+  --wa-font-weight-semibold: 500;
+  --wa-font-weight-bold: 600;
+
+  /* Shapes: buttons + inputs 8px, cards + dialogs 12px, small 4px, pills 9999px */
+  --wa-border-radius-s: var(--radius-small);
+  --wa-border-radius-m: var(--radius-buttons);
+  --wa-border-radius-l: var(--radius-cards);
+  --wa-border-radius-pill: var(--radius-pills);
+
+  --wa-transition-normal: 200ms;
+  --wa-transition-easing: ease;
+
+  /* Surfaces: white cards / dialogs on the warm canvas, hairline borders */
+  --wa-color-surface-raised: var(--card);
+  --wa-color-surface-default: var(--card);
+  --wa-color-surface-lowered: var(--background);
+  --wa-color-surface-border: var(--border);
+  --wa-color-text-normal: var(--foreground);
+  --wa-color-text-quiet: var(--muted-foreground);
+  --wa-color-text-link: var(--primary);
+  --wa-color-focus: var(--primary);
+  --wa-color-overlay-modal: rgba(0, 0, 0, 0.5);
+  /* The single "product mockup" shadow (DESIGN.md elevation) */
+  --wa-shadow-l: 0 4px 12px rgba(0, 0, 0, 0.1);
+
+  --wa-form-control-background-color: var(--card);
+  --wa-form-control-border-color: rgba(0, 0, 0, 0.14);
+  --wa-form-control-label-color: var(--muted-foreground);
+  --wa-form-control-label-font-weight: 400;
+  --wa-form-control-placeholder-color: rgba(0, 0, 0, 0.35);
+  --wa-form-control-padding-block: 0.5em;
+  --wa-form-control-padding-inline: 0.85em;
+  --wa-panel-border-radius: var(--radius-cards);
+
+  /* Brand = Notion Blue. accent = primary CTA, filled = ghost CTA (sky tint) */
+  --wa-color-brand-fill-loud: var(--color-notion-blue);
+  --wa-color-brand-fill-normal: var(--color-sky-tint);
+  --wa-color-brand-fill-quiet: var(--color-sky-tint);
+  --wa-color-brand-border-loud: var(--color-notion-blue);
+  --wa-color-brand-border-normal: #b9dcfb;
+  --wa-color-brand-border-quiet: var(--color-sky-tint);
+  --wa-color-brand-on-loud: #ffffff;
+  --wa-color-brand-on-normal: var(--color-notion-blue);
+  --wa-color-brand-on-quiet: var(--color-notion-blue);
+
+  /* Neutral = ink at alpha (DESIGN.md: hierarchy through alpha, not new colours) */
+  --wa-color-neutral-fill-loud: #111111;
+  --wa-color-neutral-fill-normal: rgba(0, 0, 0, 0.05);
+  --wa-color-neutral-fill-quiet: rgba(0, 0, 0, 0.04);
+  --wa-color-neutral-border-loud: rgba(0, 0, 0, 0.14);
+  --wa-color-neutral-border-normal: var(--border);
+  --wa-color-neutral-border-quiet: var(--card-border);
+  --wa-color-neutral-on-loud: #ffffff;
+  --wa-color-neutral-on-normal: rgba(0, 0, 0, 0.6);
+  --wa-color-neutral-on-quiet: rgba(0, 0, 0, 0.9);
+
+  /* Status pills keep the board's colour set */
+  --wa-color-success-fill-loud: var(--success);
+  --wa-color-success-fill-normal: #dbeddb;
+  --wa-color-success-fill-quiet: #edf6ed;
+  --wa-color-success-border-loud: var(--success);
+  --wa-color-success-border-normal: #b6d8b6;
+  --wa-color-success-border-quiet: #dbeddb;
+  --wa-color-success-on-loud: #ffffff;
+  --wa-color-success-on-normal: #1c3829;
+  --wa-color-success-on-quiet: #2b593f;
+
+  --wa-color-warning-fill-loud: var(--warning);
+  --wa-color-warning-fill-normal: #fdecc8;
+  --wa-color-warning-fill-quiet: #fef6e4;
+  --wa-color-warning-border-loud: var(--warning);
+  --wa-color-warning-border-normal: #f5d58f;
+  --wa-color-warning-border-quiet: #fdecc8;
+  --wa-color-warning-on-loud: #ffffff;
+  --wa-color-warning-on-normal: #402c1b;
+  --wa-color-warning-on-quiet: #7a5300;
+
+  --wa-color-danger-fill-loud: var(--error);
+  --wa-color-danger-fill-normal: #ffe2dd;
+  --wa-color-danger-fill-quiet: #fff1ee;
+  --wa-color-danger-border-loud: var(--error);
+  --wa-color-danger-border-normal: #f8b9ae;
+  --wa-color-danger-border-quiet: #ffe2dd;
+  --wa-color-danger-on-loud: #ffffff;
+  --wa-color-danger-on-normal: #5d1715;
+  --wa-color-danger-on-quiet: #b3240f;
+}
+
+:root.wa-dark {
+  --background: #0c0c0e;
+  --foreground: #f4f4f5;
+  --card: #151518;
+  --border: #2a2a30;
+  --card-border: #232328;
+  --muted-foreground: #8b8b94;
+  --subtle: rgba(255, 255, 255, 0.04);
+  --primary: #3b9cf0;
+  --ghost: #0b2a45;
+  --info: #62aef0;
+  --success: #86b86b;
+  --warning: #e0a44a;
+  --error: #ef6b6b;
+  --draft: #a78bfa;
+  --pill-draft-bg: color-mix(in srgb, var(--draft) 18%, transparent);
+  --pill-draft-fg: var(--draft);
+  --plan-bar-bg: #3a2a05;
+  --plan-bar-fg: #ffd37a;
+  --plan-bar-muted: #e8c57a;
+  --plan-bar-btn-bg: #ffd37a;
+  --plan-bar-btn-fg: #1a1203;
+
+  --wa-color-overlay-modal: rgba(0, 0, 0, 0.6);
+  --wa-shadow-l: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --wa-form-control-border-color: #34343b;
+  --wa-form-control-placeholder-color: #5b5b63;
+
+  --wa-color-brand-fill-loud: var(--primary);
+  --wa-color-brand-fill-normal: var(--ghost);
+  --wa-color-brand-fill-quiet: var(--ghost);
+  --wa-color-brand-border-loud: var(--primary);
+  --wa-color-brand-border-normal: #164a77;
+  --wa-color-brand-border-quiet: var(--ghost);
+  --wa-color-brand-on-loud: #ffffff;
+  --wa-color-brand-on-normal: var(--info);
+  --wa-color-brand-on-quiet: var(--info);
+
+  --wa-color-neutral-fill-loud: #f4f4f5;
+  --wa-color-neutral-fill-normal: color-mix(in srgb, var(--muted-foreground) 16%, transparent);
+  --wa-color-neutral-fill-quiet: var(--subtle);
+  --wa-color-neutral-border-loud: #34343b;
+  --wa-color-neutral-border-normal: var(--border);
+  --wa-color-neutral-border-quiet: var(--card-border);
+  --wa-color-neutral-on-loud: #0c0c0e;
+  --wa-color-neutral-on-normal: var(--muted-foreground);
+  --wa-color-neutral-on-quiet: var(--foreground);
+
+  --wa-color-success-fill-loud: var(--success);
+  --wa-color-success-fill-normal: color-mix(in srgb, var(--success) 18%, transparent);
+  --wa-color-success-fill-quiet: color-mix(in srgb, var(--success) 10%, transparent);
+  --wa-color-success-border-loud: var(--success);
+  --wa-color-success-border-normal: color-mix(in srgb, var(--success) 40%, transparent);
+  --wa-color-success-border-quiet: color-mix(in srgb, var(--success) 18%, transparent);
+  --wa-color-success-on-loud: #0c0c0e;
+  --wa-color-success-on-normal: var(--success);
+  --wa-color-success-on-quiet: var(--success);
+
+  --wa-color-warning-fill-loud: var(--warning);
+  --wa-color-warning-fill-normal: color-mix(in srgb, var(--warning) 18%, transparent);
+  --wa-color-warning-fill-quiet: color-mix(in srgb, var(--warning) 10%, transparent);
+  --wa-color-warning-border-loud: var(--warning);
+  --wa-color-warning-border-normal: color-mix(in srgb, var(--warning) 40%, transparent);
+  --wa-color-warning-border-quiet: color-mix(in srgb, var(--warning) 18%, transparent);
+  --wa-color-warning-on-loud: #0c0c0e;
+  --wa-color-warning-on-normal: var(--warning);
+  --wa-color-warning-on-quiet: var(--warning);
+
+  --wa-color-danger-fill-loud: var(--error);
+  --wa-color-danger-fill-normal: color-mix(in srgb, var(--error) 18%, transparent);
+  --wa-color-danger-fill-quiet: color-mix(in srgb, var(--error) 10%, transparent);
+  --wa-color-danger-border-loud: var(--error);
+  --wa-color-danger-border-normal: color-mix(in srgb, var(--error) 40%, transparent);
+  --wa-color-danger-border-quiet: color-mix(in srgb, var(--error) 18%, transparent);
+  --wa-color-danger-on-loud: #0c0c0e;
+  --wa-color-danger-on-normal: var(--error);
+  --wa-color-danger-on-quiet: var(--error);
+}
+
+/* Status pills (kit.ts pill()): DESIGN.md pill tag, 12px, filled, no border */
+wa-tag.pill {
+  /* wa-tag "filled" paints with the quiet tokens; pills use the board's normal pill colours */
+  --wa-color-fill-quiet: var(--wa-color-fill-normal);
+  --wa-color-on-quiet: var(--wa-color-on-normal);
+  height: auto; padding: 3px 10px; font-size: 12px; font-weight: 500; line-height: 1.3;
+  border-color: transparent; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+/* The board's own "draft" purple on top of the neutral pill */
+wa-tag.tone-draft { --wa-color-fill-normal: var(--pill-draft-bg); --wa-color-on-normal: var(--pill-draft-fg); }
+:is(wa-tag, wa-badge) .dot {
+  display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  margin-inline-end: 0.4em;
+}
+wa-badge { font-weight: 500; font-variant-numeric: tabular-nums; }
+/* DESIGN.md: cards sit on the canvas with a hairline border, never a shadow */
+wa-card { box-shadow: none; }
+/* Field labels at caption size, like the rest of the board's forms */
+:is(wa-input, wa-select, wa-textarea)::part(form-control-label) { font-size: 12px; margin-bottom: 4px; }

@@ -1,6 +1,22 @@
+import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
+import { createInbox } from "./core/inbox.ts";
+import { createPlans } from "./core/plans.ts";
+import { createAttention } from "./core/attention.ts";
+import { createTracker } from "./core/tracker.ts";
+import { createWaker } from "./core/waker.ts";
+import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
 import { openDatabase } from "./db.ts";
+import { agentRoutes } from "./http/agents-rest.ts";
+import { inboxRoutes } from "./http/inbox-rest.ts";
+import { planRoutes } from "./http/plans-rest.ts";
+import { createEventHub } from "./http/events.ts";
+import { mcpRoutes } from "./http/mcp.ts";
+import { remoteRoutes } from "./http/remote-rest.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
+import { systemRoutes } from "./http/system.ts";
+import { trackerRoutes } from "./http/tracker-rest.ts";
+import { guardRoutes } from "./http/guard.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -12,6 +28,10 @@ export type ServerOptions = {
   /** 0 picks a free port (tests). */
   port?: number;
   now?: () => Date;
+  /** กระจก todo push timings / machine name; pushing itself is switched on via /api/remote. */
+  remote?: RemoteOptions;
+  /** How long a wake-up command may run before it counts as started (tests). */
+  wakeTimeoutMs?: number;
 };
 
 export type RunningServer = {
@@ -22,7 +42,16 @@ export type RunningServer = {
 
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
-  const board = createBoard(db, options.now);
+  // Owner edits land in the shared Activity feed; `desk` exists by the time an edit happens.
+  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry));
+  const desk = createAgentDesk(db, board, options.now);
+  const inbox = createInbox(db, board, desk, options.now);
+  const plans = createPlans(db, board, desk, options.now);
+  const attention = createAttention(board, inbox);
+  const tracker = createTracker(board, desk, inbox);
+  const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
+  const events = createEventHub(board.changes);
+  const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
   const server = Bun.serve({
     hostname: HOSTNAME,
@@ -31,18 +60,36 @@ export function startServer(options: ServerOptions): RunningServer {
     development: false,
     routes: {
       "/": indexPage,
-      ...restRoutes(board),
-      "/api/*": apiNotFound,
+      // Every API route answers only this machine's pages and tools.
+      ...guardRoutes({
+        ...restRoutes(board),
+        ...agentRoutes(desk),
+        ...inboxRoutes(inbox, attention),
+        ...planRoutes(plans),
+        ...mcpRoutes({ board, desk, inbox, tracker, plans }),
+        ...trackerRoutes(tracker),
+        ...systemRoutes(db, desk, options.dbPath),
+        ...remoteRoutes(remote),
+        ...events.routes,
+        "/api/*": apiNotFound,
+      }),
     },
     fetch: () => new Response("Not found", { status: 404 }),
   });
 
+  let stopped: Promise<void> | undefined;
   return {
     url: `http://${HOSTNAME}:${server.port}`,
     port: server.port!,
-    async stop() {
-      await server.stop(true);
-      db.close();
+    stop() {
+      stopped ??= (async () => {
+        events.closeAll();
+        remote.stop();
+        await waker.stop();
+        await server.stop(true);
+        db.close();
+      })();
+      return stopped;
     },
   };
 }

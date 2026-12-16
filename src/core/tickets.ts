@@ -1,0 +1,433 @@
+import type { Database } from "bun:sqlite";
+import { BoardError, clip, type ActivityRecorder } from "./board.ts";
+import {
+  optionalText,
+  requireText,
+  PRIORITIES,
+  SECTION,
+  TICKET_STATUSES,
+  type AcItem,
+  type Actor,
+  type PickStep,
+  type PrState,
+  type Priority,
+  type TicketPr,
+  type Ticket,
+  type TicketEvent,
+  type TicketSection,
+  type TicketStatus,
+  type TicketSummary,
+} from "./domain.ts";
+
+/**
+ * Ticket rules for Board Core: refs, fields, status changes and the
+ * progress / bucket numbers shown on each ระบบ. Reached through `createBoard`.
+ */
+
+export type TicketInput = {
+  title: string;
+  detail?: string;
+  ac?: (string | { text: string; done?: boolean })[];
+  priority?: Priority;
+  blockedBy?: string[];
+  status?: TicketStatus;
+  by?: string;
+};
+
+export type TicketPatch = Partial<TicketInput>;
+
+/** pick-task's report on its work; absent fields stay as they are. */
+export type WorkReport = {
+  branch?: string;
+  worktree?: string;
+  tab?: string;
+  model?: string;
+  step?: PickStep;
+  pr?: TicketPr;
+};
+
+const DEFAULT_PRIORITY: Priority = "P2";
+
+type TicketRow = {
+  id: number;
+  project_code: string;
+  ref: string;
+  title: string;
+  detail: string;
+  ac: string;
+  priority: Priority;
+  blocked_by: string;
+  status: TicketStatus;
+  planned_by: string;
+  plan_id: number | null;
+  assignee: string;
+  created_at: string;
+  updated_at: string;
+  branch: string;
+  worktree: string;
+  tab: string;
+  step: PickStep | null;
+  model: string;
+  pr_number: number | null;
+  pr_state: PrState | null;
+  pr_url: string;
+  quota_stop_at: string | null;
+};
+
+type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
+
+const SELECT_TICKET = `SELECT t.*, p.code AS project_code FROM tickets t JOIN projects p ON p.id = t.project_id`;
+
+export function createTicketRules(db: Database, now: () => Date, recordActivity: ActivityRecorder) {
+  function projectRow(code: string): { id: number; code: string; ticket_seq: number } {
+    const row = db
+      .query("SELECT id, code, ticket_seq FROM projects WHERE code = ?")
+      .get(code.trim().toUpperCase()) as { id: number; code: string; ticket_seq: number } | null;
+    if (!row) throw new BoardError("not-found", `ไม่พบระบบ ${code}`);
+    return row;
+  }
+
+  function findRow(ref: string): TicketRow | null {
+    return db.query(`${SELECT_TICKET} WHERE t.ref = ?`).get(ref.trim().toUpperCase()) as TicketRow | null;
+  }
+
+  function requireRow(ref: string): TicketRow {
+    const row = findRow(ref);
+    if (!row) throw new BoardError("not-found", `ไม่พบ Ticket ${ref}`);
+    return row;
+  }
+
+  function toTicket(row: TicketRow): Ticket {
+    const blockedBy: string[] = JSON.parse(row.blocked_by);
+    const events = db
+      .query("SELECT at, actor, from_status, to_status FROM ticket_events WHERE ticket_id = ? ORDER BY id")
+      .all(row.id) as EventRow[];
+    const sections = db
+      .query("SELECT heading, body, author AS by, at FROM ticket_sections WHERE ticket_id = ? ORDER BY id")
+      .all(row.id) as TicketSection[];
+    const quotaNote = sections.findLast((s) => s.heading === SECTION.quotaStop)?.body ?? "";
+    return {
+      ref: row.ref,
+      project: row.project_code,
+      title: row.title,
+      detail: row.detail,
+      ac: JSON.parse(row.ac),
+      priority: row.priority,
+      blockedBy,
+      blocked: blockedBy.some((ref) => findRow(ref)?.status !== "done"),
+      status: row.status,
+      plannedBy: row.planned_by,
+      planId: row.plan_id,
+      by: row.assignee,
+      branch: row.branch,
+      worktree: row.worktree,
+      tab: row.tab,
+      model: row.model,
+      step: row.step,
+      pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
+      sections,
+      quotaStop: row.quota_stop_at ? { at: row.quota_stop_at, note: quotaNote } : null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      history: events.map(
+        (e): TicketEvent => ({ at: e.at, actor: e.actor, from: e.from_status, to: e.to_status }),
+      ),
+    };
+  }
+
+  function touchProject(projectId: number, stamp: string) {
+    db.query("UPDATE projects SET updated_at = ? WHERE id = ?").run(stamp, projectId);
+  }
+
+  function recordStatus(ticketId: number, actor: Actor, from: TicketStatus | null, to: TicketStatus, at: string) {
+    db.query(
+      "INSERT INTO ticket_events (ticket_id, at, actor, from_status, to_status) VALUES (?, ?, ?, ?, ?)",
+    ).run(ticketId, at, actor, from, to);
+  }
+
+  function getTicket(ref: string): Ticket {
+    return toTicket(requireRow(ref));
+  }
+
+  function listTickets(code: string): Ticket[] {
+    const project = projectRow(code);
+    const rows = db.query(`${SELECT_TICKET} WHERE t.project_id = ? ORDER BY t.id`).all(project.id) as TicketRow[];
+    return rows.map(toTicket);
+  }
+
+  /**
+   * Tickets in one status across every ระบบ (or one). `queued` comes in queue
+   * order: priority first (P1 before P3), then the order they were approved
+   * (the latest move into `queued`). Others come oldest first.
+   */
+  function listByStatus(status: TicketStatus, code?: string | null): Ticket[] {
+    const project = code ? projectRow(code) : null;
+    const rows = db
+      .query(
+        `${SELECT_TICKET}
+         WHERE t.status = $status AND ($project IS NULL OR t.project_id = $project)
+         ORDER BY CASE WHEN t.status = 'queued' THEN t.priority END,
+                  CASE WHEN t.status = 'queued' THEN
+                    (SELECT MAX(e.id) FROM ticket_events e WHERE e.ticket_id = t.id AND e.to_status = 'queued')
+                  END,
+                  t.id`,
+      )
+      .all({ status: normalizeStatus(status), project: project?.id ?? null }) as TicketRow[];
+    return rows.map(toTicket);
+  }
+
+  function summarize(projectCode: string): TicketSummary {
+    const rows = db
+      .query(
+        `SELECT t.status, COUNT(*) AS n FROM tickets t JOIN projects p ON p.id = t.project_id
+         WHERE p.code = ? GROUP BY t.status`,
+      )
+      .all(projectCode) as { status: TicketStatus; n: number }[];
+    const count = (s: TicketStatus) => rows.find((r) => r.status === s)?.n ?? 0;
+    const draft = count("draft");
+    const done = count("done");
+    const total = rows.reduce((sum, r) => sum + r.n, 0) - draft;
+    return {
+      total,
+      active: count("in-progress") + count("in-review") + count("unclear"),
+      queued: count("queued"),
+      done,
+      draft,
+      progress: total === 0 ? 0 : Math.round((done / total) * 100),
+    };
+  }
+
+  /**
+   * `actor` other than "owner" is an Agent's name: it becomes plannedBy, and the
+   * Agent's own adapter logs Activity (the owner's recorder stays quiet).
+   * `planId` ties a draft to its แผน; it is never taken from a request body.
+   */
+  function createTicket(code: string, input: TicketInput, actor: Actor = "owner", planId: number | null = null): Ticket {
+    const project = projectRow(code);
+    const title = requireText(input.title, "title");
+    const detail = optionalText(input.detail, "detail");
+    const ac = input.ac === undefined ? [] : normalizeAc(input.ac);
+    const priority = input.priority === undefined ? DEFAULT_PRIORITY : normalizePriority(input.priority);
+    const status = input.status === undefined ? "queued" : normalizeStatus(input.status);
+    const by = optionalText(input.by, "by");
+
+    return db.transaction(() => {
+      const n = project.ticket_seq + 1;
+      const ref = `${project.code}-${n}`;
+      const blockedBy = input.blockedBy === undefined ? [] : normalizeBlockedBy(input.blockedBy, ref);
+      const stamp = now().toISOString();
+      db.query("UPDATE projects SET ticket_seq = ? WHERE id = ?").run(n, project.id);
+      const { lastInsertRowid } = db
+        .query(
+          `INSERT INTO tickets (project_id, ref, title, detail, ac, priority, blocked_by, status,
+                                planned_by, assignee, created_at, updated_at, plan_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(project.id, ref, title, detail, JSON.stringify(ac), priority, JSON.stringify(blockedBy), status,
+          actor, by, stamp, stamp, planId);
+      // New Tickets go to the end of their plan; reordering rewrites plan_order.
+      db.query("UPDATE tickets SET plan_order = id WHERE id = ?").run(lastInsertRowid);
+      recordStatus(Number(lastInsertRowid), actor, null, status, stamp);
+      touchProject(project.id, stamp);
+      if (actor === "owner") {
+        recordActivity({ project: project.code, text: `เพิ่ม Ticket ${ref} "${clip(title)}" (${status})` });
+      }
+      return getTicket(ref);
+    })();
+  }
+
+  function updateTicket(ref: string, patch: TicketPatch & Record<string, unknown>, actor: Actor = "owner"): Ticket {
+    const row = requireRow(ref);
+    for (const fixed of ["ref", "project", "plannedBy", "createdAt", "updatedAt", "history"]) {
+      if (patch[fixed] !== undefined) throw new BoardError("invalid", `แก้ ${fixed} ของ Ticket ไม่ได้`);
+    }
+
+    const columns: Record<string, string> = {};
+    if (patch.title !== undefined) columns.title = requireText(patch.title, "title");
+    if (patch.detail !== undefined) columns.detail = optionalText(patch.detail, "detail");
+    if (patch.ac !== undefined) columns.ac = JSON.stringify(normalizeAc(patch.ac));
+    if (patch.priority !== undefined) columns.priority = normalizePriority(patch.priority);
+    if (patch.blockedBy !== undefined) columns.blocked_by = JSON.stringify(normalizeBlockedBy(patch.blockedBy, row.ref));
+    if (patch.by !== undefined) columns.assignee = optionalText(patch.by, "by");
+    const status = patch.status === undefined ? undefined : normalizeStatus(patch.status);
+    if (status !== undefined) columns.status = status;
+
+    const stamp = now().toISOString();
+    columns.updated_at = stamp;
+    db.transaction(() => {
+      const names = Object.keys(columns);
+      db.query(`UPDATE tickets SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE id = $id`).run({
+        ...columns,
+        id: row.id,
+      });
+      // The owner may move a Ticket between any two statuses; every move is recorded.
+      if (status !== undefined && status !== row.status) {
+        recordStatus(row.id, actor, row.status, status, stamp);
+        // A quota stop belongs to one run; any move of the Ticket ends it.
+        db.query("UPDATE tickets SET quota_stop_at = NULL WHERE id = ?").run(row.id);
+      }
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
+      // Only the owner's edits are logged here; an Agent's moves are logged by the tracker as that Agent.
+      if (actor === "owner") {
+        if (status !== undefined && status !== row.status) {
+          recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
+        }
+        const edited = describeTicketEdit(row, columns);
+        if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
+      }
+    })();
+    return getTicket(row.ref);
+  }
+
+  /**
+   * Store what pick-task reports about its work on a Ticket. Values arrive
+   * validated by the tracker; Activity is the tracker's job too.
+   */
+  function recordWork(ref: string, work: WorkReport): Ticket {
+    const row = requireRow(ref);
+    const columns: Record<string, string | number | null> = {};
+    for (const key of ["branch", "worktree", "tab", "model", "step"] as const) {
+      if (work[key] !== undefined) columns[key] = work[key]!;
+    }
+    if (work.pr !== undefined) {
+      columns.pr_number = work.pr.number;
+      columns.pr_state = work.pr.state;
+      columns.pr_url = work.pr.url;
+    }
+    const stamp = now().toISOString();
+    columns.updated_at = stamp;
+    db.transaction(() => {
+      const names = Object.keys(columns);
+      db.query(`UPDATE tickets SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE id = $id`).run({
+        ...columns,
+        id: row.id,
+      });
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
+    })();
+    return getTicket(row.ref);
+  }
+
+  /** Keep a write-back under its heading. Validation and side effects are the tracker's. */
+  function appendSection(ref: string, heading: string, body: string, actor: Actor): Ticket {
+    const row = requireRow(ref);
+    const stamp = now().toISOString();
+    db.transaction(() => {
+      db.query("INSERT INTO ticket_sections (ticket_id, at, author, heading, body) VALUES (?, ?, ?, ?, ?)").run(
+        row.id,
+        stamp,
+        actor,
+        heading,
+        body,
+      );
+      db.query("UPDATE tickets SET updated_at = ? WHERE id = ?").run(stamp, row.id);
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
+    })();
+    return getTicket(row.ref);
+  }
+
+  /** Mark (or clear) the Ticket as stopped for quota. */
+  function setQuotaStop(ref: string, stopped: boolean): Ticket {
+    const row = requireRow(ref);
+    db.query("UPDATE tickets SET quota_stop_at = ? WHERE id = ?").run(stopped ? now().toISOString() : null, row.id);
+    return getTicket(row.ref);
+  }
+
+  /**
+   * Remove a draft for good (the owner trims a plan, or a revision replaces it).
+   * Only drafts: anything that reached the queue has history worth keeping.
+   * Its ref is never reused, and other Tickets stop waiting on it.
+   */
+  function deleteDraft(ref: string, actor: Actor = "owner"): Ticket {
+    const ticket = toTicket(requireRow(ref));
+    if (ticket.status !== "draft") throw new BoardError("conflict", `${ticket.ref} ไม่ใช่ draft — ลบได้เฉพาะ draft`);
+    db.transaction(() => {
+      const waiting = db
+        .query(`SELECT id, blocked_by FROM tickets WHERE blocked_by LIKE ?`)
+        .all(`%"${ticket.ref}"%`) as { id: number; blocked_by: string }[];
+      for (const w of waiting) {
+        const rest = (JSON.parse(w.blocked_by) as string[]).filter((r) => r !== ticket.ref);
+        db.query("UPDATE tickets SET blocked_by = ? WHERE id = ?").run(JSON.stringify(rest), w.id);
+      }
+      const row = requireRow(ref);
+      db.query("DELETE FROM ticket_events WHERE ticket_id = ?").run(row.id);
+      db.query("DELETE FROM ticket_sections WHERE ticket_id = ?").run(row.id);
+      db.query("DELETE FROM tickets WHERE id = ?").run(row.id);
+      const project = projectRow(ticket.project);
+      touchProject(project.id, now().toISOString());
+      if (actor === "owner") recordActivity({ project: ticket.project, text: `ลบ Draft ${ticket.ref} "${clip(ticket.title)}"` });
+    })();
+    return ticket;
+  }
+
+  function normalizeBlockedBy(value: unknown, selfRef: string): string[] {
+    if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
+      throw new BoardError("invalid", "blockedBy ต้องเป็นรายการ ref ของ Ticket");
+    }
+    const refs = [...new Set((value as string[]).map((v) => v.trim().toUpperCase()).filter(Boolean))];
+    for (const ref of refs) {
+      if (ref === selfRef) throw new BoardError("invalid", "Ticket บล็อกตัวเองไม่ได้");
+      if (!findRow(ref)) throw new BoardError("invalid", `blockedBy: ไม่พบ Ticket ${ref}`);
+    }
+    return refs;
+  }
+
+  return {
+    listTickets,
+    listByStatus,
+    getTicket,
+    createTicket,
+    updateTicket,
+    recordWork,
+    appendSection,
+    setQuotaStop,
+    deleteDraft,
+    summarize,
+  };
+}
+
+/** Which non-status fields of a Ticket changed, in words; "" if none did. */
+function describeTicketEdit(before: TicketRow, columns: Record<string, string>): string {
+  const labels: [keyof TicketRow, string][] = [
+    ["title", "ชื่อ"],
+    ["detail", "รายละเอียด"],
+    ["priority", "priority"],
+    ["blocked_by", "Blocked by"],
+    ["assignee", "ผู้ทำ"],
+  ];
+  const parts = labels.filter(([col]) => columns[col] !== undefined && columns[col] !== before[col]).map(([, l]) => l);
+  if (columns.ac !== undefined && columns.ac !== before.ac) {
+    const ac: AcItem[] = JSON.parse(columns.ac);
+    parts.push(`AC ${ac.filter((a) => a.done).length}/${ac.length}`);
+  }
+  return parts.join(", ");
+}
+
+function normalizeAc(value: unknown): AcItem[] {
+  if (!Array.isArray(value)) throw new BoardError("invalid", "ac ต้องเป็นรายการ");
+  return value.map((item): AcItem => {
+    if (typeof item === "string") return { text: requireText(item, "ac[].text"), done: false };
+    if (typeof item === "object" && item !== null) {
+      const { text, done } = item as { text?: unknown; done?: unknown };
+      if (done !== undefined && typeof done !== "boolean") throw new BoardError("invalid", "ac[].done ต้องเป็น true/false");
+      return { text: requireText(text, "ac[].text"), done: done === true };
+    }
+    throw new BoardError("invalid", "ac ต้องเป็นข้อความ หรือ { text, done }");
+  });
+}
+
+function normalizePriority(value: unknown): Priority {
+  if (!PRIORITIES.includes(value as Priority)) {
+    throw new BoardError("invalid", `priority ต้องเป็นหนึ่งใน: ${PRIORITIES.join(", ")}`);
+  }
+  return value as Priority;
+}
+
+function normalizeStatus(value: unknown): TicketStatus {
+  if (!TICKET_STATUSES.includes(value as TicketStatus)) {
+    throw new BoardError("invalid", `status ต้องเป็นหนึ่งใน: ${TICKET_STATUSES.join(", ")}`);
+  }
+  return value as TicketStatus;
+}

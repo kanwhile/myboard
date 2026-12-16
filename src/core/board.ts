@@ -1,5 +1,19 @@
 import type { Database } from "bun:sqlite";
-import { HEALTHS, PHASES, type Health, type Links, type Phase, type Project } from "./domain.ts";
+import {
+  BoardError,
+  HEALTHS,
+  PHASES,
+  matchesFilter,
+  type Actor,
+  type Health,
+  type Links,
+  type Phase,
+  type Project,
+  type ProjectFilter,
+  type Ticket,
+} from "./domain.ts";
+import { createTicketRules } from "./tickets.ts";
+import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
 /**
  * Board Core — the one module that owns the domain rules.
@@ -30,16 +44,8 @@ export type ProjectPatch = Partial<Omit<ProjectInput, "code">>;
 /** Longest allowed ระบบ code; Ticket refs are `<code>-<n>`, so keep it short. */
 export const MAX_CODE_LENGTH = 16;
 
-export type BoardErrorKind = "invalid" | "not-found" | "conflict";
-
-export class BoardError extends Error {
-  constructor(
-    readonly kind: BoardErrorKind,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+// BoardError lives in domain.ts (shared input checks need it); re-exported for the adapters.
+export { BoardError, type BoardErrorKind } from "./domain.ts";
 
 export type Board = ReturnType<typeof createBoard>;
 
@@ -61,7 +67,21 @@ type ProjectRow = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function createBoard(db: Database, now: () => Date = () => new Date()) {
+/**
+ * Where the board writes the owner's edits so they show in the ระบบ's Activity.
+ * The server wires this to the Agent desk's `recordActivity`.
+ */
+export type ActivityRecorder = (entry: { project: string; text: string }) => void;
+
+export function createBoard(
+  db: Database,
+  now: () => Date = () => new Date(),
+  recordActivity: ActivityRecorder = () => {},
+  /** Every write publishes here; see changes.ts. */
+  changes: ChangeFeed = createChangeFeed(now),
+) {
+  const tickets = createTicketRules(db, now, recordActivity);
+
   function toProject(row: ProjectRow): Project {
     const daysSinceUpdate = Math.max(
       0,
@@ -83,6 +103,7 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       updatedAt: row.updated_at,
       daysSinceUpdate,
       stale: daysSinceUpdate >= STALE_AFTER_DAYS && !NEVER_STALE.includes(row.phase),
+      tickets: tickets.summarize(row.code),
     };
   }
 
@@ -98,9 +119,9 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
     return toProject(row);
   }
 
-  function listProjects(): Project[] {
+  function listProjects(filter: ProjectFilter = {}): Project[] {
     const rows = db.query("SELECT * FROM projects ORDER BY id").all() as ProjectRow[];
-    return rows.map(toProject);
+    return rows.map(toProject).filter((p) => matchesFilter(p, filter));
   }
 
   function createProject(input: ProjectInput): Project {
@@ -141,10 +162,20 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       createdAt: stamp,
       updatedAt: stamp,
     });
-    return getProject(code);
+    const project = getProject(code);
+    changes.publish({ type: "project.created", project: code, data: project });
+    return project;
   }
 
-  function updateProject(code: string, patch: ProjectPatch & { code?: unknown; updatedAt?: unknown }): Project {
+  /**
+   * Edit a ระบบ. Pass `actor: "owner"` for the owner's own edits: what changed is
+   * written to the ระบบ's Activity. Agent edits go through the desk, which logs them itself.
+   */
+  function updateProject(
+    code: string,
+    patch: ProjectPatch & { code?: unknown; updatedAt?: unknown },
+    actor?: Actor,
+  ): Project {
     const row = findRow(code);
     if (!row) throw projectNotFound(code);
     if (patch.code !== undefined && normalizeCode(String(patch.code)) !== row.code) {
@@ -173,10 +204,130 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       ...columns,
       code: row.code,
     });
-    return getProject(row.code);
+    if (actor === "owner") {
+      const text = describeProjectEdit(row, fields);
+      if (text) recordActivity({ project: row.code, text });
+    }
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
   }
 
-  return { listProjects, getProject, createProject, updateProject };
+  /**
+   * "บันทึก Check-in วันนี้" from Attention Needed: the owner looked at the ระบบ
+   * today. Refreshes its last update (so it is no longer นิ่ง) and logs Activity.
+   */
+  function checkIn(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    db.query("UPDATE projects SET updated_at = ? WHERE code = ?").run(now().toISOString(), row.code);
+    recordActivity({ project: row.code, text: "บันทึก Check-in วันนี้" });
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
+  /** "ปลดล็อกเป็น On Track" from Attention Needed: clear the Blocker and set On Track. */
+  function unblock(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    db.query("UPDATE projects SET health = 'On Track', blocker = '', updated_at = ? WHERE code = ?").run(
+      now().toISOString(),
+      row.code,
+    );
+    const text = ["ปลดล็อกเป็น On Track", row.blocker ? "เคลียร์ Blocker แล้ว" : ""].filter(Boolean).join(" · ");
+    recordActivity({ project: row.code, text });
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
+  /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
+  function ticketChanged(type: "ticket.created" | "ticket.updated" | "ticket.deleted", ticket: Ticket): Ticket {
+    changes.publish({ type, project: ticket.project, data: ticket });
+    changes.publish({ type: "project.updated", project: ticket.project, data: getProject(ticket.project) });
+    return ticket;
+  }
+
+  return {
+    listProjects,
+    getProject,
+    createProject,
+    updateProject,
+    checkIn,
+    unblock,
+    listTickets: tickets.listTickets,
+    listTicketsByStatus: tickets.listByStatus,
+    getTicket: tickets.getTicket,
+    createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
+      ticketChanged("ticket.created", tickets.createTicket(...args)),
+    updateTicket: (...args: Parameters<typeof tickets.updateTicket>) =>
+      ticketChanged("ticket.updated", tickets.updateTicket(...args)),
+    recordTicketWork: (...args: Parameters<typeof tickets.recordWork>) =>
+      ticketChanged("ticket.updated", tickets.recordWork(...args)),
+    appendTicketSection: (...args: Parameters<typeof tickets.appendSection>) =>
+      ticketChanged("ticket.updated", tickets.appendSection(...args)),
+    setTicketQuotaStop: (...args: Parameters<typeof tickets.setQuotaStop>) =>
+      ticketChanged("ticket.updated", tickets.setQuotaStop(...args)),
+    deleteDraftTicket: (...args: Parameters<typeof tickets.deleteDraft>) =>
+      ticketChanged("ticket.deleted", tickets.deleteDraft(...args)),
+    changes,
+  };
+}
+
+/** One Activity line for the fields that actually changed, or "" if none did. */
+function describeProjectEdit(before: ProjectRow, after: NormalizedFields): string {
+  const parts: string[] = [];
+  if (after.phase !== undefined && after.phase !== before.phase) parts.push(`เปลี่ยนเฟสเป็น ${after.phase}`);
+  if (after.health !== undefined && after.health !== before.health) parts.push(`เปลี่ยนสุขภาพงานเป็น ${after.health}`);
+  if (after.nextFocus !== undefined && after.nextFocus !== before.next_focus) {
+    parts.push(`อัปเดตขั้นถัดไป: ${clip(after.nextFocus)}`);
+  }
+  if (after.blocker !== undefined && after.blocker !== before.blocker) {
+    parts.push(after.blocker ? `Blocker: ${clip(after.blocker)}` : "เคลียร์ Blocker แล้ว");
+  }
+  const other = (
+    [
+      ["name", "ชื่อ", before.name],
+      ["category", "หมวด", before.category],
+      ["stack", "stack", JSON.parse(before.stack)],
+      ["links", "links", JSON.parse(before.links)],
+      ["startDate", "วันเริ่ม", before.start_date],
+      ["targetDate", "กำหนดส่ง", before.target_date],
+    ] as const
+  ).filter(([key, , old]) => after[key] !== undefined && JSON.stringify(after[key]) !== JSON.stringify(old));
+  if (other.length) parts.push(`แก้${other.map(([, label]) => label).join(", ")}`);
+  return parts.join(" · ");
+}
+
+/** Keep Activity lines short. */
+export function clip(text: string, max = 200) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/**
+ * Read `?q=&phase=&health=&stale=1` into a ProjectFilter. Empty values filter
+ * nothing; an unknown phase or health is rejected rather than matching nothing.
+ */
+export function parseProjectFilter(params: URLSearchParams): ProjectFilter {
+  const filter: ProjectFilter = {};
+  const q = params.get("q")?.trim();
+  if (q) filter.q = q;
+  const phase = params.get("phase");
+  if (phase) {
+    if (!PHASES.includes(phase as Phase)) throw new BoardError("invalid", `phase ต้องเป็นหนึ่งใน: ${PHASES.join(", ")}`);
+    filter.phase = phase as Phase;
+  }
+  const health = params.get("health");
+  if (health) {
+    if (!HEALTHS.includes(health as Health)) {
+      throw new BoardError("invalid", `health ต้องเป็นหนึ่งใน: ${HEALTHS.join(", ")}`);
+    }
+    filter.health = health as Health;
+  }
+  const stale = params.get("stale");
+  if (stale === "1" || stale === "true") filter.stale = true;
+  return filter;
 }
 
 function projectNotFound(code: string) {

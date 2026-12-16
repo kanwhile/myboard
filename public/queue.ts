@@ -1,0 +1,298 @@
+import type { PublishedChange } from "../src/core/changes.ts";
+import {
+  PICK_STEP_LABELS,
+  PICK_STEPS,
+  type PrState,
+  type QueueView,
+  type ReviewNext,
+  type Ticket,
+  type TicketPr,
+} from "../src/core/domain.ts";
+import { pill, toast, type Tone } from "./kit.ts";
+import { api, esc } from "./format.ts";
+
+/**
+ * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
+ * plus the pieces the ระบบ page embeds (step bar, PR pill, "หยิบ Ticket นี้").
+ * Talks only to the REST adapter.
+ */
+
+export type QueueContext = {
+  render(): void;
+  /** Re-render for a pushed change; waits while the owner is typing or dragging. */
+  liveRender(): void;
+  /** Called after the owner picks a Ticket, so the open ระบบ page can refetch. */
+  picked(ticket: Ticket): void;
+};
+
+const state = {
+  view: null as QueueView | null,
+  error: "",
+};
+
+let ctx: QueueContext;
+
+export const queueViews = [
+  {
+    id: "queue",
+    label: "คิว",
+    render: renderQueue,
+    badge: () => state.view?.queued.filter((t) => !t.blocked).length ?? 0,
+  },
+];
+
+/* ===== Data ===== */
+
+
+async function refresh(live = false) {
+  try {
+    state.view = await api<QueueView>("/api/queue");
+    state.error = "";
+  } catch (err) {
+    state.error = err instanceof Error ? err.message : String(err);
+  }
+  if (live) ctx.liveRender();
+  else ctx.render();
+}
+
+export function initQueue(context: QueueContext) {
+  ctx = context;
+  document.addEventListener("click", onClick);
+  refresh();
+}
+
+/** Ticket moves, step / PR reports and ระบบ edits all change the queue; refetch once. */
+let refetch: ReturnType<typeof setTimeout> | undefined;
+export function onQueueChange(change: PublishedChange) {
+  if (!/^(ticket|pr|project)\./.test(change.type)) return;
+  clearTimeout(refetch);
+  refetch = setTimeout(() => refresh(true), 50);
+}
+
+export function resyncQueue() {
+  refresh(true);
+}
+
+/* ===== หยิบ Ticket นี้ ===== */
+
+/**
+ * The owner picks a Ticket: the board moves it to in-progress and records
+ * `/pick-task <ref>`; the command is shown to copy into a herdr tab.
+ * Returns false when the board refused (blocked, not queued).
+ */
+export async function pickTicket(ref: string): Promise<boolean> {
+  let result: { ticket: Ticket; command: string };
+  try {
+    result = await api(`/api/tickets/${encodeURIComponent(ref)}/pick`, { body: {} });
+  } catch (err) {
+    toast(err instanceof Error ? err.message : String(err), "danger");
+    return false;
+  }
+  showCommand(`▶ หยิบ ${result.ticket.ref} แล้ว`, result.command, "เปิด herdr tab ใหม่ใน repo ของระบบนี้ แล้ววางคำสั่งนี้");
+  ctx.picked(result.ticket);
+  refresh(true);
+  return true;
+}
+
+/** A kit dialog with one command and a copy button. */
+function showCommand(title: string, command: string, hint: string) {
+  const dialog = document.createElement("wa-dialog") as HTMLElement & { open: boolean };
+  dialog.setAttribute("label", title);
+  dialog.setAttribute("light-dismiss", "");
+  dialog.style.setProperty("--width", "480px");
+  dialog.innerHTML = `
+    <div class="stack-sm">
+      <p class="muted small">${esc(hint)}</p>
+      <div class="command-box">
+        <code data-command>${esc(command)}</code>
+        <wa-copy-button value="${esc(command)}" copy-label="คัดลอกคำสั่ง" success-label="คัดลอกแล้ว"></wa-copy-button>
+      </div>
+    </div>
+    <wa-button slot="footer" variant="brand" data-dialog="close" autofocus>เสร็จ</wa-button>`;
+  document.body.append(dialog);
+  dialog.addEventListener("wa-after-hide", (e) => e.target === dialog && dialog.remove());
+  requestAnimationFrame(() => (dialog.open = true));
+}
+
+function onClick(e: MouseEvent) {
+  const target = e.target as HTMLElement;
+  const pick = target.closest<HTMLElement>("[data-pick]");
+  if (pick) {
+    void pickTicket(pick.dataset.pick!);
+    return;
+  }
+  const requeue = target.closest<HTMLElement>("[data-requeue]");
+  if (requeue) {
+    void requeueTicket(requeue.dataset.requeue!);
+    return;
+  }
+  if (target.closest("[data-run-queue]")) {
+    showCommand(
+      "▶ รัน /run-task-queue",
+      "/run-task-queue",
+      "รันใน repo ที่ตั้ง .claude/task-queue.md เป็น kind: devboard — หยิบใบบนสุดที่ไม่ถูกบล็อก แล้วเปิด herdr tab ให้ /pick-task ทีละใบ",
+    );
+  }
+}
+
+/* ===== Pieces other views embed ===== */
+
+/** pick-task's step bar for a running Ticket. */
+/**
+ * pick-task's steps as a segmented bar (spec story 25: worktree → TDD → … → CI):
+ * steps before the current one are done, the current one is lit, the rest wait.
+ * A quota stop marks the current step as stopped instead of running.
+ */
+export function stepBar(t: Ticket): string {
+  const total = PICK_STEPS.length;
+  const current = t.step ? PICK_STEPS.indexOf(t.step) : -1;
+  const segments = PICK_STEPS.map((step, i) => {
+    const state = i < current ? "done" : i === current ? (t.quotaStop ? "stopped" : "current") : "pending";
+    const word = { done: "เสร็จแล้ว", current: "กำลังทำ", stopped: "หยุดเพราะโควตา", pending: "ยังไม่ถึง" }[state];
+    return `<li class="seg is-${state}" title="${esc(`${PICK_STEP_LABELS[step]} — ${word}`)}"${state === "current" || state === "stopped" ? ' aria-current="step"' : ""}><span class="sr-only">${esc(`${PICK_STEP_LABELS[step]}: ${word}`)}</span></li>`;
+  }).join("");
+  const caption = t.step
+    ? `${t.quotaStop ? "⛽ หยุดเพราะโควตา ที่" : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
+    : `รอ Agent เริ่ม — <code>/pick-task ${esc(t.ref)}</code>`;
+  return `<div class="step-bar">
+    <ol class="step-segs" aria-label="ขั้นตอน pick-task ของ ${esc(t.ref)}">${segments}</ol>
+    <div class="muted small">${caption}</div>
+  </div>`;
+}
+
+const PR_TONE: Record<PrState, Tone> = { OPEN: "brand", DIRTY: "danger", CHANGES_REQUESTED: "warning", MERGED: "success" };
+
+/** "PR #41 DIRTY" pill, linking to the PR when its URL is known. */
+export function prPill(pr: TicketPr | null): string {
+  if (!pr) return "";
+  const tag = pill(PR_TONE[pr.state], `PR #${pr.number} ${pr.state}`);
+  return pr.url ? `<a class="badge-link" href="${esc(pr.url)}" target="_blank" rel="noreferrer">${tag}</a>` : tag;
+}
+
+const NEXT_LABEL: Record<ReviewNext, string> = {
+  "fix-conflict": "รอบหน้าคิวเปิด tab แก้ conflict",
+  "address-review": "รอบหน้าคิวเปิด tab แก้ตามรีวิว",
+  "owner-review": "รอคุณรีวิว",
+  close: "merge แล้ว — ปิด Ticket เป็นเสร็จ",
+  "no-pr": "ยังไม่มี PR",
+};
+
+/* ===== คิว tab ===== */
+
+function renderQueue(): string {
+  if (state.error) return `<div class="panel empty"><h2>โหลดคิวไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
+  if (!state.view) return `<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลดคิว…</p></div>`;
+  const { running, queued, review, quotaStopped } = state.view;
+  return `
+    <div class="stack queue">
+      <div class="feed-bar">
+        <p class="muted small">Ticket ที่อนุมัติแล้วจากทุกระบบ · <code>/run-task-queue</code> หยิบใบบนสุดที่ไม่ถูกบล็อก แล้วเปิด herdr tab ใหม่ให้ <code>/pick-task</code> ทำทีละใบ</p>
+        <wa-button size="s" variant="brand" data-run-queue>▶ รัน /run-task-queue</wa-button>
+      </div>
+
+      <section class="stack-sm" aria-label="กำลังรันอยู่">
+        <h3 class="group-title muted">กำลังรันอยู่ · ${running.length}</h3>
+        ${
+          running.length
+            ? `<div class="run-grid">${running.map(runningCard).join("")}</div>`
+            : `<div class="panel empty-sm muted">ยังไม่มี session ที่รันอยู่ — กด “รัน /run-task-queue” หรือหยิบ Ticket ด้านล่าง</div>`
+        }
+      </section>
+
+      ${
+        quotaStopped.length
+          ? `<section class="stack-sm" aria-label="หยุดเพราะโควตา">
+        <h3 class="group-title muted">⛽ หยุดเพราะโควตา · ${quotaStopped.length}</h3>
+        <div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>
+      </section>`
+          : ""
+      }
+
+      <section class="stack-sm" aria-label="ในคิว">
+        <h3 class="group-title muted">ในคิว · ${queued.length}</h3>
+        <div class="panel queue-list">
+          ${queued.map(queuedRow).join("") || `<div class="empty-sm muted">คิวว่าง</div>`}
+        </div>
+      </section>
+
+      <section class="stack-sm" aria-label="รอรีวิว PR">
+        <h3 class="group-title muted">รอรีวิว PR · ${review.length}</h3>
+        <div class="panel queue-list">
+          ${review.map(reviewRow).join("") || `<div class="empty-sm muted">ไม่มี PR ค้าง</div>`}
+        </div>
+      </section>
+    </div>`;
+}
+
+function refLink(t: Ticket): string {
+  return `<a class="mono ref-link" href="#/p/${encodeURIComponent(t.project)}"><b>${esc(t.ref)}</b></a>`;
+}
+
+function runningCard(t: Ticket): string {
+  const where = [t.by, t.tab, t.model].filter(Boolean).map(esc).join(" · ");
+  return `
+    <article class="panel run-card">
+      <div class="run-head">${refLink(t)}<span class="run-title">${esc(t.title)}</span></div>
+      ${where ? `<div class="muted small">${where}</div>` : ""}
+      ${stepBar(t)}
+      <div class="run-foot muted small">
+        ${t.branch ? `<code>${esc(t.branch)}</code>` : "<span>ยังไม่รายงาน branch</span>"}
+        ${prPill(t.pr)}
+      </div>
+    </article>`;
+}
+
+function queuedRow(t: QueueView["queued"][number]): string {
+  const planner = t.plannedBy === "owner" ? "คุณ" : t.plannedBy;
+  return `
+    <div class="queue-row ${t.blocked ? "is-blocked" : ""}">
+      ${pill(t.priority === "P1" ? "danger" : t.priority === "P2" ? "warning" : "neutral", t.priority)}
+      ${refLink(t)}
+      <span class="queue-title">${esc(t.title)}</span>
+      <span class="muted small">วางแผนโดย ${esc(planner)}</span>
+      ${
+        t.blocked
+          ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}">⛓ รอ ${esc(t.waitingOn.join(", "))}</span>`
+          : `<wa-button size="s" appearance="outlined" data-pick="${esc(t.ref)}">▶ หยิบ Ticket นี้</wa-button>`
+      }
+    </div>`;
+}
+
+function quotaRow(t: Ticket): string {
+  return `
+    <div class="queue-row">
+      ${refLink(t)}
+      <span class="queue-title">${esc(t.title)}</span>
+      ${t.status === "in-review" ? pill("neutral", "in-review") : ""}
+      <span class="muted small quota-note" title="${esc(t.quotaStop?.note ?? "")}">${esc(t.quotaStop?.note ?? "")}</span>
+      ${requeueButton(t.ref)}
+    </div>`;
+}
+
+/** "⛽ ใส่กลับเข้าคิว" for a Ticket stopped for quota; handled here for every view. */
+export function requeueButton(ref: string, label = "⛽ ใส่กลับเข้าคิว"): string {
+  return `<wa-button size="s" variant="brand" appearance="outlined" data-requeue="${esc(ref)}">${esc(label)}</wa-button>`;
+}
+
+async function requeueTicket(ref: string) {
+  try {
+    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/requeue`, { body: {} });
+    toast(ticket.status === "queued" ? `ใส่ ${ticket.ref} กลับเข้าคิวแล้ว` : `${ticket.ref} กลับไปรอรอบหน้าของคิว (in-review)`, "success");
+    ctx.picked(ticket);
+    refresh(true);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : String(err), "danger");
+  }
+}
+
+function reviewRow(t: QueueView["review"][number]): string {
+  return `
+    <div class="queue-row">
+      ${refLink(t)}
+      <span class="queue-title">${esc(t.title)}</span>
+      ${prPill(t.pr)}
+      ${t.by ? `<span class="muted small">${esc(t.by)}</span>` : ""}
+      <span class="small ${t.next === "owner-review" ? "waiting-text" : "muted"}">${NEXT_LABEL[t.next]}</span>
+    </div>`;
+}
+

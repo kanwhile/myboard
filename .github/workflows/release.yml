@@ -1,0 +1,55 @@
+name: test-and-release
+
+# Every push / PR: tests + typecheck + the binary smoke test on macOS and Linux.
+# A tag `v<version>` additionally builds every target and publishes a GitHub
+# Release with the binaries, SHA256SUMS, VERSION and install.sh (ADR-0002).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      # Installs real binaries into a temporary HOME on a random port;
+      # service files are generated and inspected, never registered.
+      - run: bun run smoke
+      # Todo Mirror (ticket 14): its own package; tests run on the local Workers runtime.
+      - run: bun install --frozen-lockfile
+        working-directory: mirror
+      - run: bun run test:mirror
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Build all targets
+        run: bun run build --target all --version "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY" --outdir dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "devboard $GITHUB_REF_NAME" --generate-notes

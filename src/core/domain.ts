@@ -37,4 +37,179 @@ export type Project = {
   daysSinceUpdate: number;
   /** True when the ระบบ should carry the "นิ่ง n วัน" label. */
   stale: boolean;
+  /** Ticket counts and progress, computed from this ระบบ's Tickets. */
+  tickets: TicketSummary;
 };
+
+export const TICKET_STATUSES = ["draft", "queued", "in-progress", "in-review", "unclear", "done"] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+
+export const PRIORITIES = ["P1", "P2", "P3"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+export type AcItem = { text: string; done: boolean };
+
+/** Who changed a Ticket: `"owner"`, or the name of the Agent that did it. */
+export type Actor = "owner" | (string & {});
+
+/** The steps of `/pick-task`, in order; a running Ticket reports which one it is on. */
+export const PICK_STEPS = ["worktree", "tdd", "code", "verify", "open-pr", "self-review", "ci"] as const;
+export type PickStep = (typeof PICK_STEPS)[number];
+export const PICK_STEP_LABELS: Record<PickStep, string> = {
+  worktree: "เข้า worktree",
+  tdd: "เขียน test (TDD)",
+  code: "แก้โค้ดให้ผ่าน",
+  verify: "verify",
+  "open-pr": "เปิด PR",
+  "self-review": "self-review",
+  ci: "CI เขียว",
+};
+
+/** PR states as GitHub reports them (DIRTY = conflicts with the base branch). */
+export const PR_STATES = ["OPEN", "DIRTY", "CHANGES_REQUESTED", "MERGED"] as const;
+export type PrState = (typeof PR_STATES)[number];
+export type TicketPr = { number: number; state: PrState; url: string };
+
+/**
+ * Write-back headings pick-task uses (stored without the leading `## `).
+ * - `คำถาม` / `รอเจ้าของตัดสิน` → a decision todo; an in-progress Ticket goes unclear
+ * - `หยุดเพราะโควตา` → quotaStop, shown in Attention and the คิว tab
+ * The board writes back the owner's side under `คำตอบเจ้าของ` and `ขอแก้จากเจ้าของ`.
+ */
+export const SECTION = {
+  question: "คำถาม",
+  ownerDecision: "รอเจ้าของตัดสิน",
+  quotaStop: "หยุดเพราะโควตา",
+  answer: "คำตอบเจ้าของ",
+  changes: "ขอแก้จากเจ้าของ",
+} as const;
+
+/** One write-back on a Ticket. `by` is the Agent's name or "owner". */
+export type TicketSection = { heading: string; body: string; by: Actor; at: string };
+
+/** When pick-task stopped for quota and what it wrote under `## หยุดเพราะโควตา`. */
+export type QuotaStop = { at: string; note: string };
+
+export type TicketEvent = {
+  at: string;
+  actor: Actor;
+  from: TicketStatus | null;
+  to: TicketStatus;
+};
+
+/** Ticket as returned by the API. */
+export type Ticket = {
+  /** `<code>-<n>`, fixed for the Ticket's whole life. */
+  ref: string;
+  /** Code of the ระบบ this Ticket belongs to. */
+  project: string;
+  title: string;
+  detail: string;
+  ac: AcItem[];
+  priority: Priority;
+  blockedBy: string[];
+  /** True while any ref in `blockedBy` is not `done`. */
+  blocked: boolean;
+  status: TicketStatus;
+  plannedBy: string;
+  /** แผน (Plan) the Ticket came from, or null for one added by hand. */
+  planId: number | null;
+  /** ผู้ทำ — who is working on the Ticket. */
+  by: string;
+  /** Reported by pick-task while it works; "" until reported. */
+  branch: string;
+  worktree: string;
+  /** herdr tab, e.g. "herdr w3 · task-2". */
+  tab: string;
+  /** บัญชี / โมเดล, e.g. "opus · gun-work". */
+  model: string;
+  /** Current pick-task step, or null before the Agent reports one. */
+  step: PickStep | null;
+  pr: TicketPr | null;
+  /** What pick-task (or the owner) wrote back under a heading, oldest first. */
+  sections: TicketSection[];
+  /** Set while pick-task is stopped for quota; cleared on any status change. */
+  quotaStop: QuotaStop | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Every status change, oldest first. */
+  history: TicketEvent[];
+};
+
+/**
+ * Buckets for display: ทำอยู่ = in-progress + in-review + unclear · รอทำ = queued ·
+ * เสร็จ = done · Draft = draft. `total` and `progress` leave drafts out.
+ */
+export type TicketSummary = {
+  total: number;
+  active: number;
+  queued: number;
+  done: number;
+  draft: number;
+  /** done ÷ total as a whole percent; 0 when there are no non-draft Tickets. */
+  progress: number;
+};
+
+/**
+ * Search + filters for the overview views (ticket 10). Search matches name,
+ * code or Blocker text, ignoring case. Absent fields filter nothing.
+ * Shared: Board Core filters REST results with it, the page filters live state.
+ */
+export type ProjectFilter = { q?: string; phase?: Phase; health?: Health; stale?: boolean };
+
+export function matchesFilter(p: Project, f: ProjectFilter): boolean {
+  if (f.phase && p.phase !== f.phase) return false;
+  if (f.health && p.health !== f.health) return false;
+  if (f.stale && !p.stale) return false;
+  const q = f.q?.trim().toLowerCase();
+  if (q && ![p.name, p.code, p.blocker].some((s) => s.toLowerCase().includes(q))) return false;
+  return true;
+}
+
+/**
+ * What the next /run-task-queue round does with a Ticket in review:
+ * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·
+ * owner-review (OPEN, waits for the owner) · close (MERGED, owner marks done) · no-pr.
+ */
+export const REVIEW_NEXT = ["fix-conflict", "address-review", "owner-review", "close", "no-pr"] as const;
+export type ReviewNext = (typeof REVIEW_NEXT)[number];
+
+/** The คิว tab (GET /api/queue). */
+export type QueueView = {
+  /** in-progress Tickets, oldest first. */
+  running: Ticket[];
+  /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
+  queued: (Ticket & { waitingOn: string[] })[];
+  review: (Ticket & { next: ReviewNext })[];
+  /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */
+  quotaStopped: Ticket[];
+};
+
+/* ===== Errors and input checks shared by every Board Core module ===== */
+
+export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden";
+
+/** A domain rule said no; adapters map `kind` onto their own status codes. */
+export class BoardError extends Error {
+  constructor(
+    readonly kind: BoardErrorKind,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** A required, non-blank string (trimmed), at most `max` characters. */
+export function requireText(value: unknown, field: string, max = Infinity): string {
+  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
+  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
+  return value.trim();
+}
+
+/** An optional string (trimmed), at most `max` characters; missing or null is "". */
+export function optionalText(value: unknown, field: string, max = Infinity): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
+  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
+  return value.trim();
+}
