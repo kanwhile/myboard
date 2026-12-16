@@ -154,6 +154,38 @@ const MIGRATIONS: string[] = [
      at        TEXT NOT NULL
    );
    CREATE INDEX ticket_attachments_by_ticket ON ticket_attachments (ticket_id, id)`,
+  // คลังโน้ต (ADR-0005): notes + an FTS5 trigram index (Thai has no spaces) kept in sync by triggers.
+  `CREATE TABLE notes (
+     id           INTEGER PRIMARY KEY,
+     kind         TEXT NOT NULL,
+     title        TEXT NOT NULL,
+     body         TEXT NOT NULL DEFAULT '',
+     tags         TEXT NOT NULL DEFAULT '[]',
+     project_code TEXT,
+     ticket_ref   TEXT,
+     author       TEXT NOT NULL,
+     visibility   TEXT NOT NULL,
+     pinned       INTEGER NOT NULL DEFAULT 0,
+     reviewed_at  TEXT,
+     archived_at  TEXT,
+     source       TEXT,
+     created_at   TEXT NOT NULL,
+     updated_at   TEXT NOT NULL
+   );
+   CREATE INDEX notes_by_project ON notes (project_code, updated_at);
+   CREATE VIRTUAL TABLE notes_fts USING fts5(
+     title, body, tags, content='notes', content_rowid='id', tokenize='trigram'
+   );
+   CREATE TRIGGER notes_fts_insert AFTER INSERT ON notes BEGIN
+     INSERT INTO notes_fts (rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags);
+   END;
+   CREATE TRIGGER notes_fts_delete AFTER DELETE ON notes BEGIN
+     INSERT INTO notes_fts (notes_fts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags);
+   END;
+   CREATE TRIGGER notes_fts_update AFTER UPDATE OF title, body, tags ON notes BEGIN
+     INSERT INTO notes_fts (notes_fts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags);
+     INSERT INTO notes_fts (rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags);
+   END`,
 ];
 
 export function openDatabase(path: string): Database {

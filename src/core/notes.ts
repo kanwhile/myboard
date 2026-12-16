@@ -1,0 +1,173 @@
+import type { Database } from "bun:sqlite";
+import { BoardError, type Board } from "./board.ts";
+import type { AgentKind } from "./agent-domain.ts";
+import { optionalText, requireText } from "./domain.ts";
+import { rejectUnknownKeys } from "./inbox.ts";
+import {
+  NOTE_KINDS,
+  NOTE_VISIBILITIES,
+  defaultVisibility,
+  secretWarnings,
+  type Note,
+  type NoteKind,
+  type NoteVisibility,
+  type NoteWrite,
+} from "./note-domain.ts";
+
+/**
+ * Board Core — คลังโน้ต (Notes, ADR-0005). Every rule about notes lives here:
+ * kinds, the default visibility per kind, who reviewed what, the secret
+ * warning, and search. REST and MCP are thin adapters around it.
+ */
+
+export type NoteInput = Record<string, unknown>;
+
+type NoteRow = {
+  id: number;
+  kind: NoteKind;
+  title: string;
+  body: string;
+  tags: string;
+  project_code: string | null;
+  ticket_ref: string | null;
+  author: string;
+  agent_name: string | null;
+  agent_kind: AgentKind | null;
+  visibility: NoteVisibility;
+  pinned: number;
+  reviewed_at: string | null;
+  archived_at: string | null;
+  source: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+const MAX_TITLE = 200;
+const MAX_BODY = 20_000;
+const MAX_TAGS = 20;
+const MAX_TAG = 40;
+
+const CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket", "visibility", "pinned"];
+
+export type Notes = ReturnType<typeof createNotes>;
+
+export function createNotes(db: Database, board: Board, now: () => Date = () => new Date()) {
+  function get(id: unknown): Note {
+    const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
+    if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
+    const row = db.query(`${SELECT} WHERE n.id = ?`).get(n) as NoteRow | null;
+    if (!row) throw new BoardError("not-found", `ไม่พบโน้ต ${n}`);
+    return toNote(row);
+  }
+
+  /** The owner writes a note: it counts as reviewed straight away. */
+  function addOwnNote(input: NoteInput): NoteWrite {
+    rejectUnknownKeys(input, CREATE_KEYS, "โน้ต");
+    const kind = oneOf(input.kind, NOTE_KINDS, "kind");
+    const title = requireText(input.title, "title", MAX_TITLE);
+    const body = optionalText(input.body, "body", MAX_BODY);
+    const tags = normalizeTags(input.tags);
+    const { project, ticket } = normalizeLink(input.project, input.ticket);
+    const visibility = input.visibility === undefined ? defaultVisibility(kind) : oneOf(input.visibility, NOTE_VISIBILITIES, "visibility");
+    const pinned = optionalBool(input.pinned, "pinned") ?? false;
+    const at = now().toISOString();
+    const result = db
+      .query(
+        `INSERT INTO notes (kind, title, body, tags, project_code, ticket_ref, author, visibility, pinned,
+                            reviewed_at, created_at, updated_at)
+         VALUES ($kind, $title, $body, $tags, $project, $ticket, 'owner', $visibility, $pinned, $at, $at, $at)`,
+      )
+      .run({ kind, title, body, tags: JSON.stringify(tags), project, ticket, visibility, pinned: pinned ? 1 : 0, at });
+    const note = get(Number(result.lastInsertRowid));
+    board.changes.publish({ type: "note.created", project: note.project, data: note });
+    return { note, warnings: warningsFor(note) };
+  }
+
+  /** A Ticket ref fixes the ระบบ; a ระบบ given with it must match. */
+  function normalizeLink(projectValue: unknown, ticketValue: unknown): { project: string | null; ticket: string | null } {
+    let project: string | null = null;
+    if (!blank(projectValue)) {
+      const code = requireText(projectValue, "project", 32).toUpperCase();
+      try {
+        project = board.getProject(code).code;
+      } catch {
+        throw new BoardError("invalid", `ไม่พบระบบ ${code}`);
+      }
+    }
+    let ticket: string | null = null;
+    if (!blank(ticketValue)) {
+      const ref = requireText(ticketValue, "ticket", 40).toUpperCase();
+      let owner: string;
+      try {
+        owner = board.getTicket(ref).project;
+      } catch {
+        throw new BoardError("invalid", `ไม่พบ Ticket ${ref}`);
+      }
+      if (project && project !== owner) throw new BoardError("invalid", `ticket ${ref} ไม่ใช่ของระบบ ${project}`);
+      project = owner;
+      ticket = ref;
+    }
+    return { project, ticket };
+  }
+
+  return { get, addOwnNote };
+}
+
+/** Secret-looking content anywhere a person or Agent can type. */
+function warningsFor(note: Note): string[] {
+  return secretWarnings([note.title, note.body, ...note.tags].join("\n"));
+}
+
+const SELECT = `
+  SELECT n.*, g.name AS agent_name, g.kind AS agent_kind
+  FROM notes n LEFT JOIN agents g ON g.id = n.author`;
+
+function toNote(row: NoteRow): Note {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    tags: JSON.parse(row.tags),
+    project: row.project_code,
+    ticket: row.ticket_ref,
+    author: row.author,
+    agent: row.author === "owner" ? null : { id: row.author, name: row.agent_name ?? "Agent", kind: row.agent_kind ?? "custom" },
+    visibility: row.visibility,
+    pinned: row.pinned === 1,
+    reviewedAt: row.reviewed_at,
+    unreviewed: row.reviewed_at === null,
+    archivedAt: row.archived_at,
+    source: row.source,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/* ===== Validation ===== */
+
+function normalizeTags(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_TAGS) {
+    throw new BoardError("invalid", `tags ต้องเป็นรายการข้อความ (ไม่เกิน ${MAX_TAGS})`);
+  }
+  const tags = value.map((t, i) => requireText(t, `tags[${i}]`, MAX_TAG).replace(/^#+/, "").trim().toLowerCase());
+  return [...new Set(tags.filter((t) => t !== ""))];
+}
+
+function blank(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+function optionalBool(value: unknown, field: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "boolean") throw new BoardError("invalid", `${field} ต้องเป็น true / false`);
+  return value;
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+  if (typeof value !== "string" || !allowed.includes(value as T)) {
+    throw new BoardError("invalid", `${field} ต้องเป็นหนึ่งใน: ${allowed.join(", ")}`);
+  }
+  return value as T;
+}
