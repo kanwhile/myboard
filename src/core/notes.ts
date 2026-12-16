@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { BoardError, clip, type Board } from "./board.ts";
 import type { AgentKind } from "./agent-domain.ts";
 import type { AgentDesk } from "./agents.ts";
-import { optionalText, requireText } from "./domain.ts";
+import { optionalText, requireId, requireText } from "./domain.ts";
 import { rejectUnknownKeys } from "./inbox.ts";
 import {
   NOTE_KINDS,
@@ -95,8 +95,7 @@ export type Notes = ReturnType<typeof createNotes>;
 
 export function createNotes(db: Database, board: Board, desk: AgentDesk, now: () => Date = () => new Date()) {
   function get(id: unknown, viewer: NoteViewer = "owner"): Note {
-    const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
-    if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
+    const n = requireId(id);
     const row = db.query(`${SELECT} WHERE n.id = ?`).get(n) as NoteRow | null;
     if (!row || (viewer === "agent" && !agentsMayRead(row))) throw new BoardError("not-found", `ไม่พบโน้ต ${n}`);
     return toNote(row);
@@ -131,8 +130,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     const fields = normalizeNew(input);
     const visibility = input.visibility === undefined ? defaultVisibility(fields.kind) : oneOf(input.visibility, NOTE_VISIBILITIES, "visibility");
     const pinned = optionalBool(input.pinned, "pinned") ?? false;
-    const note = get(insert({ ...fields, author: "owner", visibility, pinned, reviewed: true }));
-    board.changes.publish({ type: "note.created", project: note.project, data: note });
+    const note = create({ ...fields, author: "owner", visibility, pinned, reviewed: true });
     return { note, warnings: warningsFor(note) };
   }
 
@@ -148,8 +146,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
       return { note, warnings: warningsFor(note), created: false };
     }
     const fields = normalizeNew(input);
-    const note = get(insert({ ...fields, author: "owner", visibility: defaultVisibility(fields.kind), pinned: false, reviewed: true, source }));
-    board.changes.publish({ type: "note.created", project: note.project, data: note });
+    const note = create({ ...fields, author: "owner", visibility: defaultVisibility(fields.kind), pinned: false, reviewed: true, source });
     return { note, warnings: warningsFor(note), created: true };
   }
 
@@ -176,13 +173,9 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     desk.authorize(agent, "write");
     rejectUnknownKeys(input, AGENT_CREATE_KEYS, "โน้ต");
     const fields = normalizeNew(input);
-    const note = get(insert({ ...fields, author: agent.id, visibility: "agents", pinned: false, reviewed: false }));
-    desk.recordAgentLine(agent.id, note.project, `📝 จดโน้ต: ${note.title}`);
-    board.changes.publish({
-      type: "note.created",
-      project: note.project,
-      data: note,
-      toast: `📝 ${agent.name} จดโน้ต: ${note.title}`,
+    const note = create({ ...fields, author: agent.id, visibility: "agents", pinned: false, reviewed: false }, (n) => {
+      desk.recordAgentLine(agent.id, n.project, `📝 จดโน้ต: ${n.title}`);
+      return `📝 ${agent.name} จดโน้ต: ${n.title}`;
     });
     return { note, warnings: warningsFor(note) };
   }
@@ -196,9 +189,26 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return { kind, title, body, tags, project, ticket };
   }
 
-  function insert(
-    n: ReturnType<typeof normalizeNew> & { author: string; visibility: NoteVisibility; pinned: boolean; reviewed: boolean; source?: string | null },
-  ) {
+  type NewNote = ReturnType<typeof normalizeNew> & {
+    author: string;
+    visibility: NoteVisibility;
+    pinned: boolean;
+    reviewed: boolean;
+    source?: string | null;
+  };
+
+  /**
+   * Store a new note and tell open pages. `announce` runs between the two (to
+   * log Activity) and may return a toast for the page.
+   */
+  function create(n: NewNote, announce?: (note: Note) => string | undefined): Note {
+    const note = get(insert(n));
+    const toast = announce?.(note);
+    board.changes.publish({ type: "note.created", project: note.project, data: note, ...(toast ? { toast } : {}) });
+    return note;
+  }
+
+  function insert(n: NewNote) {
     const at = now().toISOString();
     const result = db
       .query(
