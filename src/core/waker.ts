@@ -28,6 +28,9 @@ export type Waker = ReturnType<typeof createWaker>;
 
 export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, options: WakeOptions = {}) {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  /** Wake-ups whose outcome is not logged yet; `stop()` lets them go. */
+  const inFlight = new Set<Promise<unknown>>();
+  const stopping = new AbortController();
 
   inbox.onResolved((request) => {
     if (!request.blocking || !request.agent) return;
@@ -71,19 +74,22 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
     if (!dispatch) return;
     const argv = [...dispatch, message, "--id", key];
     const log = (text: string) => {
+      if (stopping.signal.aborted) return; // the database may be closed
       try {
         desk.recordWake(agentId, project, text);
       } catch (err) {
         console.error("wake: could not log", err);
       }
     };
-    void run(argv).then((outcome) => {
+    const pending = run(argv).then((outcome) => {
       if (outcome.ok) log(`⏰ ปลุก ${name} แล้ว (${key})${outcome.running ? " — คำสั่งยังทำงานอยู่" : ""}`);
       else log(`⏰ ปลุก ${name} ไม่สำเร็จ (${key}): ${outcome.reason}`);
       outcome.later?.then((late) => {
         if (!late.ok) log(`⏰ คำสั่งปลุก ${name} จบด้วยข้อผิดพลาด (${key}): ${late.reason}`);
       });
     });
+    inFlight.add(pending);
+    void pending.finally(() => inFlight.delete(pending));
   }
 
   type Outcome = { ok: true; running?: boolean; later?: Promise<Outcome> } | { ok: false; reason: string; later?: undefined };
@@ -104,14 +110,27 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
       return { ok: false, reason: `exit ${code}${tail ? `: ${tail}` : ""}` };
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), timeoutMs)));
+    let onStop = () => {};
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), timeoutMs);
+      onStop = () => resolve("timeout");
+      stopping.signal.addEventListener("abort", onStop, { once: true });
+    });
     const first = await Promise.race([finished, timedOut]);
     clearTimeout(timer);
+    stopping.signal.removeEventListener("abort", onStop);
+    // Stopping leaves the command running, like a timeout; nothing is logged any more.
     if (first === "timeout") return { ok: true, running: true, later: finished };
     return first;
   }
 
-  return { wake };
+  /** Board shutdown: stop waiting for wake-ups (their commands keep running) and log nothing more. */
+  async function stop(): Promise<void> {
+    stopping.abort();
+    await Promise.allSettled([...inFlight]);
+  }
+
+  return { wake, stop };
 }
 
 function spawnError(command: string, err: unknown): string {

@@ -238,3 +238,27 @@ describe("the dispatch setting", () => {
     expect(unknown.status).toBe(400);
   });
 });
+
+describe("stopping the board", () => {
+  test("a wake-up still in flight is let go: stop returns promptly and nothing is written after it", async () => {
+    const cli = fakeCli({ sleep: 1, exit: 3, stderr: "late failure" });
+    const { token } = await boardWithAgent([cli, "run", "devboard"], { wakeTimeoutMs: 5_000 });
+    const todo = await fileTodo(token);
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      await board.post(`/api/requests/${todo}/resolve`, {});
+      await until(() => (calls().length ? true : undefined), "the wake command to start");
+
+      const started = Date.now();
+      await board.stop();
+      expect(Date.now() - started).toBeLessThan(1_000);
+
+      await Bun.sleep(1_300); // the fake command exits (non-zero) after the board is gone
+      expect(errors).toEqual([]);
+    } finally {
+      console.error = original;
+    }
+  });
+});

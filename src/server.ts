@@ -49,7 +49,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const plans = createPlans(db, board, desk, options.now);
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
-  createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
+  const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
@@ -77,14 +77,19 @@ export function startServer(options: ServerOptions): RunningServer {
     fetch: () => new Response("Not found", { status: 404 }),
   });
 
+  let stopped: Promise<void> | undefined;
   return {
     url: `http://${HOSTNAME}:${server.port}`,
     port: server.port!,
-    async stop() {
-      events.closeAll();
-      remote.stop();
-      await server.stop(true);
-      db.close();
+    stop() {
+      stopped ??= (async () => {
+        events.closeAll();
+        remote.stop();
+        await waker.stop();
+        await server.stop(true);
+        db.close();
+      })();
+      return stopped;
     },
   };
 }
