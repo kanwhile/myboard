@@ -21,3 +21,4 @@
   - Not covered here: **quotaStop** (07 is not merged). Add it as a reason in `src/core/attention.ts`. The Attention card then needs a "⛽ ใส่กลับเข้าคิว" button in `attentionCard` (`public/overview.ts`).
   - Follow-ups: filters live only in page memory and are not in the URL hash, so a reload clears them. The table has no column sorting.
 - 2026-12-16 — Ticket 07 added the quotaStop part of Attention: reason `หยุดเพราะโควตา n ใบ`, `quotaStopped: string[]` on each item, and a "⛽ ใส่ REF กลับเข้าคิว" button in `attentionCard` (calls `POST /api/tickets/:ref/requeue`).
+- 2026-12-16 — Code review fixes. Overview filters live in the URL hash: `#/overview?phase=…&health=…&q=…&stale=1` (also on Phase Pipeline / ต้องโฟกัส / Roadmap). Reload, Back and a shared link keep them; switching between these views carries them along. Written with `history.replaceState`, so no extra history entries. Checked in a browser.
