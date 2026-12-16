@@ -3,7 +3,9 @@ import { agentInstructions } from "../src/core/agent-instructions.ts";
 
 /**
  * The connect dialog and `devboard connect` print these instructions. They are
- * not served over HTTP, so the shared function is the seam.
+ * not served over HTTP, so the shared function is the seam — a documented
+ * exception to the HTTP-only rule (".scratch/dev-command-center/spec.md",
+ * Testing Decisions).
  */
 
 test("the planner is told to recall before planning and remember decisions", () => {
