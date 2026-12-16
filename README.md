@@ -11,9 +11,12 @@ installer เลือก binary ตาม OS + ชิปให้เอง ต�
 **แบบที่ 1: ดาวน์โหลดจาก GitHub Releases**
 
 ```sh
-curl -fsSL https://github.com/<owner>/<repo>/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/kanwhile/devboard-releases/releases/latest/download/install.sh | sh
 # เวอร์ชันที่ระบุ:  … | sh -s -- --version 0.2.0
 ```
+
+โค้ดอยู่ใน repo private (`kanwhile/myboard`) ส่วน binary, `SHA256SUMS`, `VERSION` และ `install.sh` อยู่ใน Releases ของ repo public `kanwhile/devboard-releases`
+เมื่อ push tag `v<version>` CI จะ build ทุก target แล้วสร้าง Release ใน repo public นั้น โดยใช้ secret `RELEASES_TOKEN` (fine-grained token ที่มีสิทธิ์ Contents: write เฉพาะ `kanwhile/devboard-releases`)
 
 **แบบที่ 2: จากไฟล์ binary ในเครื่อง (ไม่ต้องใช้เน็ต / ยังไม่ต้องมี repo ออนไลน์)**
 

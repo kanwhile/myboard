@@ -47,9 +47,14 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      # This repo is private, so `curl … | sh` can't download from its Releases.
+      # Binaries are published to the public repo in RELEASE_REPO instead.
+      # RELEASES_TOKEN is a fine-grained token with "Contents: write" on RELEASE_REPO only.
       - name: Build all targets
-        run: bun run build --target all --version "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY" --outdir dist
+        run: bun run build --target all --version "${GITHUB_REF_NAME#v}" --repo "$RELEASE_REPO" --outdir dist
       - name: Publish release
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "devboard $GITHUB_REF_NAME" --generate-notes
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* -R "$RELEASE_REPO" --title "devboard $GITHUB_REF_NAME" --notes "Built from ${GITHUB_SHA::7}."
+    env:
+      RELEASE_REPO: kanwhile/devboard-releases
