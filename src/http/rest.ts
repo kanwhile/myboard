@@ -37,6 +37,12 @@ export function restRoutes(board: Board) {
           Response.json({ project: board.updateProject(req.params.code, await readJson(req), "owner") }),
         ),
     },
+    "/api/projects/:code/checkin": {
+      POST: (req: CodeRequest) => handle(() => Response.json({ project: board.checkIn(req.params.code) })),
+    },
+    "/api/projects/:code/unblock": {
+      POST: (req: CodeRequest) => handle(() => Response.json({ project: board.unblock(req.params.code) })),
+    },
     "/api/projects/:code/tickets": {
       GET: (req: CodeRequest) =>
         handle(() => Response.json({ tickets: board.listTickets(req.params.code) })),

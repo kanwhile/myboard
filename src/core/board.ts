@@ -220,6 +220,35 @@ export function createBoard(
     return project;
   }
 
+  /**
+   * "บันทึก Check-in วันนี้" from Attention Needed: the owner looked at the ระบบ
+   * today. Refreshes its last update (so it is no longer นิ่ง) and logs Activity.
+   */
+  function checkIn(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    db.query("UPDATE projects SET updated_at = ? WHERE code = ?").run(now().toISOString(), row.code);
+    recordActivity({ project: row.code, text: "บันทึก Check-in วันนี้" });
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
+  /** "ปลดล็อกเป็น On Track" from Attention Needed: clear the Blocker and set On Track. */
+  function unblock(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    db.query("UPDATE projects SET health = 'On Track', blocker = '', updated_at = ? WHERE code = ?").run(
+      now().toISOString(),
+      row.code,
+    );
+    const text = ["ปลดล็อกเป็น On Track", row.blocker ? "เคลียร์ Blocker แล้ว" : ""].filter(Boolean).join(" · ");
+    recordActivity({ project: row.code, text });
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
   /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
   function ticketChanged(type: "ticket.created" | "ticket.updated", ticket: Ticket): Ticket {
     changes.publish({ type, project: ticket.project, data: ticket });
@@ -232,6 +261,8 @@ export function createBoard(
     getProject,
     createProject,
     updateProject,
+    checkIn,
+    unblock,
     listTickets: tickets.listTickets,
     getTicket: tickets.getTicket,
     createTicket: (...args: Parameters<typeof tickets.createTicket>) =>

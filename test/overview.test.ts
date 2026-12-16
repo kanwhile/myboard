@@ -52,3 +52,62 @@ describe("Searching and filtering ระบบ", () => {
     expect((await board.get("/api/projects?health=Fine")).status).toBe(400);
   });
 });
+
+async function attention(query = "") {
+  const res = await board.get(`/api/attention${query}`);
+  expect(res.status).toBe(200);
+  return (await res.json()).projects as { code: string; reasons: string[] }[];
+}
+
+async function activityTexts(code: string) {
+  const { activity } = await (await board.get(`/api/activity?project=${code}`)).json();
+  return (activity as { text: string }[]).map((a) => a.text);
+}
+
+describe("Attention quick actions", () => {
+  test("Check-in วันนี้ refreshes the last update, takes the ระบบ off Attention and logs Activity", async () => {
+    let clock = Date.parse("2026-12-01T09:00:00Z");
+    board = await startTestBoard({ now: () => new Date(clock) });
+    await board.post("/api/projects", { code: "OLD", name: "Old", phase: "In Development" });
+    clock += 9 * DAY;
+    expect(await attention()).toEqual([expect.objectContaining({ code: "OLD", reasons: ["นิ่ง 9 วัน"] })]);
+
+    const res = await board.post("/api/projects/OLD/checkin", {});
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).project).toMatchObject({
+      code: "OLD",
+      daysSinceUpdate: 0,
+      stale: false,
+      updatedAt: new Date(clock).toISOString(),
+    });
+    expect(await attention()).toEqual([]);
+    expect(await activityTexts("OLD")).toContain("บันทึก Check-in วันนี้");
+  });
+
+  test("ปลดล็อก clears the Blocker, sets On Track, refreshes the last update and logs Activity", async () => {
+    let clock = Date.parse("2026-12-01T09:00:00Z");
+    board = await startTestBoard({ now: () => new Date(clock) });
+    await board.post("/api/projects", {
+      code: "STUCK",
+      name: "Stuck",
+      phase: "In Development",
+      health: "Blocked",
+      blocker: "รอ VPN",
+    });
+    clock += 8 * DAY;
+
+    const res = await board.post("/api/projects/STUCK/unblock", {});
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).project).toMatchObject({ health: "On Track", blocker: "", stale: false });
+    expect(await attention()).toEqual([]);
+    expect(await activityTexts("STUCK")).toContain("ปลดล็อกเป็น On Track · เคลียร์ Blocker แล้ว");
+  });
+
+  test("Check-in or ปลดล็อก on a ระบบ that does not exist is a 404", async () => {
+    board = await startTestBoard();
+    expect((await board.post("/api/projects/NOPE/checkin", {})).status).toBe(404);
+    expect((await board.post("/api/projects/NOPE/unblock", {})).status).toBe(404);
+  });
+});
