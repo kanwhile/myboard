@@ -1,5 +1,6 @@
 import type { Attention } from "../core/attention.ts";
 import type { Inbox } from "../core/inbox.ts";
+import { parseProjectFilter } from "../core/board.ts";
 import { handle, readJson } from "./rest.ts";
 
 /**
@@ -25,7 +26,8 @@ export function inboxRoutes(inbox: Inbox, attention: Attention) {
       GET: () => handle(() => Response.json(inbox.summary())),
     },
     "/api/attention": {
-      GET: () => handle(() => Response.json({ projects: attention.list() })),
+      GET: (req: Request) =>
+        handle(() => Response.json({ projects: attention.list(parseProjectFilter(new URL(req.url).searchParams)) })),
     },
     "/api/requests/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ request: inbox.get(req.params.id) })),

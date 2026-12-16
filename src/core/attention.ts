@@ -1,6 +1,6 @@
 import type { Board } from "./board.ts";
 import type { Inbox } from "./inbox.ts";
-import type { Project } from "./domain.ts";
+import type { Project, ProjectFilter } from "./domain.ts";
 
 /**
  * Board Core — Attention Needed: ระบบ ที่ต้องเข้าไปดูก่อน พร้อมเหตุผล.
@@ -11,10 +11,11 @@ import type { Project } from "./domain.ts";
 export type AttentionItem = Project & { reasons: string[] };
 
 export function createAttention(board: Board, inbox: Inbox) {
-  function list(): AttentionItem[] {
+  /** `filter` narrows the ระบบ looked at, as for the ระบบ list (ticket 10). */
+  function list(filter: ProjectFilter = {}): AttentionItem[] {
     const todos = inbox.summary().byProject;
     const out: AttentionItem[] = [];
-    for (const p of board.listProjects()) {
+    for (const p of board.listProjects(filter)) {
       const reasons: string[] = [];
       if (p.health !== "On Track") reasons.push(p.health);
       if (p.stale) reasons.push(`นิ่ง ${p.daysSinceUpdate} วัน`);

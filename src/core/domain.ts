@@ -125,6 +125,22 @@ export type TicketSummary = {
 };
 
 /**
+ * Search + filters for the overview views (ticket 10). Search matches name,
+ * code or Blocker text, ignoring case. Absent fields filter nothing.
+ * Shared: Board Core filters REST results with it, the page filters live state.
+ */
+export type ProjectFilter = { q?: string; phase?: Phase; health?: Health; stale?: boolean };
+
+export function matchesFilter(p: Project, f: ProjectFilter): boolean {
+  if (f.phase && p.phase !== f.phase) return false;
+  if (f.health && p.health !== f.health) return false;
+  if (f.stale && !p.stale) return false;
+  const q = f.q?.trim().toLowerCase();
+  if (q && ![p.name, p.code, p.blocker].some((s) => s.toLowerCase().includes(q))) return false;
+  return true;
+}
+
+/**
  * What the next /run-task-queue round does with a Ticket in review:
  * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·
  * owner-review (OPEN, waits for the owner) · close (MERGED, owner marks done) · no-pr.

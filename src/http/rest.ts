@@ -1,4 +1,4 @@
-import { BoardError, type Board, type BoardErrorKind } from "../core/board.ts";
+import { BoardError, parseProjectFilter, type Board, type BoardErrorKind } from "../core/board.ts";
 
 /**
  * REST adapter: parse the request, call Board Core, map the result.
@@ -19,7 +19,10 @@ const STATUS: Record<BoardErrorKind, number> = {
 export function restRoutes(board: Board) {
   return {
     "/api/projects": {
-      GET: () => handle(() => Response.json({ projects: board.listProjects() })),
+      GET: (req: Request) =>
+        handle(() =>
+          Response.json({ projects: board.listProjects(parseProjectFilter(new URL(req.url).searchParams)) }),
+        ),
       POST: (req: Request) =>
         handle(async () => {
           const project = board.createProject(await readJson(req));
@@ -33,6 +36,12 @@ export function restRoutes(board: Board) {
         handle(async () =>
           Response.json({ project: board.updateProject(req.params.code, await readJson(req), "owner") }),
         ),
+    },
+    "/api/projects/:code/checkin": {
+      POST: (req: CodeRequest) => handle(() => Response.json({ project: board.checkIn(req.params.code) })),
+    },
+    "/api/projects/:code/unblock": {
+      POST: (req: CodeRequest) => handle(() => Response.json({ project: board.unblock(req.params.code) })),
     },
     "/api/projects/:code/tickets": {
       GET: (req: CodeRequest) =>

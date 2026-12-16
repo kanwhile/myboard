@@ -13,9 +13,21 @@ import {
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
-import { inboxChip, inboxViews, initInbox, onInboxChange, renderInboxKpis, renderProjectTodos, resyncInbox } from "./inbox.ts";
+import {
+  attentionItems,
+  blockingTodo,
+  inboxChip,
+  inboxSummary,
+  inboxViews,
+  initInbox,
+  onInboxChange,
+  renderProjectTodos,
+  resyncInbox,
+} from "./inbox.ts";
+import { initOverview, overviewViews } from "./overview.ts";
 import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { initQueue, onQueueChange, pickTicket, prPill, queueViews, resyncQueue, stepBar } from "./queue.ts";
+import { codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -63,8 +75,11 @@ const state = {
 type View = { id: string; label: string; render: () => string; badge?: () => number };
 
 const VIEWS: View[] = [
-  { id: "overview", label: "Command Center", render: renderOverview },
+  overviewViews.overview,
   ...inboxViews,
+  overviewViews.pipeline,
+  overviewViews.attention,
+  overviewViews.roadmap,
   ...queueViews,
   ...agentViews,
 ];
@@ -140,21 +155,6 @@ function render() {
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
 }
 
-function renderOverview(): string {
-  if (state.loadError) {
-    return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(state.loadError)}</p></div>`;
-  }
-  if (state.projects.length === 0) {
-    return `
-      <div class="panel empty">
-        <h2>ยังไม่มีระบบบนบอร์ด</h2>
-        <p class="muted">เพิ่มระบบแรกเพื่อเริ่มติดตามงาน</p>
-        <wa-button variant="brand" appearance="filled" data-open-add>เพิ่มระบบใหม่</wa-button>
-      </div>`;
-  }
-  return `<div class="stack">${renderInboxKpis()}<div class="grid-cards">${state.projects.map(renderProjectCard).join("")}</div></div>`;
-}
-
 function renderProjectCard(p: Project): string {
   const updated = updatedLabel(p.daysSinceUpdate);
   return `
@@ -185,14 +185,6 @@ function renderProjectCard(p: Project): string {
     </article>`;
 }
 
-function projectHref(code: string) {
-  return `#/p/${encodeURIComponent(code)}`;
-}
-
-function codeTag(code: string) {
-  return `<wa-tag size="s" class="code-tag">${esc(code)}</wa-tag>`;
-}
-
 function progressBar(p: Project, label: string) {
   return `<wa-progress-bar value="${p.tickets.progress}" label="${esc(label)}" class="bar tone-${healthTone(p.health)}"></wa-progress-bar>`;
 }
@@ -216,32 +208,6 @@ function ticketChips(t: TicketSummary) {
       ${pill("success", `เสร็จ ${t.done}/${t.total}`)}
       ${t.draft ? pill("draft", `Draft ${t.draft}`) : ""}
     </div>`;
-}
-
-function healthTone(h: Health): Tone {
-  return h === "On Track" ? "success" : h === "At Risk" ? "warning" : "danger";
-}
-
-function phaseTone(phase: Phase): Tone {
-  if (phase === "Deployed / Live") return "success";
-  if (phase === "In Development" || phase === "Testing / UAT") return "brand";
-  return "neutral";
-}
-
-function updatedLabel(days: number) {
-  return days === 0 ? "อัปเดตวันนี้" : `อัปเดต ${days} วันที่แล้ว`;
-}
-
-const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-
-function shortDate(iso: string | null) {
-  if (!iso) return "-";
-  const [y, m, d] = iso.split("-");
-  return `${Number(d)} ${THAI_MONTHS[Number(m) - 1]} ${y!.slice(2)}`;
-}
-
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
 /** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
@@ -846,6 +812,20 @@ function setLive(online: boolean) {
   el.lastElementChild!.textContent = online ? "สด" : "กำลังเชื่อมต่อใหม่…";
 }
 
+initOverview({
+  render,
+  toast,
+  projects: () => state.projects,
+  loadError: () => state.loadError,
+  card: renderProjectCard,
+  attention: attentionItems,
+  inbox: inboxSummary,
+  blockingTodo,
+  reload() {
+    load(true);
+    resyncInbox();
+  },
+});
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => currentView().id });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
