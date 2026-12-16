@@ -297,6 +297,10 @@ describe("ส่งไอเดียให้ OpenBot วางแผน", () =
     const secret = await ideaNote({ title: "ไอเดียส่วนตัว", visibility: "owner-only" });
     expect((await board.post(`/api/notes/${secret.id}/to-plan`, {})).status).toBe(409);
 
+    const archived = await ideaNote({ title: "ไอเดียที่เก็บถาวร" });
+    await board.patch(`/api/notes/${archived.id}`, { archived: true });
+    expect((await board.post(`/api/notes/${archived.id}/to-plan`, {})).status).toBe(409);
+
     await Bun.sleep(100);
     expect(calls()).toEqual([]);
   });

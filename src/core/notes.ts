@@ -72,10 +72,15 @@ const CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket", "visi
 const AGENT_CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket"];
 
 /**
- * Who is reading. An Agent never sees an `owner-only` note: lists leave it out
- * and `get` answers exactly as if it did not exist.
+ * Who is reading. An Agent never sees an `owner-only` note, nor (through
+ * `get`) an archived one: lists leave them out and `get` answers exactly as if
+ * they did not exist, the same as `recall`.
  */
 export type NoteViewer = "owner" | "agent";
+
+function agentsMayRead(row: Pick<NoteRow, "visibility" | "archived_at">): boolean {
+  return row.visibility === "agents" && row.archived_at === null;
+}
 
 const RECALL_KEYS = ["query", "project", "kind", "limit"];
 const RECALL_LIMIT = 10;
@@ -92,7 +97,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
     if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
     const row = db.query(`${SELECT} WHERE n.id = ?`).get(n) as NoteRow | null;
-    if (!row || (viewer === "agent" && row.visibility !== "agents")) throw new BoardError("not-found", `ไม่พบโน้ต ${n}`);
+    if (!row || (viewer === "agent" && !agentsMayRead(row))) throw new BoardError("not-found", `ไม่พบโน้ต ${n}`);
     return toNote(row);
   }
 

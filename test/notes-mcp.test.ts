@@ -114,6 +114,20 @@ describe("get_note", () => {
     expect(hidden.content[0]!.text).toBe(`ไม่พบโน้ต ${secret.id}`);
     expect(missing.content[0]!.text).toBe("ไม่พบโน้ต 9999");
   });
+
+  test("an archived note answers like a missing one, as recall leaves it out", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const old = await ownerNote({ kind: "lesson", title: "บทเรียนเก่า" });
+    await board.patch(`/api/notes/${old.id}`, { archived: true });
+
+    const read = await callTool(board, token, "get_note", { id: old.id });
+
+    expect(read.isError).toBe(true);
+    expect(read.structuredContent.error.kind).toBe("not-found");
+    expect(read.content[0]!.text).toBe(`ไม่พบโน้ต ${old.id}`);
+    expect((await (await board.get(`/api/notes/${old.id}`)).json()).note.archivedAt).toBeString();
+  });
 });
 
 describe("recall", () => {

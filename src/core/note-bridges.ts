@@ -83,6 +83,7 @@ export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk
     if (note.visibility !== "agents") {
       throw new BoardError("conflict", `โน้ต ${note.id} เป็นของเจ้าของเท่านั้น Agent อ่านไม่ได้ — เปลี่ยนเป็น "Agent อ่านได้" ก่อน`);
     }
+    if (note.archivedAt) throw new BoardError("conflict", `โน้ต ${note.id} เก็บถาวรแล้ว Agent อ่านไม่ได้ — นำกลับก่อน`);
     const agent = pickPlanner(input.agent);
     const activity = desk.recordWake(agent.id, note.project, `💡 ส่งไอเดีย "${clip(note.title)}" (โน้ต #${note.id}) ให้ ${agent.name} วางแผน`);
     board.changes.publish({ type: "note.planning", project: note.project, data: { note, agent, activity } });
