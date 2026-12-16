@@ -1,13 +1,16 @@
 import type { AgentDesk } from "./agents.ts";
 import type { ChangeFeed } from "./changes.ts";
+import type { ActivityEntry, Agent } from "./agent-domain.ts";
 import type { Inbox } from "./inbox.ts";
+import type { Note } from "./note-domain.ts";
 import type { Plan } from "./plan-domain.ts";
 import type { InboxRequest } from "./request-domain.ts";
 
 /**
  * Board Core — waking an Agent (ticket 09).
  *
- * When the owner closes an Agent's last open blocking todo, or sends a plan back, the board runs
+ * When the owner closes an Agent's last open blocking todo, sends a plan back, or sends an
+ * idea note to plan, the board runs
  * the Agent's dispatch command (an argv prefix such as
  * `openbot-cli run <agent>`) with `<message> --id <key>` appended. Agents with
  * no dispatch are left alone; they check with `get_request` / `get_plan`.
@@ -40,6 +43,12 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
   });
 
   changes.subscribe((change) => {
+    if (change.type === "note.planning") {
+      // The owner sent an idea note to the planner (second brain ticket 04).
+      const { note, agent, activity } = change.data as { note: Note; agent: Agent; activity: ActivityEntry };
+      wake(agent.id, note.project, ideaMessage(note), `note-${note.id}-${activity.id}`);
+      return;
+    }
     if (change.type !== "plan.revising") return;
     const plan = change.data as Plan;
     if (!plan.agent) return;
@@ -59,6 +68,13 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
     return (
       `เจ้าของส่งแผน #${p.id} "${p.title}" (ระบบ ${p.project}) กลับให้แก้: ${p.feedback}` +
       ` — อ่านด้วย get_plan(${p.id}) แล้วส่งฉบับแก้ด้วย revise_plan`
+    );
+  }
+
+  function ideaMessage(n: Note): string {
+    return (
+      `เจ้าของส่งไอเดีย โน้ต #${n.id} "${n.title}"${n.project ? ` (ระบบ ${n.project})` : ""} ให้วางแผน` +
+      ` — อ่านด้วย get_note(${n.id}) แล้วส่งแผนด้วย create_plan (newProject สำหรับระบบใหม่ หรือ project ที่มีอยู่)`
     );
   }
 

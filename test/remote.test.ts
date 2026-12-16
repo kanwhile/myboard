@@ -138,6 +138,26 @@ describe("pushing on todo changes", () => {
     }
   });
 
+  test("notes never leave the machine: a snapshot carries no note, and a note change sends nothing new", async () => {
+    const { token } = await setup();
+    await board.post("/api/requests", { title: "โทรหาฝ่ายคลัง" });
+    await board.post("/api/notes", { kind: "decision", title: "โน้ตตัดสินใจลับ", body: "เนื้อโน้ตห้ามออก", project: "PAY-GW" });
+    await callTool(board, token, "remember", { kind: "lesson", title: "บทเรียนของ Agent", body: "เนื้อบทเรียน" });
+
+    await enable();
+
+    const [first] = await mirror.waitFor(1, puts);
+    expect(first!.body.todos.map((t: any) => t.title)).toEqual(["โทรหาฝ่ายคลัง"]);
+    const raw = JSON.stringify(first!.body);
+    for (const leak of ["โน้ตตัดสินใจลับ", "เนื้อโน้ตห้ามออก", "บทเรียนของ Agent", "เนื้อบทเรียน"]) {
+      expect(raw).not.toContain(leak);
+    }
+
+    await board.post("/api/notes", { kind: "idea", title: "ไอเดียใหม่" });
+    await Bun.sleep(150);
+    expect(mirror.received.filter(puts)).toHaveLength(1);
+  });
+
   test("a heartbeat re-sends the set without any change", async () => {
     await setup({ ...FAST, heartbeatMs: 80 });
     await enable();

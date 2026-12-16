@@ -1,12 +1,11 @@
 import type { Plans } from "../core/plans.ts";
-import { handle, readJson } from "./rest.ts";
+import { handle, readJson, type IdRequest } from "./rest.ts";
 
 /**
  * REST adapter for แผน (Plan), used by the owner's review page.
  * Editing a draft's fields goes through PATCH /api/tickets/:ref.
  */
 
-type IdRequest = Request & { params: { id: string } };
 type TicketRequest = Request & { params: { id: string; ref: string } };
 
 export function planRoutes(plans: Plans) {

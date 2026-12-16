@@ -298,10 +298,13 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .tool-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
 .tool-head code { font-weight: 600; color: var(--primary); }
 .feed-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.notes-actions { display: flex; align-items: center; gap: 8px; }
 .select-sm { min-width: 220px; }
 .feed-item { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--card-border); }
 .feed-item:first-child { border-top: 0; }
 .feed-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* "📝 เก็บเป็นโน้ต" sits at the end of a timeline line or a done todo. */
+.feed-item > :is([data-note-lift], [data-note-view]), .todo > :is([data-note-lift], [data-note-view]) { margin-left: auto; flex: none; align-self: flex-start; }
 
 /* Connect dialog: steps bar, Agent kind picker, snippets */
 .steps { display: flex; gap: 6px; }
@@ -489,3 +492,22 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 @media (max-width: 640px) { .plan-draft-grid { grid-template-columns: 1fr; } }
 .draft-item { display: flex; flex-direction: column; gap: 4px; }
 .draft-approve { align-self: flex-start; }
+
+/* ===== คลังโน้ต (second-brain ticket 03): note rows, keyboard hints ===== */
+.note-list { overflow: hidden; }
+.note-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--card-border); cursor: pointer; transition: background 150ms; }
+.note-row:first-child { border-top: 0; }
+.note-row:hover { background: var(--subtle); }
+.note-row:focus-visible { outline: var(--wa-focus-ring); outline-offset: -2px; }
+.note-row.is-archived { opacity: 0.6; }
+.note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.note-title { font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.note-snippet { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.note-tab-actions { display: flex; align-items: center; gap: 12px; }
+.note-warnings { margin: 4px 0 0; padding-left: 18px; }
+.note-body { max-height: 60vh; overflow: auto; }
+kbd {
+  font-family: var(--wa-font-family-code); font-size: 11px; padding: 0 5px; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--subtle); color: var(--muted-foreground);
+}

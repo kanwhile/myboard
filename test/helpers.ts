@@ -8,6 +8,7 @@ export type TestBoard = {
   get(path: string): Promise<Response>;
   post(path: string, body: unknown): Promise<Response>;
   patch(path: string, body: unknown): Promise<Response>;
+  delete(path: string): Promise<Response>;
   /** Stop the server and start a new one on the same SQLite file. */
   restart(): Promise<void>;
   stop(): Promise<void>;
@@ -42,6 +43,7 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     get: (path) => send("GET", path),
     post: (path, body) => send("POST", path, body),
     patch: (path, body) => send("PATCH", path, body),
+    delete: (path) => send("DELETE", path),
     async restart() {
       await server.stop();
       server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs });

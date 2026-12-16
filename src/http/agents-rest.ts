@@ -1,5 +1,5 @@
 import type { AgentDesk } from "../core/agents.ts";
-import { handle, readJson } from "./rest.ts";
+import { handle, readJson, type IdRequest } from "./rest.ts";
 import { bearer, toolCatalogue } from "./mcp.ts";
 
 /**
@@ -7,8 +7,6 @@ import { bearer, toolCatalogue } from "./mcp.ts";
  * (the board binds to loopback only); an Agent posting Activity over REST
  * authenticates with its bearer token just like MCP.
  */
-
-type IdRequest = Request & { params: { id: string } };
 
 export function agentRoutes(desk: AgentDesk) {
   return {

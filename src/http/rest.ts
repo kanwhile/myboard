@@ -16,6 +16,9 @@ const STATUS: Record<BoardErrorKind, number> = {
   forbidden: 403,
 };
 
+/** A route request with an `:id` path parameter. */
+export type IdRequest = Request & { params: { id: string } };
+
 export function restRoutes(board: Board) {
   return {
     "/api/projects": {

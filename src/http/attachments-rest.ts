@@ -1,7 +1,7 @@
 import type { Board } from "../core/board.ts";
 import { TOO_LARGE } from "../core/attachments.ts";
 import { MAX_ATTACHMENT_BYTES, isImageType } from "../core/domain.ts";
-import { handle } from "./rest.ts";
+import { handle, type IdRequest } from "./rest.ts";
 
 /**
  * REST adapter for files attached to a Ticket (tickets 16, 17). The upload
@@ -18,8 +18,6 @@ import { handle } from "./rest.ts";
 const UPLOAD_TYPE = /^(image\/[^;\s]+|text\/(markdown|html))\s*(;|$)/i;
 
 type RefRequest = Request & { params: { ref: string } };
-type IdRequest = Request & { params: { id: string } };
-
 export function attachmentRoutes(board: Board) {
   return {
     "/api/tickets/:ref/attachments": {
