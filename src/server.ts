@@ -4,6 +4,7 @@ import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
 import { mcpRoutes } from "./http/mcp.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
+import { systemRoutes } from "./http/system.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -38,6 +39,7 @@ export function startServer(options: ServerOptions): RunningServer {
       ...restRoutes(board),
       ...agentRoutes(desk),
       ...mcpRoutes(board, desk),
+      ...systemRoutes(db, desk, options.dbPath),
       "/api/*": apiNotFound,
     },
     fetch: () => new Response("Not found", { status: 404 }),

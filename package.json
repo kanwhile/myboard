@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun run src/main.ts",
-    "dev": "bun --watch run src/main.ts",
-    "seed": "bun run src/main.ts --seed-only",
+    "start": "bun run src/main.ts serve",
+    "dev": "bun --watch run src/main.ts serve",
+    "seed": "bun run src/main.ts seed",
+    "build": "bun run scripts/build.ts",
     "test": "bun test",
+    "smoke": "bun test ./smoke",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
