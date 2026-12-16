@@ -47,6 +47,8 @@ export type Agent = {
   events: number;
   lastHeartbeatAt: string | null;
   createdAt: string;
+  /** Command (argv prefix) that wakes the Agent, e.g. ["openbot-cli", "run", "planner"]; null = it polls. */
+  dispatch: string[] | null;
 };
 
 /** Who caused an Activity entry. */

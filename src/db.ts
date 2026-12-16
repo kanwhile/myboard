@@ -73,6 +73,8 @@ const MIGRATIONS: string[] = [
      from_status TEXT,
      to_status   TEXT NOT NULL
    )`,
+  // How the board wakes an Agent: argv prefix as JSON (e.g. openbot-cli run <agent>); NULL = it polls.
+  `ALTER TABLE agents ADD COLUMN dispatch TEXT`,
 ];
 
 export function openDatabase(path: string): Database {
