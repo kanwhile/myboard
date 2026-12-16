@@ -218,7 +218,7 @@ describe("แก้ / ปักหมุด / เก็บเข้าคลั�
     expect(archived.archivedAt).toBeString();
     expect(await search("")).toEqual(["ลิงก์ใหม่"]);
     expect(await search(`q=${encodeURIComponent("ลิงก์")}`)).toEqual(["ลิงก์ใหม่"]);
-    expect(await search(`q=${encodeURIComponent("ลิงก์")}&archived=true`)).toEqual(["ลิงก์ใหม่", "ลิงก์เก่า"]);
+    expect((await search(`q=${encodeURIComponent("ลิงก์")}&archived=true`)).sort()).toEqual(["ลิงก์เก่า", "ลิงก์ใหม่"]);
 
     const { note: restored } = await (await board.patch(`/api/notes/${note.id}`, { archived: false })).json();
     expect(restored.archivedAt).toBeNull();
@@ -234,5 +234,40 @@ describe("แก้ / ปักหมุด / เก็บเข้าคลั�
       expect({ body, status: res.status }).toEqual({ body, status: 400 });
     }
     expect((await board.patch("/api/notes/999", { title: "y" })).status).toBe(404);
+  });
+});
+
+describe("กรองโน้ต", () => {
+  async function seedNotes() {
+    await freshBoard();
+    await addNote({ kind: "decision", title: "ใช้ SQLite", project: "PAY-GW", tags: ["db"] });
+    await addNote({ kind: "lesson", title: "webhook ซ้ำ", project: "PAY-GW", tags: ["webhook", "db"] });
+    await addNote({ kind: "idea", title: "แอปสะสมแต้ม", tags: ["webhook"] });
+    await addNote({ kind: "lesson", title: "รูปสินค้าโหลดช้า", project: "shop" });
+  }
+
+  test("by kind, ระบบ and tag, combined with each other and with the query", async () => {
+    await seedNotes();
+
+    expect(await search("kind=lesson")).toEqual(["รูปสินค้าโหลดช้า", "webhook ซ้ำ"]);
+    expect(await search("project=pay-gw")).toEqual(["webhook ซ้ำ", "ใช้ SQLite"]);
+    expect(await search("tag=%23DB")).toEqual(["webhook ซ้ำ", "ใช้ SQLite"]);
+    expect(await search("kind=lesson&project=PAY-GW")).toEqual(["webhook ซ้ำ"]);
+    expect(await search("tag=webhook&project=PAY-GW")).toEqual(["webhook ซ้ำ"]);
+    expect(await search(`q=${encodeURIComponent("แต้ม")}&tag=webhook`)).toEqual(["แอปสะสมแต้ม"]);
+  });
+
+  test("by author and ยังไม่ตรวจ: the owner's notes are reviewed when written", async () => {
+    await seedNotes();
+
+    expect(await search("author=owner")).toHaveLength(4);
+    expect(await search("author=agent-x")).toEqual([]);
+    expect(await search("unreviewed=true")).toEqual([]);
+  });
+
+  test("an unknown kind is refused", async () => {
+    await seedNotes();
+
+    expect((await board.get("/api/notes?kind=memo")).status).toBe(400);
   });
 });

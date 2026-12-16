@@ -55,6 +55,14 @@ export type NoteFilter = {
   q?: string | null;
   /** ระบบ whose notes rank higher, without filtering the others out. */
   about?: string | null;
+  kind?: string | null;
+  project?: string | null;
+  tag?: string | null;
+  /** `"owner"` or an Agent id. */
+  author?: string | null;
+  /** Only notes not yet reviewed (ยังไม่ตรวจ). */
+  unreviewed?: boolean;
+  /** Include archived notes (they are left out by default). */
   archived?: boolean;
 };
 
@@ -197,6 +205,23 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
       params.match = long.map((w) => `"${w.replace(/"/g, '""')}"`).join(" ");
     }
     if (!filter.archived) where.push("n.archived_at IS NULL");
+    if (filter.kind) {
+      where.push("n.kind = $kind");
+      params.kind = oneOf(filter.kind, NOTE_KINDS, "kind");
+    }
+    if (filter.project) {
+      where.push("n.project_code = $project");
+      params.project = filter.project.trim().toUpperCase();
+    }
+    if (filter.tag) {
+      where.push("EXISTS (SELECT 1 FROM json_each(n.tags) WHERE value = $tag)");
+      params.tag = filter.tag.trim().replace(/^#+/, "").toLowerCase();
+    }
+    if (filter.author) {
+      where.push("n.author = $author");
+      params.author = filter.author.trim();
+    }
+    if (filter.unreviewed) where.push("n.reviewed_at IS NULL");
 
     const boost = `(CASE WHEN n.pinned = 1 THEN ${PINNED_BOOST} ELSE 1 END) *
                    (CASE WHEN n.project_code = $about THEN ${ABOUT_BOOST} ELSE 1 END)`;

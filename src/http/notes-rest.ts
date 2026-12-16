@@ -20,7 +20,16 @@ export function noteRoutes(notes: Notes) {
         handle(() => {
           const q = new URL(req.url).searchParams;
           return Response.json({
-            notes: notes.list({ q: q.get("q"), about: q.get("about"), archived: flag(q.get("archived")) }),
+            notes: notes.list({
+              q: q.get("q"),
+              about: q.get("about"),
+              kind: q.get("kind"),
+              project: q.get("project"),
+              tag: q.get("tag"),
+              author: q.get("author"),
+              unreviewed: flag(q.get("unreviewed")),
+              archived: flag(q.get("archived")),
+            }),
           });
         }),
       POST: (req: Request) => handle(async () => Response.json(notes.addOwnNote(await readJson(req)), { status: 201 })),
