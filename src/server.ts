@@ -50,7 +50,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const desk = createAgentDesk(db, board, options.now);
   const inbox = createInbox(db, board, desk, options.now);
   const plans = createPlans(db, board, desk, options.now);
-  const notes = createNotes(db, board, options.now);
+  const notes = createNotes(db, board, desk, options.now);
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
@@ -72,7 +72,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...inboxRoutes(inbox, attention),
         ...planRoutes(plans),
         ...noteRoutes(notes),
-        ...mcpRoutes({ board, desk, inbox, tracker, plans }),
+        ...mcpRoutes({ board, desk, inbox, tracker, plans, notes }),
         ...trackerRoutes(tracker),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),

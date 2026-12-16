@@ -254,7 +254,16 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     return { project, activity: entry };
   }
 
-  function recordAgentUpdate(agent: Agent, projectCode: string, text: string): ActivityEntry {
+  /**
+   * An Agent did something on the board that the owner should see in Activity
+   * (e.g. wrote a note). Unlike `logProgress`, the ระบบ is optional and it does
+   * not count as movement on the ระบบ. Callers authorize first.
+   */
+  function recordAgentLine(agentId: string, projectCode: string | null, text: string): ActivityEntry {
+    return recordAgentUpdate(getAgent(agentId), projectCode, text.slice(0, MAX_TEXT));
+  }
+
+  function recordAgentUpdate(agent: Agent, projectCode: string | null, text: string): ActivityEntry {
     db.query("UPDATE agents SET events = events + 1 WHERE id = ?").run(agent.id);
     const entry = insertActivity("agent", projectCode, agent.id, text);
     agentChanged(agent.id); // its update count moved
@@ -362,6 +371,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     logProgress,
     setHealth,
     recordActivity,
+    recordAgentLine,
     postActivity,
     projectWithActivity,
     recordWake,

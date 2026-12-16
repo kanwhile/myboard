@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { BoardError, type Board } from "./board.ts";
 import type { AgentKind } from "./agent-domain.ts";
+import type { AgentDesk } from "./agents.ts";
 import { optionalText, requireText } from "./domain.ts";
 import { rejectUnknownKeys } from "./inbox.ts";
 import {
@@ -67,10 +68,12 @@ export type NoteFilter = {
 };
 
 const CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket", "visibility", "pinned"];
+/** An Agent picks neither visibility nor pin: its notes are for Agents, and pinning is the owner's call. */
+const AGENT_CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket"];
 
 export type Notes = ReturnType<typeof createNotes>;
 
-export function createNotes(db: Database, board: Board, now: () => Date = () => new Date()) {
+export function createNotes(db: Database, board: Board, desk: AgentDesk, now: () => Date = () => new Date()) {
   function get(id: unknown): Note {
     const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
     if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
@@ -82,24 +85,66 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
   /** The owner writes a note: it counts as reviewed straight away. */
   function addOwnNote(input: NoteInput): NoteWrite {
     rejectUnknownKeys(input, CREATE_KEYS, "โน้ต");
+    const fields = normalizeNew(input);
+    const visibility = input.visibility === undefined ? defaultVisibility(fields.kind) : oneOf(input.visibility, NOTE_VISIBILITIES, "visibility");
+    const pinned = optionalBool(input.pinned, "pinned") ?? false;
+    const note = get(insert({ ...fields, author: "owner", visibility, pinned, reviewed: true }));
+    board.changes.publish({ type: "note.created", project: note.project, data: note });
+    return { note, warnings: warningsFor(note) };
+  }
+
+  /**
+   * An Agent remembers something (`remember`). It needs a write token. The note
+   * is usable at once — visible to Agents whatever its kind — but stays
+   * ยังไม่ตรวจ until the owner reviews it, and lands in Activity.
+   */
+  function addAgentNote(agentId: string, input: NoteInput): NoteWrite {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    rejectUnknownKeys(input, AGENT_CREATE_KEYS, "โน้ต");
+    const fields = normalizeNew(input);
+    const note = get(insert({ ...fields, author: agent.id, visibility: "agents", pinned: false, reviewed: false }));
+    desk.recordAgentLine(agent.id, note.project, `📝 จดโน้ต: ${note.title}`);
+    board.changes.publish({
+      type: "note.created",
+      project: note.project,
+      data: note,
+      toast: `📝 ${agent.name} จดโน้ต: ${note.title}`,
+    });
+    return { note, warnings: warningsFor(note) };
+  }
+
+  function normalizeNew(input: NoteInput) {
     const kind = oneOf(input.kind, NOTE_KINDS, "kind");
     const title = requireText(input.title, "title", MAX_TITLE);
     const body = optionalText(input.body, "body", MAX_BODY);
     const tags = normalizeTags(input.tags);
     const { project, ticket } = normalizeLink(input.project, input.ticket);
-    const visibility = input.visibility === undefined ? defaultVisibility(kind) : oneOf(input.visibility, NOTE_VISIBILITIES, "visibility");
-    const pinned = optionalBool(input.pinned, "pinned") ?? false;
+    return { kind, title, body, tags, project, ticket };
+  }
+
+  function insert(n: ReturnType<typeof normalizeNew> & { author: string; visibility: NoteVisibility; pinned: boolean; reviewed: boolean }) {
     const at = now().toISOString();
     const result = db
       .query(
         `INSERT INTO notes (kind, title, body, tags, project_code, ticket_ref, author, visibility, pinned,
                             reviewed_at, created_at, updated_at)
-         VALUES ($kind, $title, $body, $tags, $project, $ticket, 'owner', $visibility, $pinned, $at, $at, $at)`,
+         VALUES ($kind, $title, $body, $tags, $project, $ticket, $author, $visibility, $pinned, $reviewedAt, $at, $at)`,
       )
-      .run({ kind, title, body, tags: JSON.stringify(tags), project, ticket, visibility, pinned: pinned ? 1 : 0, at });
-    const note = get(Number(result.lastInsertRowid));
-    board.changes.publish({ type: "note.created", project: note.project, data: note });
-    return { note, warnings: warningsFor(note) };
+      .run({
+        kind: n.kind,
+        title: n.title,
+        body: n.body,
+        tags: JSON.stringify(n.tags),
+        project: n.project,
+        ticket: n.ticket,
+        author: n.author,
+        visibility: n.visibility,
+        pinned: n.pinned ? 1 : 0,
+        reviewedAt: n.reviewed ? at : null,
+        at,
+      });
+    return Number(result.lastInsertRowid);
   }
 
   /**
@@ -244,7 +289,7 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, addOwnNote, update, review };
+  return { get, list, addOwnNote, addAgentNote, update, review };
 }
 
 /** Secret-looking content anywhere a person or Agent can type. */
