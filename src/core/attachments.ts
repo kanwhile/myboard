@@ -112,7 +112,7 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
         .query("INSERT INTO ticket_attachments (ticket_id, filename, mime, size, data, author, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(ticket.id, filename, mime, file.bytes.length, file.bytes, actor, stamp);
       touch(ticket.id, ticket.project_id, stamp);
-      if (actor === "owner") recordActivity({ project: ticket.project_code, text: `แนบ${noun(mime)} "${clip(filename, 80)}" กับ ${ticket.ref}` });
+      if (actor === "owner") recordActivity({ project: ticket.project_code, text: `แนบ${attachmentNoun(mime)} "${clip(filename, 80)}" กับ ${ticket.ref}` });
       return Number(lastInsertRowid);
     })();
     return { attachment: get(id), ref: ticket.ref };
@@ -150,7 +150,7 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
     db.transaction(() => {
       db.query("DELETE FROM ticket_attachments WHERE id = ?").run(row.id);
       touch(row.ticket_id, row.project_id, stamp);
-      recordActivity({ project: row.project_code, text: `ลบ${noun(row.mime)} "${clip(row.filename, 80)}" จาก ${row.ref}` });
+      recordActivity({ project: row.project_code, text: `ลบ${attachmentNoun(row.mime)} "${clip(row.filename, 80)}" จาก ${row.ref}` });
     })();
     return { attachment: toAttachment(row), ref: row.ref };
   }
@@ -159,7 +159,7 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
 }
 
 /** "รูป" for an image, "ไฟล์" for anything else (Activity lines). */
-export function noun(mime: string): string {
+export function attachmentNoun(mime: string): string {
   return isImageType(mime) ? "รูป" : "ไฟล์";
 }
 

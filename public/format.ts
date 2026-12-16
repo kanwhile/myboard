@@ -65,3 +65,10 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? `HTTP ${res.status}`);
   return data as T;
 }
+
+/** GET a file the board serves as text (an attached .md / .html). */
+export async function apiText(path: string): Promise<string> {
+  const res = await fetch(path);
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  return res.text();
+}

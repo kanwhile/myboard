@@ -17,7 +17,7 @@ import type { Agent } from "./agent-domain.ts";
 import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
-import { TOO_LARGE, noun } from "./attachments.ts";
+import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
 import { MAX_ATTACHMENT_BYTES } from "./domain.ts";
 
 /**
@@ -306,7 +306,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       bytes = new TextEncoder().encode(input.text);
     } else bytes = decodeBase64(input.data);
     const { attachment } = board.addTicketAttachment(card.ref, { bytes, filename: input.filename }, agent.name);
-    desk.logProgress(agent.id, card.project, `${card.ref}: แนบ${noun(attachment.mime)} "${attachment.filename}"`);
+    desk.logProgress(agent.id, card.project, `${card.ref}: แนบ${attachmentNoun(attachment.mime)} "${attachment.filename}"`);
     return { attachment, card: board.getTicket(card.ref) };
   }
 

@@ -3,6 +3,7 @@ import {
   PHASES,
   PRIORITIES,
   TICKET_STATUSES,
+  isImageType,
   type Health,
   type Phase,
   type Project,
@@ -30,7 +31,7 @@ import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlan
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
 import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, stepBar } from "./queue.ts";
-import { api, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
+import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 
 
@@ -647,7 +648,7 @@ function renderTicketDialog() {
 let detailMode: "edit" | "view" = "view";
 
 /** What the file picker offers; the board checks each file again. */
-const ACCEPT = "image/png,image/jpeg,image/gif,image/webp,.md,.markdown,.html,.htm,text/markdown,text/html";
+const PICKER_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,.md,.markdown,.html,.htm,text/markdown,text/html";
 
 /** Text files by extension (the board decides the same way). */
 const TEXT_TYPE: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", html: "text/html", htm: "text/html" };
@@ -674,7 +675,7 @@ function renderDetail(t: Ticket): string {
     </div>`;
 }
 
-const isImage = (a: TicketAttachment) => a.mime.startsWith("image/");
+const isImage = (a: TicketAttachment) => isImageType(a.mime);
 
 function attachmentMeta(a: TicketAttachment): string {
   return `<span class="muted"><wa-format-bytes value="${a.size}"></wa-format-bytes> · ${a.by === "owner" ? "คุณ" : esc(a.by)}</span>`;
@@ -724,7 +725,7 @@ function renderAttachments(t: Ticket): string {
       <div class="attach-actions">
         <wa-button size="s" appearance="outlined" data-attach-pick><wa-icon slot="start" name="plus"></wa-icon>แนบไฟล์</wa-button>
         <span class="muted small">รูป PNG / JPEG / GIF / WebP หรือ .md / .html ไม่เกิน 10 MB · วางหรือลากมาวางได้</span>
-        <input type="file" accept="${ACCEPT}" multiple hidden data-attach-input>
+        <input type="file" accept="${PICKER_ACCEPT}" multiple hidden data-attach-input>
       </div>
     </div>`;
 }
@@ -800,16 +801,38 @@ async function attachFiles(files: File[]) {
   await patchTicket(t.ref, { detail }, added.length > 1 ? `แนบ ${added.length} ไฟล์แล้ว` : "แนบไฟล์แล้ว");
 }
 
+/** Policy for an attached HTML preview: inline styles and data: images only, nothing fetched. */
+const PREVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+
 /**
- * Show an attached .md (rendered like the detail) or .html (sandboxed preview:
- * no script, an opaque origin, and a CSP that fetches nothing) in a kit dialog.
+ * An attached HTML file made safe to preview in `<iframe sandbox>` (no script,
+ * opaque origin). CSP stops every fetch but not navigation, so links, form
+ * targets, `<base>` and meta refresh are removed too. DOMParser builds an inert
+ * document: nothing in it runs or loads while we edit it.
+ */
+function previewDocument(source: string): string {
+  const doc = new DOMParser().parseFromString(source, "text/html");
+  doc.querySelectorAll("base, meta[http-equiv]").forEach((el) => el.remove());
+  doc.querySelectorAll("[href], [action], [formaction], [target]").forEach((el) => {
+    for (const attr of ["href", "action", "formaction", "target"]) el.removeAttribute(attr);
+  });
+  const meta = doc.createElement("meta");
+  meta.httpEquiv = "Content-Security-Policy";
+  meta.content = PREVIEW_CSP;
+  doc.head.prepend(meta);
+  // Keep the file's own doctype so it does not render in quirks mode.
+  const doctype = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>` : "";
+  return doctype + doc.documentElement.outerHTML;
+}
+
+/**
+ * Show an attached .md (rendered like the detail) or .html (a sandboxed,
+ * inert preview) in a kit dialog, with a download button.
  */
 async function openTextAttachment(a: TicketAttachment, ticket: Ticket) {
   let text: string;
   try {
-    const res = await fetch(a.url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    text = await res.text();
+    text = await apiText(a.url);
   } catch (err) {
     return toast(`เปิด ${a.filename} ไม่ได้: ${err instanceof Error ? err.message : String(err)}`, "danger");
   }
@@ -821,17 +844,21 @@ async function openTextAttachment(a: TicketAttachment, ticket: Ticket) {
   dialog.innerHTML = `
     ${
       html
-        ? `<p class="muted small">พรีวิวแบบปิด script — ลิงก์และฟอร์มในไฟล์ใช้ไม่ได้ และไม่โหลดอะไรจากนอกเครื่อง</p>
+        ? `<p class="muted small">พรีวิวแบบปิด script — ลิงก์และฟอร์มในไฟล์ถูกปิด และไม่โหลดอะไรจากนอกเครื่อง</p>
            <iframe class="file-frame" sandbox title="${esc(a.filename)}"></iframe>`
         : `<div class="markdown-body">${renderMarkdown(text, ticket.attachments.map((x) => x.url))}</div>`
     }
     <wa-button slot="footer" appearance="outlined" href="${esc(a.url)}" download="${esc(a.filename)}">ดาวน์โหลด</wa-button>
     <wa-button slot="footer" variant="brand" data-dialog="close">ปิด</wa-button>`;
-  if (html) {
-    // Set as a property: no escaping to get wrong. The meta CSP comes first so it governs the whole file.
-    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
-    dialog.querySelector("iframe")!.srcdoc = csp + text;
-  }
+  // Set as a property: no attribute escaping to get wrong.
+  if (html) dialog.querySelector("iframe")!.srcdoc = previewDocument(text);
+  // Links and pictures inside a rendered .md open in the board's viewers, like the detail's.
+  dialog.addEventListener("click", (e) => {
+    const inline = (e.target as HTMLElement).closest<HTMLElement>("img[data-md-image], a[data-md-attachment]");
+    if (!inline) return;
+    e.preventDefault();
+    openAttachment(inline.getAttribute("src") ?? inline.getAttribute("href") ?? "");
+  });
   document.body.append(dialog);
   dialog.addEventListener("wa-after-hide", (e) => e.target === dialog && dialog.remove());
   requestAnimationFrame(() => (dialog.open = true));

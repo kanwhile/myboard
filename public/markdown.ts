@@ -37,7 +37,7 @@ function markedFor(attached: ReadonlySet<string>): Marked {
         if (ATTACHMENT.test(safe)) {
           // Opened by the page in its own viewer, never as a page of its own.
           if (!attached.has(safe)) return `<span class="md-missing-image">📄 ${text} (ถูกลบแล้ว)</span>`;
-          return `<a href="${safe}"${t} data-md-attachment>📄 ${text}</a>`;
+          return `<a href="${esc(safe)}"${t} data-md-attachment>📄 ${text}</a>`;
         }
         return `<a href="${esc(safe)}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`;
       },
@@ -61,12 +61,15 @@ export function renderMarkdown(source: string, attached: Iterable<string> = []):
   return markedFor(new Set(attached)).parse(source, { async: false }) as string;
 }
 
-/** `[name](url)` for an attached .md / .html, with the brackets in the name escaped. */
+/** A file name as markdown link text: brackets and backslashes escaped. */
+const linkText = (name: string) => name.replace(/([\\[\]])/g, "\\$1");
+
+/** `[name](url)` for an attached .md / .html. */
 export function linkMarkdown(name: string, url: string): string {
-  return `[${name.replace(/([\\[\]])/g, "\\$1")}](${url})`;
+  return `[${linkText(name)}](${url})`;
 }
 
-/** `![name](url)` for an attachment, with the brackets in the name escaped. */
+/** `![name](url)` for an attached image. */
 export function imageMarkdown(name: string, url: string): string {
-  return `![${name.replace(/([\\[\]])/g, "\\$1")}](${url})`;
+  return `!${linkMarkdown(name, url)}`;
 }
