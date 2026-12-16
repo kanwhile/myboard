@@ -15,6 +15,7 @@ import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgent
 import { connectLive, createRenderGuard } from "./live.ts";
 import { inboxChip, inboxViews, initInbox, onInboxChange, renderInboxKpis, renderProjectTodos, resyncInbox } from "./inbox.ts";
 import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
+import { codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -183,14 +184,6 @@ function renderProjectCard(p: Project): string {
     </article>`;
 }
 
-function projectHref(code: string) {
-  return `#/p/${encodeURIComponent(code)}`;
-}
-
-function codeTag(code: string) {
-  return `<wa-tag size="s" class="code-tag">${esc(code)}</wa-tag>`;
-}
-
 function progressBar(p: Project, label: string) {
   return `<wa-progress-bar value="${p.tickets.progress}" label="${esc(label)}" class="bar tone-${healthTone(p.health)}"></wa-progress-bar>`;
 }
@@ -214,32 +207,6 @@ function ticketChips(t: TicketSummary) {
       ${pill("success", `เสร็จ ${t.done}/${t.total}`)}
       ${t.draft ? pill("draft", `Draft ${t.draft}`) : ""}
     </div>`;
-}
-
-function healthTone(h: Health): Tone {
-  return h === "On Track" ? "success" : h === "At Risk" ? "warning" : "danger";
-}
-
-function phaseTone(phase: Phase): Tone {
-  if (phase === "Deployed / Live") return "success";
-  if (phase === "In Development" || phase === "Testing / UAT") return "brand";
-  return "neutral";
-}
-
-function updatedLabel(days: number) {
-  return days === 0 ? "อัปเดตวันนี้" : `อัปเดต ${days} วันที่แล้ว`;
-}
-
-const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-
-function shortDate(iso: string | null) {
-  if (!iso) return "-";
-  const [y, m, d] = iso.split("-");
-  return `${Number(d)} ${THAI_MONTHS[Number(m) - 1]} ${y!.slice(2)}`;
-}
-
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
 /** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
