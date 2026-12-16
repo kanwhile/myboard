@@ -30,10 +30,14 @@ const state = {
 
 let ctx: InboxContext;
 
-export const inboxViews = [
-  { id: "inbox", label: "รอคุณ", render: renderInbox, badge: () => state.summary.open },
-  { id: "attention", label: "ต้องโฟกัส", render: renderAttention, badge: () => state.attention.length },
-];
+export const inboxViews = [{ id: "inbox", label: "รอคุณ", render: renderInbox, badge: () => state.summary.open }];
+
+/* Attention Needed and the number strip are drawn by overview.ts (ticket 10); they read these. */
+export const attentionItems = () => state.attention;
+export const inboxSummary = () => state.summary;
+export function blockingTodo(code: string): string | null {
+  return state.requests.find((r) => r.status === "open" && r.blocking && r.project === code)?.title ?? null;
+}
 
 /* ===== Data ===== */
 
@@ -91,29 +95,6 @@ export function resyncInbox() {
 }
 
 /* ===== Pieces other views embed ===== */
-
-/** "รอคุณ" summary number for the top of the Command Center. */
-export function renderInboxKpis(): string {
-  const { open, blocking } = state.summary;
-  const attention = state.attention.length;
-  return `
-    <div class="kpis">
-      <a class="kpi-link" href="#/inbox">
-        <wa-card class="kpi" style="--kpi-accent: ${open ? "var(--warning)" : "var(--success)"}">
-          <span class="kpi-title">รอคุณ (Todo จาก Agent)</span>
-          <span class="kpi-value">${open}</span>
-          <span class="kpi-sub">${blocking ? `Agent หยุดรออยู่ ${blocking} เรื่อง` : "ไม่มีเรื่องด่วน"}</span>
-        </wa-card>
-      </a>
-      <a class="kpi-link" href="#/attention">
-        <wa-card class="kpi" style="--kpi-accent: ${attention ? "var(--error)" : "var(--success)"}">
-          <span class="kpi-title">ต้องโฟกัส / ติดปัญหา</span>
-          <span class="kpi-value">${attention}</span>
-          <span class="kpi-sub">Blocked, At Risk, นิ่ง ≥ 7 วัน, Agent รอ</span>
-        </wa-card>
-      </a>
-    </div>`;
-}
 
 /** "🙋 รอคุณ n" chip for a ระบบ card; empty when nothing waits. */
 export function inboxChip(code: string): string {
@@ -272,35 +253,6 @@ function doneRow(r: InboxRequest): string {
         <div class="todo-meta muted">${r.agent ? esc(r.agent.name) : "คุณ"}${r.project ? " · " + esc(r.project) : ""} · ${r.resolvedAt ? ago(r.resolvedAt) : ""}</div>
       </div>
     </div>`;
-}
-
-/* ===== Attention page ===== */
-
-function renderAttention(): string {
-  if (state.error) return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
-  if (!state.attention.length) {
-    return `<div class="panel empty-sm success-text">ทุกระบบปกติดี — ไม่มีอะไรต้องโฟกัส</div>`;
-  }
-  return `
-    <div class="panel todo-list">
-      ${state.attention
-        .map(
-          (p) => `
-        <div class="todo">
-          <div class="todo-body">
-            <div class="todo-title"><wa-tag size="s" class="code-tag">${esc(p.code)}</wa-tag> ${esc(p.name)}</div>
-            <div class="todo-actions">${p.reasons.map((r) => pill(reasonTone(r), r)).join("")}</div>
-            ${p.blocker ? `<div class="blocker-text">Blocker: ${esc(p.blocker)}</div>` : ""}
-            ${state.summary.byProject[p.code]?.open ? `<div><wa-button size="s" appearance="outlined" href="#/inbox">🙋 ดู todo ${state.summary.byProject[p.code]!.open}</wa-button></div>` : ""}
-          </div>
-        </div>`,
-        )
-        .join("")}
-    </div>`;
-}
-
-function reasonTone(reason: string) {
-  return reason === "Blocked" ? "danger" : "warning";
 }
 
 /* ===== Actions ===== */
