@@ -1,0 +1,67 @@
+# Dev Command Center (`devboard`)
+
+บอร์ดกลางติดตามระบบที่กำลังพัฒนา รันในเครื่องของคุณเอง (127.0.0.1) ข้อมูลเก็บใน SQLite ของเครื่องนั้น
+
+## ติดตั้ง
+
+ใช้ได้บน macOS (Apple Silicon / Intel) และ Linux (x64 / arm64) ไม่ต้องลง Bun / Node และไม่ต้องใช้ sudo
+installer เลือก binary ตาม OS + ชิปให้เอง ตรวจ checksum แล้ววาง `devboard` ไว้ที่ `~/.local/bin`
+ลงทะเบียน service แบบผู้ใช้ (launchd user agent / systemd --user) ให้บอร์ดเปิดเองเมื่อ login และ restart เมื่อล้ม แล้วเปิดบอร์ดในเบราว์เซอร์
+
+**แบบที่ 1: ดาวน์โหลดจาก GitHub Releases**
+
+```sh
+curl -fsSL https://github.com/<owner>/<repo>/releases/latest/download/install.sh | sh
+# เวอร์ชันที่ระบุ:  … | sh -s -- --version 0.2.0
+```
+
+**แบบที่ 2: จากไฟล์ binary ในเครื่อง (ไม่ต้องใช้เน็ต / ยังไม่ต้องมี repo ออนไลน์)**
+
+```sh
+bun run build                       # หรือ copy โฟลเดอร์ dist/ มาจากเครื่องอื่น
+sh dist/install.sh --file dist/     # เลือก devboard-<os>-<arch> ในโฟลเดอร์ และตรวจกับ SHA256SUMS
+sh dist/install.sh --file ./devboard-darwin-arm64   # หรือชี้ไฟล์เดียว (ตรวจ checksum ถ้ามี SHA256SUMS ข้างไฟล์)
+```
+
+ถ้า `~/.local/bin` ยังไม่อยู่ใน `PATH` installer จะบอกบรรทัดที่ต้องเพิ่ม
+ถ้าพอร์ต 4545 ถูกใช้อยู่ installer เลือกพอร์ตว่างให้และบันทึกไว้ใน config — ทุกคำสั่งใช้พอร์ตนั้น
+
+| | macOS | Linux |
+|---|---|---|
+| ข้อมูล + config | `~/Library/Application Support/devboard/` | `~/.local/share/devboard/` + `~/.config/devboard/config.json` |
+| log | `~/Library/Logs/devboard/devboard.log` | `~/.local/state/devboard/devboard.log` |
+| service | `~/Library/LaunchAgents/dev.devboard.plist` | `~/.config/systemd/user/devboard.service` |
+
+ตัวแปรที่ปรับได้ตอนติดตั้ง: `DEVBOARD_BIN_DIR`, `DEVBOARD_PORT` (พอร์ตที่อยากได้), `DEVBOARD_RELEASE_URL`,
+`DEVBOARD_SERVICE=launchd|systemd|none` (`none` = รันเป็น background process ธรรมดา ไม่เปิดเองตอน login), `DEVBOARD_NO_BROWSER=1`
+
+## คำสั่ง `devboard`
+
+```text
+devboard status [--json]      เวอร์ชัน พอร์ต URL ที่เก็บข้อมูล สถานะ service และจำนวน Agent ที่เชื่อมอยู่
+devboard start | stop         เปิด / หยุดบอร์ด
+devboard open                 เปิดบอร์ดในเบราว์เซอร์
+devboard logs [-f] [-n N]     ดู log
+devboard update [--force] [--file <binary>]
+                              เทียบเวอร์ชันกับ Releases → สำรองฐานข้อมูล (backups/) → แทน binary → restart
+devboard uninstall [--purge]  ถอน service และ binary; ถามก่อนลบข้อมูล (--purge = ลบเลย)
+devboard version
+devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
+```
+
+schema ของ SQLite มีเลขเวอร์ชัน (`PRAGMA user_version`) และ migration รันเองตอน start จึงอัปเดตได้โดยข้อมูลไม่หาย
+
+## พัฒนา
+
+```sh
+bun install
+bun start            # = devboard serve (ข้อมูลในโฟลเดอร์ข้อมูลของผู้ใช้ หรือ DEVBOARD_DB=…)
+bun run seed         # ใส่ระบบตัวอย่าง
+bun test             # test ผ่าน HTTP + SQLite ชั่วคราว
+bun run typecheck
+bun run build        # binary ของเครื่องนี้ → dist/  (--target all = ทุก target)
+bun run smoke        # build binary จริง แล้ว install / status / update / uninstall ใน HOME ชั่วคราว
+```
+
+CI (`.github/workflows/release.yml`) รัน test + smoke บน macOS และ Linux ทุก push และเมื่อ push tag `v<version>`
+จะ build ทุก target แล้วแนบ binary + `SHA256SUMS` + `VERSION` + `install.sh` ใน GitHub Release

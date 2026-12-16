@@ -127,7 +127,9 @@ export function isRegistered(manager: ServiceManager): boolean {
 
 /** Register the service so the board starts at login. Does not start it. */
 export function register(manager: ServiceManager) {
-  // launchd: loading the agent also starts it, so `startBoard` bootstraps it.
+  // launchd: loading the agent also starts it, so unload any old copy here and
+  // let `startBoard` bootstrap the fresh plist.
+  if (manager === "launchd") sh(["launchctl", "bootout", `${domain()}/${LAUNCHD_LABEL}`]);
   if (manager !== "systemd") return;
   sh(["systemctl", "--user", "daemon-reload"]);
   if (!sh(["systemctl", "--user", "enable", SYSTEMD_UNIT])) throw new Error("systemctl --user enable failed");
