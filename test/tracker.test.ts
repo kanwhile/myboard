@@ -85,6 +85,123 @@ describe("get_card", () => {
   });
 });
 
+describe("set_card_status (Agent state machine)", () => {
+  test("pick-task walks a Ticket queued → in-progress → in-review → done; each move is in the history and Activity", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board, { name: "cc-1" });
+    await addTicket("POS", { title: "a" });
+
+    for (const status of ["in-progress", "in-review", "done"]) {
+      const { card } = await tool(token, "set_card_status", { ref: "POS-1", status });
+      expect(card.status).toBe(status);
+    }
+
+    const { ticket } = await (await board.get("/api/tickets/POS-1")).json();
+    expect(ticket.by).toBe("cc-1");
+    expect(ticket.history.map((h: any) => [h.actor, h.from, h.to])).toEqual([
+      ["owner", null, "queued"],
+      ["cc-1", "queued", "in-progress"],
+      ["cc-1", "in-progress", "in-review"],
+      ["cc-1", "in-review", "done"],
+    ]);
+    const { activity } = await (await board.get("/api/activity?project=POS&actor=agent")).json();
+    expect(activity.map((a: any) => a.text)).toEqual([
+      "POS-1 in-review → done",
+      "POS-1 in-progress → in-review",
+      "POS-1 queued → in-progress",
+    ]);
+    // Agent moves are the Agent's, not the owner's.
+    const mine = (await (await board.get("/api/activity?project=POS&actor=me")).json()).activity;
+    expect(mine.some((a: any) => a.text.includes("→ in-progress"))).toBe(false);
+  });
+
+  test("in-progress may also go to unclear; setting the same status again is a no-op", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board);
+    await addTicket("POS", { title: "a" });
+    await tool(token, "set_card_status", { ref: "POS-1", status: "in-progress" });
+    await tool(token, "set_card_status", { ref: "POS-1", status: "in-progress" });
+    const { card } = await tool(token, "set_card_status", { ref: "POS-1", status: "unclear" });
+    expect(card.status).toBe("unclear");
+    expect(card.history).toHaveLength(3);
+  });
+
+  test("moves off the state machine are refused and change nothing", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board);
+    await addTicket("POS", { title: "queued" }); // POS-1
+    await addTicket("POS", { title: "draft", status: "draft" }); // POS-2
+    await addTicket("POS", { title: "unclear", status: "unclear" }); // POS-3
+
+    const refused: [string, string][] = [
+      ["POS-1", "done"],
+      ["POS-1", "in-review"],
+      ["POS-1", "draft"],
+      ["POS-2", "in-progress"],
+      ["POS-2", "queued"],
+      ["POS-3", "queued"],
+      ["POS-3", "in-progress"],
+    ];
+    for (const [ref, status] of refused) {
+      const err = await toolError(token, "set_card_status", { ref, status });
+      expect(err.kind).toBe("conflict");
+    }
+    const statuses = (await (await board.get("/api/projects/POS/tickets")).json()).tickets.map((t: any) => t.status);
+    expect(statuses).toEqual(["queued", "draft", "unclear"]);
+  });
+
+  test("a blocked Ticket cannot be picked up", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board);
+    await addTicket("POS", { title: "a" });
+    await addTicket("POS", { title: "b", blockedBy: ["POS-1"] });
+
+    const err = await toolError(token, "set_card_status", { ref: "POS-2", status: "in-progress" });
+    expect(err.kind).toBe("conflict");
+    expect(err.message).toContain("POS-1");
+    expect((await (await board.get("/api/tickets/POS-2")).json()).ticket.status).toBe("queued");
+  });
+
+  test("a read-only token cannot move a Ticket", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board, { scope: "read" });
+    await addTicket("POS", { title: "a" });
+    expect((await toolError(token, "set_card_status", { ref: "POS-1", status: "in-progress" })).kind).toBe("forbidden");
+  });
+
+  test("closing with a write-confirm token waits for the owner: an approve todo, done only once approved", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board, { name: "cc-confirm", scope: "write-confirm" });
+    await addTicket("POS", { title: "a" });
+    await tool(token, "set_card_status", { ref: "POS-1", status: "in-progress" });
+    await tool(token, "set_card_status", { ref: "POS-1", status: "in-review" });
+
+    const pending = await tool(token, "set_card_status", { ref: "POS-1", status: "done" });
+    expect(pending.card.status).toBe("in-review");
+    expect(pending.confirmation).toMatchObject({ type: "approve", ticket: "POS-1", status: "open" });
+
+    const id = pending.confirmation.id;
+    expect((await board.post(`/api/requests/${id}/resolve`, {})).status).toBe(200);
+    expect((await (await board.get("/api/tickets/POS-1")).json()).ticket.status).toBe("done");
+  });
+
+  test("an owner who asks for changes on the confirmation keeps the Ticket in review", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board, { scope: "write-confirm" });
+    await addTicket("POS", { title: "a", status: "in-review" });
+    const { confirmation } = await tool(token, "set_card_status", { ref: "POS-1", status: "done" });
+    expect((await board.post(`/api/requests/${confirmation.id}/resolve`, { changes: "ยังไม่ครบ AC" })).status).toBe(200);
+    expect((await (await board.get("/api/tickets/POS-1")).json()).ticket.status).toBe("in-review");
+  });
+});
+
 describe("list_cards", () => {
   test("queued Tickets come by priority, then by when they were approved, and skip blocked ones", async () => {
     board = await startTestBoard();

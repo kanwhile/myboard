@@ -35,4 +35,19 @@ export const TRACKER_TOOLS: ToolDef[] = [
     readOnly: true,
     run: (args, { tracker }) => tracker.getCard(args.ref),
   },
+  {
+    name: "set_card_status",
+    group: "tracker",
+    description:
+      "เปลี่ยนสถานะตาม state machine: queued → in-progress (ห้ามถ้ายังถูกบล็อก) → in-review (เปิด PR แล้ว) → done, หรือ in-progress → unclear " +
+      "— ทางอื่นถูกปฏิเสธ; token แบบ write-confirm ขอปิดงาน (done) จะได้ confirmation (todo อนุมัติ) และ Ticket ปิดเมื่อเจ้าของอนุมัติ",
+    inputSchema: {
+      type: "object",
+      properties: { ref: refArg, status: { type: "string", enum: [...TICKET_STATUSES] } },
+      required: ["ref", "status"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.setCardStatus(agent.id, args.ref, args.status),
+  },
 ];

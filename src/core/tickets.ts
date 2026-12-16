@@ -231,11 +231,14 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       if (status !== undefined && status !== row.status) recordStatus(row.id, actor, row.status, status, stamp);
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
-      if (status !== undefined && status !== row.status) {
-        recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
+      // Only the owner's edits are logged here; an Agent's moves are logged by the tracker as that Agent.
+      if (actor === "owner") {
+        if (status !== undefined && status !== row.status) {
+          recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
+        }
+        const edited = describeTicketEdit(row, columns);
+        if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
       }
-      const edited = describeTicketEdit(row, columns);
-      if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
     })();
     return getTicket(row.ref);
   }
