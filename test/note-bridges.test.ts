@@ -185,6 +185,32 @@ describe("แปลงไอเดียเป็นระบบ", () => {
     expect(line.text).toContain("แอปจองคิวร้านตัดผม");
   });
 
+  test("an owner-only idea's title stays out of the Activity an Agent reads", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const idea = await ideaNote({ title: "ไอเดียลับสุดยอด", visibility: "owner-only" });
+
+    const res = await board.post(`/api/notes/${idea.id}/to-project`, { code: "SECRET", name: "ระบบใหม่" });
+
+    expect(res.status).toBe(201);
+    const result = await callTool(board, token, "get_project", { code: "SECRET" });
+    expect(result.isError).toBeUndefined();
+    const [line] = result.structuredContent.activity;
+    expect(line.text).toContain(`#${idea.id}`);
+    expect(JSON.stringify(result.structuredContent)).not.toContain("ไอเดียลับสุดยอด");
+  });
+
+  test("a note already linked to a ระบบ is refused and no ระบบ is made", async () => {
+    await freshBoard();
+    const idea = await ideaNote({ project: "PAY-GW" });
+
+    const res = await board.post(`/api/notes/${idea.id}/to-project`, { code: "BARBER" });
+
+    expect(res.status).toBe(409);
+    expect((await board.get("/api/projects/BARBER")).status).toBe(404);
+    expect((await json(board.get(`/api/notes/${idea.id}`))).note.project).toBe("PAY-GW");
+  });
+
   test("the owner can name the ระบบ; a taken code or a non-idea note is refused and nothing changes", async () => {
     await freshBoard();
     const idea = await ideaNote();

@@ -53,17 +53,21 @@ export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk
 
   /**
    * `แปลงเป็นระบบ`: a new ระบบ in Idea / Scoping, named after the idea unless
-   * the owner names it, and the note now belongs to it.
+   * the owner names it, and the note now belongs to it. Only an idea not yet
+   * tied to a ระบบ can become one.
    */
   function toProject(id: unknown, input: Record<string, unknown>) {
     const note = idea(id);
+    if (note.project) throw new BoardError("conflict", `โน้ต ${note.id} ผูกกับระบบ ${note.project} อยู่แล้ว`);
     rejectUnknownKeys(input, ["code", "name", "category"], "ระบบใหม่");
     const code = requireText(input.code, "code", 32);
     const name = input.name === undefined ? clip(note.title, 120) : requireText(input.name, "name", 120);
     const category = optionalText(input.category, "category", 60);
     const project = board.createProject({ code, name, category, phase: "Idea / Scoping" });
     const linked = notes.update(note.id, { project: project.code }).note;
-    desk.recordActivity({ project: project.code, text: `💡 แปลงไอเดีย "${clip(note.title)}" (โน้ต #${note.id}) เป็นระบบ` });
+    // Agents read Activity (get_project): an owner-only idea shows by id only.
+    const what = note.visibility === "agents" ? `ไอเดีย "${clip(note.title)}" (โน้ต #${note.id})` : `ไอเดีย (โน้ต #${note.id})`;
+    desk.recordActivity({ project: project.code, text: `💡 แปลง${what} เป็นระบบ` });
     return { project, note: linked };
   }
 
