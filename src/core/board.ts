@@ -1,5 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { HEALTHS, PHASES, type Actor, type Health, type Links, type Phase, type Project, type Ticket } from "./domain.ts";
+import {
+  HEALTHS,
+  PHASES,
+  matchesFilter,
+  type Actor,
+  type Health,
+  type Links,
+  type Phase,
+  type Project,
+  type ProjectFilter,
+  type Ticket,
+} from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
@@ -115,9 +126,9 @@ export function createBoard(
     return toProject(row);
   }
 
-  function listProjects(): Project[] {
+  function listProjects(filter: ProjectFilter = {}): Project[] {
     const rows = db.query("SELECT * FROM projects ORDER BY id").all() as ProjectRow[];
-    return rows.map(toProject);
+    return rows.map(toProject).filter((p) => matchesFilter(p, filter));
   }
 
   function createProject(input: ProjectInput): Project {
@@ -259,6 +270,31 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
 /** Keep Activity lines short. */
 export function clip(text: string, max = 200) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/**
+ * Read `?q=&phase=&health=&stale=1` into a ProjectFilter. Empty values filter
+ * nothing; an unknown phase or health is rejected rather than matching nothing.
+ */
+export function parseProjectFilter(params: URLSearchParams): ProjectFilter {
+  const filter: ProjectFilter = {};
+  const q = params.get("q")?.trim();
+  if (q) filter.q = q;
+  const phase = params.get("phase");
+  if (phase) {
+    if (!PHASES.includes(phase as Phase)) throw new BoardError("invalid", `phase ต้องเป็นหนึ่งใน: ${PHASES.join(", ")}`);
+    filter.phase = phase as Phase;
+  }
+  const health = params.get("health");
+  if (health) {
+    if (!HEALTHS.includes(health as Health)) {
+      throw new BoardError("invalid", `health ต้องเป็นหนึ่งใน: ${HEALTHS.join(", ")}`);
+    }
+    filter.health = health as Health;
+  }
+  const stale = params.get("stale");
+  if (stale === "1" || stale === "true") filter.stale = true;
+  return filter;
 }
 
 function projectNotFound(code: string) {
