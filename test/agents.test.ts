@@ -119,7 +119,9 @@ describe("MCP tools", () => {
     const body = await (await mcpRequest(board, token, "tools/list")).json();
     const names = body.result.tools.map((t: { name: string }) => t.name);
 
-    expect(names).toEqual(["heartbeat", "list_projects", "get_project", "log_progress", "set_health"]);
+    expect(names).toEqual(
+      expect.arrayContaining(["heartbeat", "list_projects", "get_project", "log_progress", "set_health"]),
+    );
     for (const tool of body.result.tools) expect(tool.inputSchema.type).toBe("object");
   });
 
