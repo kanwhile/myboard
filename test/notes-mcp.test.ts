@@ -95,3 +95,131 @@ describe("remember", () => {
     expect(pinned.isError).toBe(true);
   });
 });
+
+describe("get_note", () => {
+  test("an Agent reads a note in full, and an owner-only note answers like a missing one", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const shared = await ownerNote({ kind: "decision", title: "ใช้ SQLite", body: "เพราะรันในเครื่อง", project: "PAY-GW" });
+    const secret = await ownerNote({ kind: "general", title: "เบอร์ช่างแอร์", body: "081" });
+
+    const read = await callTool(board, token, "get_note", { id: shared.id });
+    expect(read.isError).toBeUndefined();
+    expect(read.structuredContent.note).toEqual(shared);
+
+    const hidden = await callTool(board, token, "get_note", { id: secret.id });
+    const missing = await callTool(board, token, "get_note", { id: 9999 });
+    expect(hidden.isError).toBe(true);
+    expect(hidden.structuredContent.error.kind).toBe("not-found");
+    expect(hidden.content[0]!.text).toBe(`ไม่พบโน้ต ${secret.id}`);
+    expect(missing.content[0]!.text).toBe("ไม่พบโน้ต 9999");
+  });
+});
+
+describe("recall", () => {
+  test("returns brief results, never owner-only notes, and ranks the given ระบบ first without hiding others", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const shop = await ownerNote({ kind: "lesson", title: "webhook ร้านค้ายิงซ้ำ", body: "ใช้ idempotency key", project: "SHOP" });
+    const cross = await ownerNote({ kind: "reference", title: "เอกสาร webhook กลาง", body: "x".repeat(400) });
+    const pay = await ownerNote({ kind: "lesson", title: "webhook ธนาคาร", body: "ธนาคารส่ง webhook ซ้ำ", project: "PAY-GW" });
+    await ownerNote({ kind: "general", title: "webhook ส่วนตัว", body: "ไม่ให้ Agent เห็น", visibility: "owner-only" });
+
+    const result = await callTool(board, token, "recall", { query: "webhook", project: "PAY-GW" });
+
+    expect(result.isError).toBeUndefined();
+    const notes = result.structuredContent.notes;
+    expect(notes.map((n: any) => n.id).sort()).toEqual([shop.id, cross.id, pay.id].sort());
+    expect(notes[0]).toEqual({
+      id: pay.id,
+      title: "webhook ธนาคาร",
+      kind: "lesson",
+      project: "PAY-GW",
+      snippet: "ธนาคารส่ง webhook ซ้ำ",
+      unreviewed: false,
+    });
+    const long = notes.find((n: any) => n.id === cross.id);
+    expect(long.snippet.length).toBeLessThanOrEqual(200);
+    expect(long.snippet.endsWith("…")).toBe(true);
+  });
+
+  test("filters by kind and caps the number of results", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    for (let i = 1; i <= 3; i++) await ownerNote({ kind: "idea", title: `ไอเดีย cache ${i}` });
+    await ownerNote({ kind: "lesson", title: "บทเรียน cache" });
+
+    const ideas = await callTool(board, token, "recall", { query: "cache", kind: "idea", limit: 2 });
+    expect(ideas.structuredContent.notes).toHaveLength(2);
+    expect(ideas.structuredContent.notes.every((n: any) => n.kind === "idea")).toBe(true);
+
+    const bad = await callTool(board, token, "recall", { query: "cache", limit: 0 });
+    expect(bad.isError).toBe(true);
+  });
+});
+
+describe("get_project", () => {
+  test("includes the ระบบ's pinned notes that Agents may see", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const pinned = await ownerNote({ kind: "decision", title: "ห้ามแก้ schema ตรง", project: "PAY-GW", pinned: true });
+    await ownerNote({ kind: "general", title: "ส่วนตัวปักหมุด", project: "PAY-GW", pinned: true });
+    await ownerNote({ kind: "lesson", title: "ไม่ได้ปักหมุด", project: "PAY-GW" });
+    await ownerNote({ kind: "lesson", title: "ปักหมุดระบบอื่น", project: "SHOP", pinned: true });
+
+    const result = await callTool(board, token, "get_project", { code: "PAY-GW" });
+
+    expect(result.structuredContent.project.code).toBe("PAY-GW");
+    expect(result.structuredContent.pinnedNotes).toEqual([pinned]);
+  });
+});
+
+describe("token scope", () => {
+  test("a read-only token can recall and get_note but not remember", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board, { scope: "read" });
+    const note = await ownerNote({ kind: "lesson", title: "บทเรียน retry" });
+
+    expect((await callTool(board, token, "recall", { query: "retry" })).structuredContent.notes).toHaveLength(1);
+    expect((await callTool(board, token, "get_note", { id: note.id })).isError).toBeUndefined();
+
+    const refused = await callTool(board, token, "remember", { kind: "idea", title: "ลองจด" });
+    expect(refused.isError).toBe(true);
+    expect(refused.structuredContent.error.kind).toBe("forbidden");
+    expect((await (await board.get("/api/notes")).json()).notes).toHaveLength(1);
+  });
+
+  test("a revoked token is refused", async () => {
+    await freshBoard();
+    const { id, token } = await connectAgent(board);
+    await fetch(`${board.url}/api/agents/${id}`, { method: "DELETE" });
+
+    const res = await mcpRequest(board, token, "tools/call", { name: "recall", arguments: { query: "x" } });
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("review", () => {
+  test("an Agent's note shows as ยังไม่ตรวจ until the owner reviews it", async () => {
+    await freshBoard();
+    const { id: agentId, token } = await connectAgent(board);
+    const { id } = (await callTool(board, token, "remember", { kind: "lesson", title: "คิวต้อง ack" })).structuredContent;
+
+    const before = (await (await board.get(`/api/notes?unreviewed=true&author=${agentId}`)).json()).notes;
+    expect(before.map((n: any) => n.id)).toEqual([id]);
+    expect((await callTool(board, token, "recall", { query: "ack" })).structuredContent.notes[0].unreviewed).toBe(true);
+
+    expect((await board.post(`/api/notes/${id}/review`, {})).status).toBe(200);
+
+    expect((await (await board.get("/api/notes?unreviewed=true")).json()).notes).toEqual([]);
+    expect((await callTool(board, token, "recall", { query: "ack" })).structuredContent.notes[0].unreviewed).toBe(false);
+  });
+
+  test("an Agent's general note stays visible to Agents", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const { id } = (await callTool(board, token, "remember", { kind: "general", title: "จดทั่วไป" })).structuredContent;
+
+    expect((await callTool(board, token, "get_note", { id })).structuredContent.note.visibility).toBe("agents");
+  });
+});

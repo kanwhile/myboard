@@ -81,10 +81,13 @@ export const TOOLS: ToolDef[] = [
   {
     name: "get_project",
     group: "ทั่วไป",
-    description: "อ่านรายละเอียดระบบหนึ่งตามรหัส พร้อม Activity ล่าสุดของระบบนั้น",
+    description: "อ่านรายละเอียดระบบหนึ่งตามรหัส พร้อม Activity ล่าสุดและโน้ตที่ปักหมุดของระบบนั้น (pinnedNotes — อ่านก่อนเริ่มงาน)",
     inputSchema: { type: "object", properties: { code: codeArg }, required: ["code"] },
     readOnly: true,
-    run: (args, { desk }) => desk.projectWithActivity(args.code),
+    run: (args, { desk, notes }) => {
+      const result = desk.projectWithActivity(args.code);
+      return { ...result, pinnedNotes: notes.pinnedForAgents(result.project.code) };
+    },
   },
   {
     name: "log_progress",

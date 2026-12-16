@@ -71,15 +71,52 @@ const CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket", "visi
 /** An Agent picks neither visibility nor pin: its notes are for Agents, and pinning is the owner's call. */
 const AGENT_CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket"];
 
+/**
+ * Who is reading. An Agent never sees an `owner-only` note: lists leave it out
+ * and `get` answers exactly as if it did not exist.
+ */
+export type NoteViewer = "owner" | "agent";
+
+const RECALL_KEYS = ["query", "project", "kind", "limit"];
+const RECALL_LIMIT = 10;
+const MAX_RECALL_LIMIT = 50;
+const SNIPPET = 200;
+
+/** What `recall` returns per note: enough to decide whether to `get_note` it. */
+export type NoteBrief = Pick<Note, "id" | "title" | "kind" | "project" | "unreviewed"> & { snippet: string };
+
 export type Notes = ReturnType<typeof createNotes>;
 
 export function createNotes(db: Database, board: Board, desk: AgentDesk, now: () => Date = () => new Date()) {
-  function get(id: unknown): Note {
+  function get(id: unknown, viewer: NoteViewer = "owner"): Note {
     const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
     if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
     const row = db.query(`${SELECT} WHERE n.id = ?`).get(n) as NoteRow | null;
-    if (!row) throw new BoardError("not-found", `ไม่พบโน้ต ${n}`);
+    if (!row || (viewer === "agent" && row.visibility !== "agents")) throw new BoardError("not-found", `ไม่พบโน้ต ${n}`);
     return toNote(row);
+  }
+
+  /**
+   * `recall`: search the notes an Agent may see. `project` only ranks that
+   * ระบบ first, so cross-system knowledge still shows. Results are brief.
+   */
+  function recall(input: NoteInput): NoteBrief[] {
+    rejectUnknownKeys(input, RECALL_KEYS, "recall");
+    const query = requireText(input.query, "query", MAX_TITLE);
+    const { project } = normalizeLink(input.project, null);
+    const kind = input.kind === undefined ? null : oneOf(input.kind, NOTE_KINDS, "kind");
+    const limit = input.limit === undefined ? RECALL_LIMIT : input.limit;
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > MAX_RECALL_LIMIT) {
+      throw new BoardError("invalid", `limit ต้องเป็นจำนวนเต็ม 1–${MAX_RECALL_LIMIT}`);
+    }
+    return list({ q: query, about: project, kind }, "agent")
+      .slice(0, limit)
+      .map((n) => ({ id: n.id, title: n.title, kind: n.kind, project: n.project, snippet: snippet(n.body, query), unreviewed: n.unreviewed }));
+  }
+
+  /** `get_project`: the ระบบ's pinned notes an Agent may see. */
+  function pinnedForAgents(projectCode: string): Note[] {
+    return list({ project: projectCode }, "agent").filter((n) => n.pinned);
   }
 
   /** The owner writes a note: it counts as reviewed straight away. */
@@ -242,8 +279,9 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
    * LIKE. Every word must match. Pinned notes and notes of the ระบบ in `about`
    * rank higher. Archived notes stay out unless asked for.
    */
-  function list(filter: NoteFilter = {}): Note[] {
+  function list(filter: NoteFilter = {}, viewer: NoteViewer = "owner"): Note[] {
     const where: string[] = [];
+    if (viewer === "agent") where.push("n.visibility = 'agents'");
     const params: Record<string, string | null> = {
       about: filter.about ? filter.about.trim().toUpperCase() : null,
     };
@@ -289,7 +327,24 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, addOwnNote, addAgentNote, update, review };
+  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, update, review };
+}
+
+/** A short piece of the body, around the first query word found in it. */
+function snippet(body: string, query: string): string {
+  const text = body.replace(/\s+/g, " ").trim();
+  if (text.length <= SNIPPET) return text;
+  const lower = text.toLowerCase();
+  const hit = query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => lower.indexOf(w))
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b)[0];
+  const start = hit === undefined || hit < SNIPPET / 2 ? 0 : hit - 40;
+  const room = SNIPPET - 1 - (start > 0 ? 1 : 0);
+  const piece = text.slice(start, start + room);
+  return (start > 0 ? "…" : "") + piece + (start + room < text.length ? "…" : "");
 }
 
 /** Secret-looking content anywhere a person or Agent can type. */
