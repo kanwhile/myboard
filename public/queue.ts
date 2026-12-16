@@ -9,6 +9,7 @@ import {
   type TicketPr,
 } from "../src/core/domain.ts";
 import { pill, toast, type Tone } from "./kit.ts";
+import { api, esc } from "./format.ts";
 
 /**
  * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
@@ -42,16 +43,6 @@ export const queueViews = [
 
 /* ===== Data ===== */
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
-  return data as T;
-}
 
 async function refresh(live = false) {
   try {
@@ -92,7 +83,7 @@ export function resyncQueue() {
 export async function pickTicket(ref: string): Promise<boolean> {
   let result: { ticket: Ticket; command: string };
   try {
-    result = await api(`/api/tickets/${encodeURIComponent(ref)}/pick`, {});
+    result = await api(`/api/tickets/${encodeURIComponent(ref)}/pick`, { body: {} });
   } catch (err) {
     toast(err instanceof Error ? err.message : String(err), "danger");
     return false;
@@ -278,7 +269,7 @@ export function requeueButton(ref: string, label = "⛽ ใส่กลับเ
 
 async function requeueTicket(ref: string) {
   try {
-    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/requeue`, {});
+    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/requeue`, { body: {} });
     toast(ticket.status === "queued" ? `ใส่ ${ticket.ref} กลับเข้าคิวแล้ว` : `${ticket.ref} กลับไปรอรอบหน้าของคิว (in-review)`, "success");
     ctx.picked(ticket);
     refresh(true);
@@ -298,6 +289,3 @@ function reviewRow(t: QueueView["review"][number]): string {
     </div>`;
 }
 
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}

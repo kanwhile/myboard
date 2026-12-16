@@ -2,6 +2,7 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
 import { ask, pill } from "./kit.ts";
+import { api, esc } from "./format.ts";
 
 /**
  * รอคุณ (Inbox) and Attention Needed, plus the bits other views embed:
@@ -41,16 +42,6 @@ export function blockingTodo(code: string): string | null {
 
 /* ===== Data ===== */
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
-  return data as T;
-}
 
 async function refresh(live = false) {
   try {
@@ -259,7 +250,7 @@ function doneRow(r: InboxRequest): string {
 
 async function act(path: string, body: unknown) {
   try {
-    const res = await api<{ request: InboxRequest; agent: { name: string } | null }>(path, body);
+    const res = await api<{ request: InboxRequest; agent: { name: string } | null }>(path, { body });
     if (res.request.status === "done") {
       ctx.toast(res.agent ? `แจ้ง ${res.agent.name} แล้ว — ทำงานต่อได้` : `เสร็จแล้ว: ${res.request.title}`);
     }
@@ -314,7 +305,7 @@ async function onSubmit(e: SubmitEvent) {
   if (!form.reportValidity()) return;
   try {
     const project = text("project");
-    await api("/api/requests", { title: text("title"), detail: text("detail"), project: project && project !== NONE ? project : undefined });
+    await api("/api/requests", { body: { title: text("title"), detail: text("detail"), project: project && project !== NONE ? project : undefined } });
     state.adding = false;
     ctx.toast("เพิ่ม todo แล้ว");
   } catch (err) {
@@ -336,6 +327,3 @@ function ago(iso: string): string {
   return `${Math.floor(s / 86400)} วันที่แล้ว`;
 }
 
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}

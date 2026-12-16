@@ -8,6 +8,7 @@
  */
 import "@awesome.me/webawesome/dist/styles/themes/default.css";
 import "./theme.css";
+import { esc } from "./format.ts";
 
 import { registerIconLibrary } from "@awesome.me/webawesome/dist/webawesome.js";
 import "@awesome.me/webawesome/dist/components/badge/badge.js";
@@ -147,8 +148,4 @@ export function toggleTheme() {
   document.documentElement.classList.toggle("wa-dark", dark);
   document.documentElement.classList.toggle("wa-light", !dark);
   localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
-}
-
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

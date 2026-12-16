@@ -12,6 +12,7 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, pill, type Tone } from "./kit.ts";
+import { api, esc } from "./format.ts";
 
 /**
  * Agents page, connect-an-Agent dialog and the Activity feed.
@@ -79,17 +80,6 @@ export const agentViews = [
 
 /* ===== Data ===== */
 
-async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(path, {
-    method: init?.method ?? "GET",
-    headers: init?.body === undefined ? undefined : { "content-type": "application/json" },
-    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-  });
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
-  return data as T;
-}
 
 async function loadAgents() {
   const [{ agents }, { tools }] = await Promise.all([
@@ -625,6 +615,3 @@ function ago(iso: string) {
   return `${Math.floor(d / 86_400_000)} วันที่แล้ว`;
 }
 
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}

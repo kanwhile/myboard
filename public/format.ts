@@ -1,7 +1,7 @@
 import type { Health, Phase } from "../src/core/domain.ts";
 import type { Tone } from "./kit.ts";
 
-/** Small display helpers shared by the Command Center views and the ระบบ page. */
+/** Small helpers shared by every view of the page: escaping, display formats, the API call. */
 
 export function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -36,4 +36,28 @@ export function codeTag(code: string) {
 
 export function projectHref(code: string) {
   return `#/p/${encodeURIComponent(code)}`;
+}
+
+/* ===== API: the page only talks to the REST adapter ===== */
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Call the board's REST API. A body is sent as JSON (POST unless `method` says otherwise). */
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(path, {
+    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+    headers: init.body === undefined ? undefined : { "content-type": "application/json" },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? `HTTP ${res.status}`);
+  return data as T;
 }

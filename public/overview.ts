@@ -1,5 +1,5 @@
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
-import { THAI_MONTHS, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
+import { THAI_MONTHS, api, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 import { fromOptionValue, optionValue, pill } from "./kit.ts";
 import { requeueButton } from "./queue.ts";
 
@@ -491,9 +491,7 @@ function renderRoadmap(projects: Project[]): string {
 
 async function post(path: string, body: unknown, method = "POST", message?: string) {
   try {
-    const res = await fetch(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
+    await api(path, { method, body });
     if (message) ctx.toast(message, "success");
   } catch (err) {
     ctx.toast(err instanceof Error ? err.message : String(err), "danger");

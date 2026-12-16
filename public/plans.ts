@@ -3,6 +3,7 @@ import { PRIORITIES, type Ticket } from "../src/core/domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
 import { createRenderGuard } from "./live.ts";
 import { ask, fromOptionValue, optionValue, pill, toast } from "./kit.ts";
+import { api, esc } from "./format.ts";
 
 /**
  * แผนจาก OpenBot: the marigold "ส่งแผน" bar on the Command Center and on a
@@ -29,16 +30,6 @@ let renderDialogLive: () => void;
 
 /* ===== Data ===== */
 
-async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(path, {
-    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-    headers: init.body === undefined ? undefined : { "content-type": "application/json" },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
-  return data as T;
-}
 
 async function refresh() {
   try {
@@ -279,6 +270,3 @@ function ago(iso: string): string {
   return h < 24 ? `${h} ชม.ที่แล้ว` : `${Math.round(h / 24)} วันที่แล้ว`;
 }
 
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
