@@ -57,6 +57,24 @@ _Avoid_: request (ใช้เฉพาะในโค้ดและ API), task
 คำสั่งที่บอร์ดรันเพื่อปลุก Agent เมื่อ todo ที่ block มันหมดแล้ว หรือเมื่อแผนถูกส่งกลับ
 _Avoid_: webhook, callback
 
+### คลังความรู้
+
+**โน้ต (Note)**:
+ความรู้หนึ่งชิ้นที่เจ้าของหรือ Agent เก็บไว้ค้นคืนภายหลัง ชนิด: การตัดสินใจ (decision) · บทเรียน (lesson) · ไอเดีย (idea) · อ้างอิง (reference) · ทั่วไป (general); ผูกระบบหรือ Ticket ได้ ไม่ผูก = ความรู้ข้ามระบบ
+_Avoid_: memory, wiki, log (log ใช้กับ Activity)
+
+**คลังโน้ต (Notes)**:
+ที่รวมโน้ตทั้งหมดของบอร์ด — second brain ของเจ้าของและ Agent (ADR-0005)
+_Avoid_: knowledge base, brain
+
+**การมองเห็น (Visibility)**:
+โน้ต `agents` = Agent ค้นได้ · `owner-only` = เห็นเฉพาะเจ้าของในหน้าเว็บ
+_Avoid_: private / public
+
+**ยังไม่ตรวจ (Unreviewed)**:
+โน้ตที่ Agent เขียนและเจ้าของยังไม่ได้กดตรวจ — ใช้ได้แล้วแต่ติดป้าย
+_Avoid_: draft (ใช้กับ Ticket ในแผน)
+
 ### ส่วนของระบบ
 
 **Board Core**:
