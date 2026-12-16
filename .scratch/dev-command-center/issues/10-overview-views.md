@@ -2,7 +2,7 @@
 
 **What to build:** นอกจาก Command Center ฉันมีมุมมอง: **Attention Needed** (ระบบ Blocked, At Risk, นิ่งเกิน 7 วัน พร้อมปุ่ม Check-in วันนี้ / ปลดล็อกเป็น On Track), **Phase Pipeline** (Kanban ตามเฟส ลากหรือกด ◀ ▶), **Roadmap Timeline** (แถบระบบตามวันเริ่ม–กำหนดส่ง มีเส้นวันนี้), **มุมมองตาราง** และค้นหา + กรองตามเฟส สุขภาพงาน และนิ่งเกิน 7 วัน ตัวเลขสรุปด้านบนคลิกแล้วไปมุมมองที่เกี่ยวข้อง
 
-**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ
+**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 15 — ย้ายหน้าเว็บมาใช้ Web Awesome
 
 **Status:** ready-for-agent
 

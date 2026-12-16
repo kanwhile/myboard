@@ -5,9 +5,10 @@
 - Spec: `.scratch/dev-command-center/spec.md`
 - Mockup อ้างอิง: `board.html` (layout + flow ปัจจุบัน) · `mockup.html` (เวอร์ชันแรก)
 - Design tokens: `DESIGN.md`
-- การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว)
-- Tickets: `.scratch/dev-command-center/issues/01…14` — 01 (walking skeleton) เสร็จแล้ว; ทำต่อตาม Blocked by ในแต่ละไฟล์
+- การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว · 0004 Web Awesome เป็น UI kit)
+- Tickets: `.scratch/dev-command-center/issues/01…15` — ดูสถานะที่บรรทัด `Status:` ของแต่ละไฟล์ และทำตาม Blocked by
 - รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck`
+- **UI kit**: component ใหม่ในหน้าเว็บต้องใช้ Web Awesome (bundle ในตัว ห้ามโหลดจาก CDN, ธีมตาม `DESIGN.md`) — CSS เขียนเองเฉพาะ layout และสิ่งที่ kit ไม่มี (ADR-0004)
 - โครง: Board Core `src/core/` (กฎโดเมนทั้งหมด) · REST `src/http/rest.ts` (ตัวแปลงบาง ๆ) · หน้าเว็บ `public/` · test ผ่าน HTTP เท่านั้น `test/`
 
 ## Agent skills

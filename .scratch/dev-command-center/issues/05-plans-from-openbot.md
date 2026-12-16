@@ -2,7 +2,7 @@
 
 **What to build:** ฉันคุยแผนกับ OpenBot จนนิ่ง แล้ว OpenBot เรียก `create_plan` — Ticket เข้ามาเป็น **Draft** พร้อมแถบ "OpenBot ส่งแผน" บนหน้าแรกและหน้าระบบ ฉันเปิดหน้าตรวจแผน แก้ชื่อ AC priority Blocked by เลื่อนลำดับ ลบ แล้ว **อนุมัติทั้งหมด** หรือ **อนุมัติที่เลือก** ให้เข้าคิว หรือ **ส่งกลับให้ OpenBot แก้** พร้อมความเห็น ถ้าเป็นไอเดียใหม่ แผนจะสร้างระบบใหม่ในเฟส Idea ให้ด้วย
 
-**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 03 — Agent + MCP endpoint + Activity
+**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 03 — Agent + MCP endpoint + Activity, 15 — ย้ายหน้าเว็บมาใช้ Web Awesome
 
 **Status:** ready-for-agent
 
