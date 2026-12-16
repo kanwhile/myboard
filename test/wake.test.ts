@@ -184,6 +184,22 @@ describe("who is not woken", () => {
     expect((await activity(id)).some((e) => e.text.startsWith("⏰"))).toBe(false);
   });
 
+  test("an Agent still waiting on another blocking todo is woken only when the last one closes", async () => {
+    const cli = fakeCli();
+    const { id, token } = await boardWithAgent([cli, "run", "devboard"]);
+    const first = await fileTodo(token);
+    const second = await fileTodo(token, { ...blockingSecret, title: "ใส่ BANK_SANDBOX_SECRET ใน .env", where: { file: "~/Sites/pay-gw/.env", variable: "BANK_SANDBOX_SECRET" } });
+
+    expect((await board.post(`/api/requests/${first}/resolve`, {})).status).toBe(200);
+    await Bun.sleep(150);
+    expect(calls()).toEqual([]);
+
+    expect((await board.post(`/api/requests/${second}/resolve`, {})).status).toBe(200);
+    await wakeEntry(id);
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0]!.at(-1)).toBe(`todo-${second}`);
+  });
+
   test("closing a todo that does not block the Agent does not wake it", async () => {
     const cli = fakeCli();
     const { token } = await boardWithAgent([cli, "run", "devboard"]);

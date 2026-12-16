@@ -7,7 +7,7 @@ import type { InboxRequest } from "./request-domain.ts";
 /**
  * Board Core — waking an Agent (ticket 09).
  *
- * When the owner closes a blocking todo, or sends a plan back, the board runs
+ * When the owner closes an Agent's last open blocking todo, or sends a plan back, the board runs
  * the Agent's dispatch command (an argv prefix such as
  * `openbot-cli run <agent>`) with `<message> --id <key>` appended. Agents with
  * no dispatch are left alone; they check with `get_request` / `get_plan`.
@@ -34,6 +34,8 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
 
   inbox.onResolved((request) => {
     if (!request.blocking || !request.agent) return;
+    // Wake only when nothing else blocks the Agent, so it can carry on (spec story 67).
+    if (inbox.isBlocked(request.agent.id)) return;
     wake(request.agent.id, request.project, todoMessage(request), `todo-${request.id}`);
   });
 

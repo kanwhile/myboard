@@ -206,14 +206,16 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       const row = db.query("SELECT status, revoked_at FROM agents WHERE id = ?").get(request.agent.id) as
         | { status: string; revoked_at: string | null }
         | null;
-      const stillBlocked = db
-        .query("SELECT 1 FROM requests WHERE agent_id = ? AND status = 'open' AND blocking = 1 LIMIT 1")
-        .get(request.agent.id);
-      if (row && !row.revoked_at && row.status === "waiting" && !stillBlocked) {
+      if (row && !row.revoked_at && row.status === "waiting" && !isBlocked(request.agent.id)) {
         agent = desk.setWorkState(request.agent.id, "working", `ทำต่อหลัง: ${request.title}`);
       }
     }
     return { request: closed, agent };
+  }
+
+  /** The Agent still waits on at least one open blocking todo. */
+  function isBlocked(agentId: string): boolean {
+    return !!db.query("SELECT 1 FROM requests WHERE agent_id = ? AND status = 'open' AND blocking = 1 LIMIT 1").get(agentId);
   }
 
   /** Other Board Core rules react to a closed todo here (e.g. the tracker's owner confirmation). */
@@ -362,6 +364,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     checkItem,
     fileForAgent,
     openForTicket,
+    isBlocked,
     onResolved,
   };
 }
