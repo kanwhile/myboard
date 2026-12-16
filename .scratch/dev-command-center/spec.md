@@ -156,6 +156,7 @@ Status: ready-for-agent
 - **ที่เก็บข้อมูล**: SQLite ไฟล์เดียวในเครื่อง; test ใช้ฐานข้อมูลชั่วคราว
 - **Runtime**: TypeScript บน Bun (`bun:sqlite`, HTTP server ในตัว) รันในเครื่องเจ้าของ — ดู ADR-0001 (เทียบกับ Cloudflare Workers + D1 แล้ว ไม่เลือกเพราะไม่ต้องเข้าจากนอกเครื่อง)
 - **หน้าเว็บ**: ใช้ layout และ flow ตาม mockup `board.html`, design tokens ตาม `DESIGN.md`; routing แบบ hash (`#/overview`, `#/inbox`, `#/queue`, `#/p/<รหัสระบบ>` ฯลฯ)
+- **UI kit**: ทุก component ของหน้าเว็บ (ปุ่ม, dialog, input, select, tab, badge, card, toast, dropdown, tooltip, progress) ใช้ Web Awesome (Web Components, ไม่ใช้ framework) ธีมผูกกับ design tokens ใน `DESIGN.md` และ bundle ไว้ในตัว (ไม่โหลดจาก CDN) — ดู ADR-0004; CSS ที่เขียนเองเหลือเฉพาะ layout และส่วนที่ kit ไม่มี (เช่น บอร์ด Kanban ลากวาง)
 
 ### การติดตั้งและแจกจ่าย (ดู ADR-0002)
 - **Binary ไฟล์เดียว** สร้างด้วย `bun build --compile` รวม runtime, server, หน้าเว็บ และ SQLite — เครื่องปลายทางไม่ต้องมี Bun / Node

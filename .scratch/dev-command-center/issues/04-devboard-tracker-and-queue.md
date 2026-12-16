@@ -2,7 +2,7 @@
 
 **What to build:** บอร์ดทำหน้าที่เป็น tracker ของ `/run-task-queue` และ `/pick-task` ได้: Agent อ่านคิว อ่าน Ticket เปลี่ยนสถานะ รายงานความคืบหน้า และผูก PR ผ่าน MCP ฉันเปิดแท็บ **คิว** แล้วเห็น session ที่กำลังรันพร้อมแถบขั้นตอนของ `pick-task`, Ticket ในคิวเรียงตาม priority (ใบที่ถูกบล็อกจางและบอกว่ารออะไร), และ PR ที่รอรีวิว
 
-**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 03 — Agent + MCP endpoint + Activity
+**Blocked by:** 02 — Tickets ของระบบ + หน้าระบบ, 03 — Agent + MCP endpoint + Activity, 15 — ย้ายหน้าเว็บมาใช้ Web Awesome
 
 **Status:** ready-for-agent
 
