@@ -29,6 +29,8 @@ export type ConnectAgentInput = {
   role?: unknown;
   scope?: unknown;
   project?: unknown;
+  host?: unknown;
+  dispatch?: unknown;
 };
 
 export type HeartbeatInput = {
@@ -63,6 +65,7 @@ type AgentRow = {
   last_heartbeat: string | null;
   created_at: string;
   revoked_at: string | null;
+  dispatch: string | null;
 };
 
 type ActivityRow = {
@@ -98,6 +101,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
       events: row.events,
       lastHeartbeatAt: row.last_heartbeat,
       createdAt: row.created_at,
+      dispatch: row.dispatch ? JSON.parse(row.dispatch) : null,
     };
   }
 
@@ -123,13 +127,26 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     const role = input.role === undefined ? defaultRole(kind) : oneOf(input.role, AGENT_ROLES, "role");
     const scope = input.scope === undefined ? "read-write" : oneOf(input.scope, AGENT_SCOPES, "scope");
     const project = optionalProject(input.project);
+    const host = input.host === undefined ? "" : optionalText(input.host, "host", 120);
+    const dispatch = optionalDispatch(input.dispatch);
 
     const id = "ag_" + randomBytes(6).toString("hex");
     const token = newToken();
     db.query(
-      `INSERT INTO agents (id, name, kind, role, scope, token_hash, project_code, created_at)
-       VALUES ($id, $name, $kind, $role, $scope, $hash, $project, $createdAt)`,
-    ).run({ id, name, kind, role, scope, hash: hashToken(token), project, createdAt: now().toISOString() });
+      `INSERT INTO agents (id, name, kind, role, scope, token_hash, project_code, host, dispatch, created_at)
+       VALUES ($id, $name, $kind, $role, $scope, $hash, $project, $host, $dispatch, $createdAt)`,
+    ).run({
+      id,
+      name,
+      kind,
+      role,
+      scope,
+      hash: hashToken(token),
+      project,
+      host,
+      dispatch: dispatch && JSON.stringify(dispatch),
+      createdAt: now().toISOString(),
+    });
     return { agent: agentChanged(id), token };
   }
 
@@ -345,6 +362,18 @@ function requireText(value: unknown, field: string, max: number): string {
   if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
   if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
   return value.trim();
+}
+
+/** A dispatch channel is an argv prefix: a non-empty list of strings. */
+function optionalDispatch(value: unknown): string[] | null {
+  if (value === undefined || value === null) return null;
+  const ok =
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 16 &&
+    value.every((s) => typeof s === "string" && s !== "" && s.length <= 500);
+  if (!ok) throw new BoardError("invalid", "dispatch ต้องเป็นรายการคำสั่ง (string) อย่างน้อย 1 ตัว");
+  return value as string[];
 }
 
 function optionalText(value: unknown, field: string, max: number): string {
