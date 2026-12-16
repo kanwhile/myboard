@@ -26,6 +26,7 @@ import {
   renderProjectTodos,
   resyncInbox,
 } from "./inbox.ts";
+import { initNotes, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
 import { initOverview, overviewViews } from "./overview.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
@@ -37,7 +38,7 @@ import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, shortDa
 
 /* ===== State ===== */
 
-type ProjectTab = "tickets" | "timeline" | "agents";
+type ProjectTab = "tickets" | "timeline" | "notes" | "agents";
 type ProjectPage = {
   code: string;
   project?: Project;
@@ -65,6 +66,7 @@ const VIEWS: View[] = [
   overviewViews.attention,
   overviewViews.roadmap,
   ...queueViews,
+  ...notesViews,
   ...agentViews,
 ];
 const DEFAULT_VIEW = "overview";
@@ -260,9 +262,11 @@ function renderProjectPage(code: string): string {
         <wa-tab-group class="min-w-0 page-tabs" active="${page.tab}" aria-label="ส่วนของหน้าระบบ" without-scroll-controls>
           <wa-tab slot="nav" panel="tickets">Tickets<span class="muted count">${page.tickets.length}</span></wa-tab>
           <wa-tab slot="nav" panel="timeline">ไทม์ไลน์<span class="muted count">${page.activity.length}</span></wa-tab>
+          <wa-tab slot="nav" panel="notes">โน้ต<span class="muted count">${projectNotes(p.code).length}</span></wa-tab>
           <wa-tab slot="nav" panel="agents">Agent<span class="muted count">${projectAgents(p.code, page.tickets).length}</span></wa-tab>
           <wa-tab-panel name="tickets">${renderTicketBoard(page.tickets)}</wa-tab-panel>
           <wa-tab-panel name="timeline">${renderTimeline(page.activity)}</wa-tab-panel>
+          <wa-tab-panel name="notes">${renderProjectNotes(p.code)}</wa-tab-panel>
           <wa-tab-panel name="agents">${renderProjectAgents(p.code, page.tickets)}</wa-tab-panel>
         </wa-tab-group>
         <aside class="side">${renderSide(p, page.tickets)}</aside>
@@ -1155,6 +1159,13 @@ initQueue({
   },
 });
 initPlans({ liveRender });
+initNotes({
+  render,
+  liveRender,
+  toast,
+  projects: () => state.projects,
+  here: () => ({ project: projectRoute(), ticket: ticketDialog.open ? openRef : null }),
+});
 connectLive({
   change(change) {
     if (change.toast) toast(change.toast);
@@ -1167,6 +1178,7 @@ connectLive({
     onInboxChange(change);
     onQueueChange(change);
     onPlanChange(change);
+    onNoteChange(change);
   },
   resync() {
     if (state.page) loadProjectPage(state.page.code, true);
@@ -1175,6 +1187,7 @@ connectLive({
     resyncInbox();
     resyncQueue();
     resyncPlans();
+    resyncNotes();
   },
   status: setLive,
 });
