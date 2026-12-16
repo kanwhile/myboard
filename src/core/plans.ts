@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { BoardError, clip, type Board, type ProjectInput } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { AgentKind } from "./agent-domain.ts";
-import type { Ticket } from "./domain.ts";
+import { optionalText, requireText, type Ticket } from "./domain.ts";
 import type { Plan, PlanStatus } from "./plan-domain.ts";
 import type { TicketInput } from "./tickets.ts";
 
@@ -328,15 +328,3 @@ function rejectUnknownKeys(value: Record<string, unknown>, allowed: string[], wh
   if (extra.length) throw new BoardError("invalid", `${what} ไม่รับ ${extra.join(", ")} (รับ: ${allowed.join(", ")})`);
 }
 
-function requireText(value: unknown, field: string, max: number): string {
-  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
-  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
-  return value.trim();
-}
-
-function optionalText(value: unknown, field: string, max: number): string {
-  if (value === undefined || value === null) return "";
-  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
-  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
-  return value.trim();
-}

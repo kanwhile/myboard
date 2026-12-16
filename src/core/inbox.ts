@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { BoardError, type Board } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Agent, AgentKind } from "./agent-domain.ts";
+import { optionalText, requireText } from "./domain.ts";
 import {
   REQUEST_STATUSES,
   REQUEST_TYPE_LABELS,
@@ -327,7 +328,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       }
     }
     const title = requireText(input.title, "title", MAX_TITLE);
-    const detail = input.detail === undefined || input.detail === null ? "" : optionalText(input.detail, "detail");
+    const detail = input.detail === undefined || input.detail === null ? "" : optionalText(input.detail, "detail", MAX_TEXT);
     const where = normalizeWhere(type, input.where);
     const options = normalizeOptions(type, input.options);
     const checklist = normalizeChecklist(type, input.checklist);
@@ -508,14 +509,3 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: s
   return value as T;
 }
 
-function requireText(value: unknown, field: string, max: number): string {
-  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
-  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
-  return value.trim();
-}
-
-function optionalText(value: unknown, field: string): string {
-  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
-  if (value.length > MAX_TEXT) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${MAX_TEXT} ตัวอักษร`);
-  return value.trim();
-}

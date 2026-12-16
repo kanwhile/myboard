@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
+  BoardError,
   HEALTHS,
   PHASES,
   matchesFilter,
@@ -43,16 +44,8 @@ export type ProjectPatch = Partial<Omit<ProjectInput, "code">>;
 /** Longest allowed ระบบ code; Ticket refs are `<code>-<n>`, so keep it short. */
 export const MAX_CODE_LENGTH = 16;
 
-export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden";
-
-export class BoardError extends Error {
-  constructor(
-    readonly kind: BoardErrorKind,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+// BoardError lives in domain.ts (shared input checks need it); re-exported for the adapters.
+export { BoardError, type BoardErrorKind } from "./domain.ts";
 
 export type Board = ReturnType<typeof createBoard>;
 

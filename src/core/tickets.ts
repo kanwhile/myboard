@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { BoardError, clip, type ActivityRecorder } from "./board.ts";
 import {
+  optionalText,
+  requireText,
   PRIORITIES,
   SECTION,
   TICKET_STATUSES,
@@ -203,11 +205,11 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
   function createTicket(code: string, input: TicketInput, actor: Actor = "owner", planId: number | null = null): Ticket {
     const project = projectRow(code);
     const title = requireText(input.title, "title");
-    const detail = optionalText(input.detail, "detail") ?? "";
+    const detail = optionalText(input.detail, "detail");
     const ac = input.ac === undefined ? [] : normalizeAc(input.ac);
     const priority = input.priority === undefined ? DEFAULT_PRIORITY : normalizePriority(input.priority);
     const status = input.status === undefined ? "queued" : normalizeStatus(input.status);
-    const by = optionalText(input.by, "by") ?? "";
+    const by = optionalText(input.by, "by");
 
     return db.transaction(() => {
       const n = project.ticket_seq + 1;
@@ -242,11 +244,11 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
 
     const columns: Record<string, string> = {};
     if (patch.title !== undefined) columns.title = requireText(patch.title, "title");
-    if (patch.detail !== undefined) columns.detail = optionalText(patch.detail, "detail")!;
+    if (patch.detail !== undefined) columns.detail = optionalText(patch.detail, "detail");
     if (patch.ac !== undefined) columns.ac = JSON.stringify(normalizeAc(patch.ac));
     if (patch.priority !== undefined) columns.priority = normalizePriority(patch.priority);
     if (patch.blockedBy !== undefined) columns.blocked_by = JSON.stringify(normalizeBlockedBy(patch.blockedBy, row.ref));
-    if (patch.by !== undefined) columns.assignee = optionalText(patch.by, "by")!;
+    if (patch.by !== undefined) columns.assignee = optionalText(patch.by, "by");
     const status = patch.status === undefined ? undefined : normalizeStatus(patch.status);
     if (status !== undefined) columns.status = status;
 
@@ -401,17 +403,6 @@ function describeTicketEdit(before: TicketRow, columns: Record<string, string>):
     parts.push(`AC ${ac.filter((a) => a.done).length}/${ac.length}`);
   }
   return parts.join(", ");
-}
-
-function requireText(value: unknown, field: string): string {
-  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
-  return value.trim();
-}
-
-function optionalText(value: unknown, field: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
-  return value.trim();
 }
 
 function normalizeAc(value: unknown): AcItem[] {

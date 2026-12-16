@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { BoardError, type Board } from "./board.ts";
-import { HEALTHS, type Health } from "./domain.ts";
+import { HEALTHS, optionalText, requireText, type Health } from "./domain.ts";
 import {
   ACTIVITY_ACTORS,
   AGENT_KINDS,
@@ -382,12 +382,6 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: s
   return value as T;
 }
 
-function requireText(value: unknown, field: string, max: number): string {
-  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
-  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
-  return value.trim();
-}
-
 /** A dispatch channel is an argv prefix: a non-empty list of strings. */
 function optionalDispatch(value: unknown): string[] | null {
   if (value === undefined || value === null) return null;
@@ -400,7 +394,3 @@ function optionalDispatch(value: unknown): string[] | null {
   return value as string[];
 }
 
-function optionalText(value: unknown, field: string, max: number): string {
-  if (value === null || value === "") return "";
-  return requireText(value, field, max);
-}

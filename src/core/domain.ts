@@ -184,3 +184,32 @@ export type QueueView = {
   /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */
   quotaStopped: Ticket[];
 };
+
+/* ===== Errors and input checks shared by every Board Core module ===== */
+
+export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden";
+
+/** A domain rule said no; adapters map `kind` onto their own status codes. */
+export class BoardError extends Error {
+  constructor(
+    readonly kind: BoardErrorKind,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** A required, non-blank string (trimmed), at most `max` characters. */
+export function requireText(value: unknown, field: string, max = Infinity): string {
+  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", `ต้องระบุ ${field}`);
+  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
+  return value.trim();
+}
+
+/** An optional string (trimmed), at most `max` characters; missing or null is "". */
+export function optionalText(value: unknown, field: string, max = Infinity): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
+  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
+  return value.trim();
+}
