@@ -15,6 +15,7 @@ import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgent
 import { connectLive, createRenderGuard } from "./live.ts";
 import { inboxChip, inboxViews, initInbox, onInboxChange, renderInboxKpis, renderProjectTodos, resyncInbox } from "./inbox.ts";
 import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
+import { initQueue, onQueueChange, pickTicket, prPill, queueViews, resyncQueue, stepBar } from "./queue.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -64,6 +65,7 @@ type View = { id: string; label: string; render: () => string; badge?: () => num
 const VIEWS: View[] = [
   { id: "overview", label: "Command Center", render: renderOverview },
   ...inboxViews,
+  ...queueViews,
   ...agentViews,
 ];
 const DEFAULT_VIEW = "overview";
@@ -393,6 +395,8 @@ function renderTicketCard(t: Ticket) {
         <span class="spacer"></span>
         ${t.by ? `<span class="muted">${esc(t.by)}</span>` : ""}
       </div>
+      ${t.pr ? `<div class="ticket-meta">${prPill(t.pr)}</div>` : ""}
+      ${t.status === "in-progress" ? stepBar(t) : ""}
     </article>`;
 }
 
@@ -400,6 +404,7 @@ function renderSide(p: Project, tickets: Ticket[]) {
   const phaseIdx = PHASES.indexOf(p.phase);
   const running = tickets.filter((t) => t.status === "in-progress");
   const inReview = tickets.filter((t) => t.status === "in-review");
+  const merged = tickets.filter((t) => t.pr?.state === "MERGED").length;
   return `
     ${renderProjectTodos(p.code)}
     ${
@@ -429,10 +434,20 @@ function renderSide(p: Project, tickets: Ticket[]) {
       <h3>Git</h3>
       <dl class="git">
         <dt>Repo</dt><dd>${p.links.repo ? `<code>${esc(p.links.repo)}</code>` : "—"}</dd>
-        <dt>กำลังทำ</dt><dd>${running.length ? running.map((t) => `<div class="mono">${esc(t.ref)}</div>`).join("") : "—"}</dd>
-        <dt>รอรีวิว PR</dt><dd>${inReview.length ? inReview.map((t) => `<div class="mono">${esc(t.ref)}</div>`).join("") : "0"}</dd>
+        <dt>กำลังทำ</dt><dd>${running.length ? running.map(gitWork).join("") : "—"}</dd>
+        <dt>รอรีวิว PR</dt><dd>${inReview.length ? inReview.map(gitWork).join("") : "0"}</dd>
+        <dt>Merged</dt><dd>${merged}</dd>
       </dl>
     </section>`;
+}
+
+/** One Ticket's branch, worktree and PR in the Git box. */
+function gitWork(t: Ticket): string {
+  return `<div class="git-work">
+    <div class="git-work-head"><span class="mono"><b>${esc(t.ref)}</b></span>${prPill(t.pr)}</div>
+    ${t.branch ? `<div><code>${esc(t.branch)}</code></div>` : ""}
+    ${t.worktree ? `<div class="muted small">${esc(t.worktree)}</div>` : ""}
+  </div>`;
 }
 
 function statusTone(s: TicketStatus): Tone {
@@ -601,6 +616,12 @@ mainView.addEventListener("drop", (e) => {
   const ticket = state.page?.tickets.find((t) => t.ref === ref);
   const column = COLUMNS.find((c) => c.status === status)!;
   if (!ticket || column.shows.includes(ticket.status)) return;
+  // ต้องทำ → กำลังทำ is "หยิบ Ticket นี้": same rules (not while blocked) and the /pick-task command to copy.
+  if (ticket.status === "queued" && status === "in-progress") {
+    if (ticket.blocked) return toast(`${ref} ยังถูกบล็อก — รอ ${ticket.blockedBy.join(", ")} เสร็จก่อน`, "warning");
+    void pickTicket(ref);
+    return;
+  }
   ticket.status = status; // optimistic; patchTicket re-reads from the server
   render();
   patchTicket(ref, { status }, `ย้าย ${ref} → ${STATUS_LABEL[status]}`);
@@ -651,6 +672,7 @@ function renderTicketDialog() {
         <wa-input label="ผู้วางแผน" value="${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}" readonly></wa-input>
         <wa-input label="ผู้ทำ" data-tfield="by" value="${esc(t.by)}" placeholder="เช่น claude-code"></wa-input>
       </div>
+      ${renderTicketWork(t)}
       <wa-input label="Blocked by (ref คั่นด้วยจุลภาค)" data-tfield="blockedBy" class="code-input" value="${esc(t.blockedBy.join(", "))}" placeholder="เช่น ${esc(t.project)}-1"></wa-input>
       <div class="field">
         <span class="field-label">ประวัติสถานะ</span>
@@ -660,6 +682,28 @@ function renderTicketDialog() {
           .map((h) => `<li>${h.from ? `${STATUS_LABEL[h.from]} → ` : "สร้างเป็น "}${STATUS_LABEL[h.to]} <span class="muted">· ${h.actor === "owner" ? "คุณ" : esc(h.actor)} · ${new Date(h.at).toLocaleString("th-TH")}</span></li>`)
           .join("")}</ol>
       </div>
+    </div>`;
+}
+
+/** pick-task's side of a Ticket in the dialog: pick button, step, branch / worktree / tab / model, PR. */
+function renderTicketWork(t: Ticket): string {
+  const rows = (
+    [
+      ["Branch", t.branch],
+      ["Worktree", t.worktree],
+      ["herdr tab", t.tab],
+      ["บัญชี / โมเดล", t.model],
+    ] as const
+  ).filter(([, v]) => v);
+  const canPick = t.status === "queued" && !t.blocked;
+  if (!canPick && t.status !== "in-progress" && !rows.length && !t.pr) return "";
+  return `
+    <div class="field work-box">
+      <span class="field-label">pick-task</span>
+      ${canPick ? `<div><wa-button size="s" variant="brand" data-pick="${esc(t.ref)}">▶ หยิบ Ticket นี้ <code>/pick-task ${esc(t.ref)}</code></wa-button></div>` : ""}
+      ${t.status === "in-progress" ? stepBar(t) : ""}
+      ${rows.length ? `<dl class="git">${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` : ""}
+      ${t.pr ? `<div>${prPill(t.pr)}</div>` : ""}
     </div>`;
 }
 
@@ -805,6 +849,13 @@ function setLive(online: boolean) {
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => currentView().id });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
+initQueue({
+  render,
+  liveRender,
+  picked: (ticket) => {
+    if (state.page?.code === ticket.project) loadProjectPage(ticket.project);
+  },
+});
 connectLive({
   change(change) {
     if (change.toast) toast(change.toast);
@@ -815,12 +866,14 @@ connectLive({
     if (state.page && change.project === state.page.code) refetchPageSoon(state.page.code);
     onAgentChange(change);
     onInboxChange(change);
+    onQueueChange(change);
   },
   resync() {
     if (state.page) loadProjectPage(state.page.code, true);
     load(true);
     resyncAgents();
     resyncInbox();
+    resyncQueue();
   },
   status: setLive,
 });

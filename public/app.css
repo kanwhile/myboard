@@ -313,3 +313,26 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .checklist { display: flex; flex-direction: column; gap: 4px; }
 .todo-box { overflow: hidden; border-color: color-mix(in srgb, var(--warning) 40%, transparent); }
 .todo-box-title { padding: 12px 14px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--warning); }
+
+/* ===== คิว (ticket 04): pick-task sessions, the queue, PRs in review ===== */
+.fg { color: var(--foreground); }
+.step-bar { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.step-bar wa-progress-bar { --track-height: 6px; }
+.run-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 768px) { .run-grid { grid-template-columns: repeat(2, 1fr); } }
+.run-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.run-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.run-title, .queue-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.run-title { font-size: 14px; }
+.run-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.queue-list { overflow: hidden; }
+.queue-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--card-border); font-size: 12px; }
+.queue-row:first-child { border-top: 0; }
+.queue-row.is-blocked { opacity: 0.55; }
+.ref-link { color: inherit; text-decoration: none; }
+.ref-link:hover { text-decoration: underline; }
+.command-box { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-buttons); background: var(--background); }
+.command-box code { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+.git-work { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.git-work-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.work-box { display: flex; flex-direction: column; gap: 8px; }
