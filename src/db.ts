@@ -23,6 +23,31 @@ const MIGRATIONS: string[] = [
      created_at  TEXT NOT NULL,
      updated_at  TEXT NOT NULL
    )`,
+  `CREATE TABLE agents (
+     id             TEXT PRIMARY KEY,
+     name           TEXT NOT NULL,
+     kind           TEXT NOT NULL,
+     role           TEXT NOT NULL,
+     scope          TEXT NOT NULL,
+     token_hash     TEXT NOT NULL UNIQUE,
+     status         TEXT NOT NULL DEFAULT 'idle',
+     project_code   TEXT,
+     task           TEXT NOT NULL DEFAULT '',
+     host           TEXT NOT NULL DEFAULT '',
+     events         INTEGER NOT NULL DEFAULT 0,
+     last_heartbeat TEXT,
+     created_at     TEXT NOT NULL,
+     revoked_at     TEXT
+   );
+   CREATE TABLE activity (
+     id           INTEGER PRIMARY KEY,
+     at           TEXT NOT NULL,
+     project_code TEXT,
+     actor        TEXT NOT NULL,
+     agent_id     TEXT REFERENCES agents(id),
+     text         TEXT NOT NULL
+   );
+   CREATE INDEX activity_by_project ON activity (project_code, id)`,
 ];
 
 export function openDatabase(path: string): Database {

@@ -1,4 +1,5 @@
 import { HEALTHS, PHASES, type Health, type Phase, type Project } from "../src/core/domain.ts";
+import { agentViews, initAgents } from "./agents.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -33,7 +34,7 @@ const state = {
 
 type View = { id: string; label: string; render: () => string };
 
-const VIEWS: View[] = [{ id: "overview", label: "Command Center", render: renderOverview }];
+const VIEWS: View[] = [{ id: "overview", label: "Command Center", render: renderOverview }, ...agentViews];
 const DEFAULT_VIEW = "overview";
 
 function currentView(): View {
@@ -219,3 +220,4 @@ async function load() {
 
 render();
 load();
+initAgents({ render, toast, projects: () => state.projects, currentViewId: () => currentView().id });

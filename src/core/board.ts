@@ -30,7 +30,7 @@ export type ProjectPatch = Partial<Omit<ProjectInput, "code">>;
 /** Longest allowed ระบบ code; Ticket refs are `<code>-<n>`, so keep it short. */
 export const MAX_CODE_LENGTH = 16;
 
-export type BoardErrorKind = "invalid" | "not-found" | "conflict";
+export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden";
 
 export class BoardError extends Error {
   constructor(

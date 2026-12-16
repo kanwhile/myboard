@@ -4,14 +4,20 @@
 
 **Blocked by:** 01 — Walking skeleton
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] MCP endpoint แบบ Streamable HTTP บน server เดียวกัน รองรับ `initialize`, `tools/list`, `tools/call`
-- [ ] token ต่อ Agent: สร้าง (แสดงค่าครั้งเดียว, เก็บเป็น hash), rotate, revoke และระดับสิทธิ์ อ่านอย่างเดียว / อ่าน+เขียน / เขียนได้แต่เปลี่ยนเฟสหรือปิดงานต้องให้เจ้าของยืนยัน
-- [ ] เรียก MCP โดยไม่มี token, token ที่ revoke แล้ว หรือเขียนด้วย token อ่านอย่างเดียว → ถูกปฏิเสธ
-- [ ] tools: `heartbeat`, `list_projects`, `get_project(code)`, `log_progress(project, text)`, `set_health(project, health, reason)`
-- [ ] Agent มีชื่อ ประเภท บทบาท (วางแผน / ลงมือทำ) สถานะ (กำลังทำงาน · รอคุณ · ว่าง · ออฟไลน์) ระบบ/งานปัจจุบัน heartbeat และจำนวนอัปเดต
-- [ ] หน้า Agents แสดงการ์ด Agent ทุกตัว + ปุ่ม rotate / revoke + รายการ MCP tools
-- [ ] ขั้นตอนเชื่อมต่อ 3 ขั้น พร้อม config สำหรับ OpenBot (Marketplace → Apps → Add MCP server), Claude Code, OpenCode, Codex, Cursor, REST และข้อความ instructions ตามบทบาท (รวมกฎห้ามขอความลับในแชต)
+- [x] MCP endpoint แบบ Streamable HTTP บน server เดียวกัน รองรับ `initialize`, `tools/list`, `tools/call`
+- [x] token ต่อ Agent: สร้าง (แสดงค่าครั้งเดียว, เก็บเป็น hash), rotate, revoke และระดับสิทธิ์ อ่านอย่างเดียว / อ่าน+เขียน / เขียนได้แต่เปลี่ยนเฟสหรือปิดงานต้องให้เจ้าของยืนยัน
+- [x] เรียก MCP โดยไม่มี token, token ที่ revoke แล้ว หรือเขียนด้วย token อ่านอย่างเดียว → ถูกปฏิเสธ
+- [x] tools: `heartbeat`, `list_projects`, `get_project(code)`, `log_progress(project, text)`, `set_health(project, health, reason)`
+- [x] Agent มีชื่อ ประเภท บทบาท (วางแผน / ลงมือทำ) สถานะ (กำลังทำงาน · รอคุณ · ว่าง · ออฟไลน์) ระบบ/งานปัจจุบัน heartbeat และจำนวนอัปเดต
+- [x] หน้า Agents แสดงการ์ด Agent ทุกตัว + ปุ่ม rotate / revoke + รายการ MCP tools
+- [x] ขั้นตอนเชื่อมต่อ 3 ขั้น พร้อม config สำหรับ OpenBot (Marketplace → Apps → Add MCP server), Claude Code, OpenCode, Codex, Cursor, REST และข้อความ instructions ตามบทบาท (รวมกฎห้ามขอความลับในแชต)
 - [ ] ฟีดความเคลื่อนไหวรวม กรองตาม Agent / ฉัน / Git และ Activity ในหน้าระบบ
-- [ ] test ครอบ: auth ทุกกรณี, heartbeat เปลี่ยนสถานะ Agent, `log_progress` ขึ้นใน Activity ของระบบ
+- [x] test ครอบ: auth ทุกกรณี, heartbeat เปลี่ยนสถานะ Agent, `log_progress` ขึ้นใน Activity ของระบบ
+
+## Comments
+
+- 2026-12-16 — Implemented. MCP (Streamable HTTP, JSON responses) at `POST /mcp`: `initialize`, `ping`, `tools/list`, `tools/call`; tools `heartbeat`, `list_projects`, `get_project`, `log_progress`, `set_health`. Bearer token per Agent (`dvb_…`, shown once, stored as SHA-256), rotate `POST /api/agents/:id/rotate`, revoke `DELETE /api/agents/:id`; scopes `read` / `read-write` / `write-confirm`. Missing/unknown/revoked token → HTTP 401; write with a read token → tool error, nothing changes; non-loopback `Origin` → 403. Agents report status via `heartbeat` (working / waiting / idle) and show `offline` after 15 min without one. Activity: `GET /api/activity?actor=agent|me|git&project=CODE`, `POST /api/activity` (owner, or an Agent with its bearer token = the REST config). Page: `#/agents` (cards, rotate / revoke, tool list, 3-step connect with configs for OpenBot / Claude Code / OpenCode / Codex / Cursor / REST, role instructions, live heartbeat check) and `#/activity` (ทั้งหมด / Agent / ฉัน / Git + per-ระบบ filter). Code: `src/core/agents.ts`, `src/core/agent-domain.ts`, `src/http/mcp.ts`, `src/http/agents-rest.ts`, `public/agents.ts`; tests in `test/agents.test.ts` (`bun test`).
+  - Not met here: "Activity ในหน้าระบบ". The ระบบ page comes from ticket 02. The data is ready (`GET /api/activity?project=CODE`; `get_project` returns recent activity; `#/activity` filters by ระบบ). Wire it into the ระบบ page's timeline tab after 02 merges.
+  - Follow-ups: `authorize(agent, "phase-or-close")` already blocks `write-confirm` tokens, but no tool in this ticket changes phase or closes work. Ticket 04 (`set_card_status` → done) must call it and route the change to an owner confirmation. Owner edits over REST do not log Activity yet; ticket 02 should log Ticket changes through `desk.recordActivity` (the `activity` table). Nothing writes `actor=git` yet. Live push (SSE) is ticket 08; until then the Agents page polls every 15 s.

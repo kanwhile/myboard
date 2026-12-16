@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import pkg from "../package.json";
+import { callTool, connectAgent } from "./agent-helpers.ts";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 
 let board: TestBoard;
@@ -20,6 +21,20 @@ test("health reports the board version, schema version and connected Agents", as
   expect(health.schemaVersion).toBeGreaterThanOrEqual(1);
   expect(health.agentsConnected).toBe(0);
   expect(health.pid).toBe(process.pid);
+});
+
+test("health counts Agents that have a live heartbeat and are not revoked", async () => {
+  board = await startTestBoard();
+  const live = await connectAgent(board, { name: "Claude Code" });
+  await connectAgent(board, { name: "never sent a heartbeat" });
+  const revoked = await connectAgent(board, { name: "revoked" });
+  await callTool(board, live.token, "heartbeat", {});
+  await callTool(board, revoked.token, "heartbeat", {});
+  await fetch(`${board.url}/api/agents/${revoked.id}`, { method: "DELETE" });
+
+  const health = await (await board.get("/api/health")).json();
+
+  expect(health.agentsConnected).toBe(1);
 });
 
 test("the schema version survives a restart on the same database", async () => {
