@@ -20,20 +20,18 @@ import { taskQueueConfig } from "./task-queue-config.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
- * Everything else — approving drafts, answering unclear, re-queueing — is the owner's.
+ * Everything else — approving drafts, answering unclear, re-queueing, closing — is the owner's.
+ * `in-review → done` happens only when the owner approves the "รีวิวและ merge PR" todo.
  */
 export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
   draft: [],
   queued: ["in-progress"],
   "in-progress": ["in-review", "unclear"],
-  "in-review": ["done"],
+  "in-review": [],
   // pick-task writes `## รอเจ้าของตัดสิน` during self-review and still opens its PR.
   unclear: ["in-review"],
   done: [],
 };
-
-/** `source` of the approve todo filed when a write-confirm Agent asks to close a Ticket. */
-const CONFIRM_DONE = "set_card_status:done";
 
 /** `source` of the "รีวิวและ merge PR" todo filed for a Ticket in review. */
 const REVIEW_PR = "review-pr";
@@ -75,8 +73,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
   /**
    * `set_card_status`: an Agent moves a Ticket, only along AGENT_MOVES.
    * Picking up (→ in-progress) is refused while the Ticket is blocked.
-   * Closing (→ done) is `phase-or-close`: a `write-confirm` token gets an
-   * approve todo instead, and the Ticket closes when the owner approves it.
+   * No Agent move reaches `done`: the owner closes a Ticket by approving its PR review.
    */
   function setCardStatus(agentId: string, ref: unknown, status: unknown) {
     const agent = desk.getAgent(agentId);
@@ -96,17 +93,6 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       const waiting = card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
       throw new BoardError("conflict", `${card.ref} ยังถูกบล็อก — รอ ${waiting.join(", ")} เสร็จก่อน`);
     }
-    if (to === "done" && needsConfirmation(agent)) {
-      const confirmation = inbox.requestConfirmation(agent.id, {
-        project: card.project,
-        ticket: card.ref,
-        title: `ยืนยันปิด ${card.ref} ${card.title}`,
-        detail: `${agent.name} ขอย้าย ${card.ref} เป็น done — token นี้ปิดงานได้เมื่อเจ้าของยืนยันเท่านั้น`,
-        source: CONFIRM_DONE,
-      });
-      return { card, confirmation };
-    }
-
     const patch: { status: typeof to; by?: string } = { status: to };
     if (to === "in-progress" && !card.by) patch.by = agent.name;
     const moved = board.updateTicket(card.ref, patch, agent.name);
@@ -149,26 +135,6 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "CHANGES_REQUESTED" } });
       board.appendTicketSection(card.ref, SECTION.changes, `PR #${card.pr.number}: ${request.answer ?? ""}`, "owner");
       desk.recordActivity({ project: card.project, text: `${card.ref} PR #${card.pr.number} → CHANGES_REQUESTED` });
-    }
-  });
-
-  /** `phase-or-close` is allowed outright, needs the owner, or is refused (read-only, checked earlier). */
-  function needsConfirmation(agent: Agent): boolean {
-    try {
-      desk.authorize(agent, "phase-or-close");
-      return false;
-    } catch (err) {
-      if (err instanceof BoardError && err.kind === "forbidden" && agent.scope === "write-confirm") return true;
-      throw err;
-    }
-  }
-
-  // The owner approved a close the Agent asked for.
-  inbox.onResolved((request) => {
-    if (request.source !== CONFIRM_DONE || !request.ticket) return;
-    if (request.answer !== REQUEST_TYPE_LABELS.approve.done) return; // asked for changes instead
-    if (board.getTicket(request.ticket).status === "in-review") {
-      board.updateTicket(request.ticket, { status: "done" }, "owner");
     }
   });
 

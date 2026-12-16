@@ -223,19 +223,8 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
   }
 
   /**
-   * The board itself asks the owner to approve something an Agent may not do
-   * alone (scope `write-confirm`). One open request per `source` + Ticket.
-   */
-  function requestConfirmation(
-    agentId: string,
-    input: { project: string; ticket: string; title: string; detail: string; source: string },
-  ): InboxRequest {
-    return fileForAgent(agentId, { ...input, type: "approve", once: true });
-  }
-
-  /**
    * Board Core files a todo on an Agent's behalf, from something the Agent did
-   * (a write-back heading, a PR in review, a close it may not do alone).
+   * (a write-back heading, a PR in review).
    * `source` says where it came from; `once` keeps one open todo per source + Ticket.
    * Input is built by Board Core, not taken from the Agent as is.
    */
@@ -371,7 +360,6 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     addOwnTodo,
     resolve,
     checkItem,
-    requestConfirmation,
     fileForAgent,
     openForTicket,
     onResolved,
