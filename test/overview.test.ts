@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { openEventStream, type EventStream, type SseMessage } from "./sse-helpers.ts";
 
 let board: TestBoard;
+let stream: EventStream | undefined;
 
 afterEach(async () => {
+  stream?.close();
+  stream = undefined;
   await board?.stop();
 });
 
@@ -105,9 +109,49 @@ describe("Attention quick actions", () => {
     expect(await activityTexts("STUCK")).toContain("ปลดล็อกเป็น On Track · เคลียร์ Blocker แล้ว");
   });
 
+  test("Check-in and ปลดล็อก reach open pages live", async () => {
+    board = await startTestBoard();
+    await board.post("/api/projects", { code: "STUCK", name: "Stuck", health: "Blocked", blocker: "x" });
+    stream = await openEventStream(board);
+    const updated = (m: SseMessage) => m.event === "change" && m.data?.type === "project.updated";
+
+    await board.post("/api/projects/STUCK/checkin", {});
+    expect((await stream.next(updated)).data).toMatchObject({ project: "STUCK", data: { health: "Blocked" } });
+
+    await board.post("/api/projects/STUCK/unblock", {});
+    expect((await stream.next(updated)).data).toMatchObject({ project: "STUCK", data: { health: "On Track" } });
+  });
+
   test("Check-in or ปลดล็อก on a ระบบ that does not exist is a 404", async () => {
     board = await startTestBoard();
     expect((await board.post("/api/projects/NOPE/checkin", {})).status).toBe(404);
     expect((await board.post("/api/projects/NOPE/unblock", {})).status).toBe(404);
+  });
+});
+
+describe("Attention with filters", () => {
+  test("Attention takes the same search and filters as the ระบบ list", async () => {
+    board = await startTestBoard();
+    await board.post("/api/projects", { code: "PAY-GW", name: "Payment", health: "Blocked", blocker: "รอ VPN" });
+    await board.post("/api/projects", { code: "HR-TIME", name: "HR", health: "At Risk", phase: "Testing / UAT" });
+    await board.post("/api/projects", { code: "FINE", name: "Fine" });
+
+    expect((await attention()).map((p) => p.code)).toEqual(["PAY-GW", "HR-TIME"]);
+    expect((await attention("?q=vpn")).map((p) => p.code)).toEqual(["PAY-GW"]);
+    expect((await attention(`?phase=${encodeURIComponent("Testing / UAT")}`)).map((p) => p.code)).toEqual(["HR-TIME"]);
+    expect((await board.get("/api/attention?health=Fine")).status).toBe(400);
+  });
+});
+
+describe("Phase Pipeline", () => {
+  test("moving a ระบบ to another phase is saved and logged in its Activity", async () => {
+    board = await startTestBoard();
+    await board.post("/api/projects", { code: "PAY-GW", name: "Payment", phase: "Design / Architecture" });
+
+    const res = await board.patch("/api/projects/PAY-GW", { phase: "In Development" });
+
+    expect(res.status).toBe(200);
+    expect(await codes(`/api/projects?phase=${encodeURIComponent("In Development")}`)).toEqual(["PAY-GW"]);
+    expect(await activityTexts("PAY-GW")).toContain("เปลี่ยนเฟสเป็น In Development");
   });
 });
