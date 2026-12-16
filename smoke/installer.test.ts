@@ -223,6 +223,22 @@ test("remote is off by default; enable pushes to the mirror, status shows the la
   }
 });
 
+test("seed fills an empty database but refuses one that already has ระบบ unless --force", async () => {
+  const db = join(work, "seed-check.sqlite");
+
+  const first = await devboard(["seed"], { DEVBOARD_DB: db });
+  expect(first.code).toBe(0);
+  expect(first.out).toContain("seeded:");
+
+  const again = await devboard(["seed"], { DEVBOARD_DB: db });
+  expect(again.code).toBe(1);
+  expect(again.err).toContain("--force");
+
+  const forced = await devboard(["seed", "--force"], { DEVBOARD_DB: db });
+  expect(forced.code).toBe(0);
+  expect(forced.out).toContain("seed: nothing to add");
+});
+
 test("update compares with Releases, backs up the database, replaces the binary and keeps data", async () => {
   const res = await devboard(["update"], { DEVBOARD_RELEASE_URL: release!.url.href.replace(/\/$/, "") });
 

@@ -29,6 +29,7 @@ const HELP = `devboard ${VERSION} — Dev Command Center
   devboard remote status       ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
   devboard version
   devboard serve [--seed]      รัน server (ที่ service เรียก)
+  devboard seed [--force]      ใส่ระบบตัวอย่าง (ฐานข้อมูลที่มีระบบแล้วต้องใช้ --force)
   devboard setup               ตั้งค่าหลังติดตั้ง (install.sh เรียก)
 `;
 
@@ -40,7 +41,7 @@ try {
       cli.serve(args);
       break;
     case "seed":
-      cli.seed();
+      cli.seed(args);
       break;
     case "setup":
       await cli.setup();

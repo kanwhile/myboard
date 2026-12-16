@@ -47,7 +47,14 @@ export function serve(args: string[]) {
   const dbPath = resolve(process.env.DEVBOARD_DB ?? paths.dbPath);
   const port = Number(process.env.DEVBOARD_PORT ?? readConfig(paths).port ?? DEFAULT_PORT);
 
-  if (args.includes("--seed")) seed(dbPath);
+  if (args.includes("--seed")) {
+    try {
+      seed(args, dbPath);
+    } catch (err) {
+      if (!(err instanceof CliError)) throw err;
+      console.warn(`devboard: ไม่ใส่ข้อมูลตัวอย่าง — ${err.message}`);
+    }
+  }
 
   const server = startServer({ dbPath, port });
   console.log(`Dev Command Center ${VERSION} → ${server.url}  (db: ${dbPath})`);
@@ -60,11 +67,23 @@ export function serve(args: string[]) {
   }
 }
 
-export function seed(dbPath = resolve(process.env.DEVBOARD_DB ?? resolvePaths().dbPath)) {
+/**
+ * `devboard seed [--force]`: sample ระบบ for trying the board out. A database
+ * that already has ระบบ is real work; sample data would mix into it, so that
+ * needs --force (samples whose code already exists are skipped either way).
+ */
+export function seed(args: string[] = [], dbPath = resolve(process.env.DEVBOARD_DB ?? resolvePaths().dbPath)) {
   const db = openDatabase(dbPath);
-  const added = seedBoard(db);
-  db.close();
-  console.log(added.length ? `seeded: ${added.join(", ")}` : "seed: nothing to add");
+  try {
+    const count = (db.query("SELECT COUNT(*) AS n FROM projects").get() as { n: number }).n;
+    if (count > 0 && !args.includes("--force")) {
+      throw new CliError(`ฐานข้อมูลมีระบบอยู่แล้ว ${count} ระบบ — ข้อมูลตัวอย่างจะปนกับงานจริง ถ้าตั้งใจให้ใช้ --force (${dbPath})`);
+    }
+    const added = seedBoard(db);
+    console.log(added.length ? `seeded: ${added.join(", ")}` : "seed: nothing to add");
+  } finally {
+    db.close();
+  }
 }
 
 // --- setup (run by install.sh) ------------------------------------------------------

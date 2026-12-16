@@ -51,6 +51,8 @@ devboard remote disable       หยุดส่งและสั่งลบ�
 devboard remote status        ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
 devboard version
 devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
+devboard seed [--force]       ใส่ระบบตัวอย่าง — ฐานข้อมูลที่มีระบบอยู่แล้วต้องใส่ --force
+devboard setup                ตั้งค่าหลังติดตั้ง (install.sh เรียกเอง)
 ```
 
 ### ดู todo จากมือถือ (กระจกอ่านอย่างเดียว)
@@ -65,7 +67,7 @@ schema ของ SQLite มีเลขเวอร์ชัน (`PRAGMA user_ve
 ```sh
 bun install
 bun start            # = devboard serve (ข้อมูลในโฟลเดอร์ข้อมูลของผู้ใช้ หรือ DEVBOARD_DB=…)
-bun run seed         # ใส่ระบบตัวอย่าง
+bun run seed         # ใส่ระบบตัวอย่าง (ฐานข้อมูลที่มีระบบแล้ว: bun run seed --force)
 bun test             # test ผ่าน HTTP + SQLite ชั่วคราว
 bun run test:mirror  # test ของ Todo Mirror บน runtime ของ Workers ในเครื่อง (ต้อง cd mirror && bun install ก่อน)
 bun run typecheck
