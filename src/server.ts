@@ -66,7 +66,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...agentRoutes(desk),
         ...inboxRoutes(inbox, attention),
         ...planRoutes(plans),
-        ...mcpRoutes(board, desk, inbox, tracker, plans),
+        ...mcpRoutes({ board, desk, inbox, tracker, plans }),
         ...trackerRoutes(tracker),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),

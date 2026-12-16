@@ -69,10 +69,7 @@ export const TOOLS: ToolDef[] = [
     description: "อ่านรายละเอียดระบบหนึ่งตามรหัส พร้อม Activity ล่าสุดของระบบนั้น",
     inputSchema: { type: "object", properties: { code: codeArg }, required: ["code"] },
     readOnly: true,
-    run: (args, { board, desk }) => {
-      const project = board.getProject(String(args.code ?? ""));
-      return { project, activity: desk.listActivity({ project: project.code, limit: 20 }) };
-    },
+    run: (args, { desk }) => desk.projectWithActivity(args.code),
   },
   {
     name: "log_progress",
@@ -115,10 +112,13 @@ export function toolCatalogue() {
 type JsonRpcId = string | number | null;
 type JsonRpcMessage = { jsonrpc?: unknown; id?: JsonRpcId; method?: unknown; params?: any };
 
-export function mcpRoutes(board: Board, desk: AgentDesk, inbox: Inbox, tracker: Tracker, plans: Plans) {
+/** Board Core services the MCP tools call. */
+export type McpServices = Omit<ToolContext, "agent">;
+
+export function mcpRoutes(services: McpServices) {
   return {
     "/mcp": {
-      POST: (req: Request) => handleMcp(req, { board, desk, inbox, tracker, plans }),
+      POST: (req: Request) => handleMcp(req, services),
       // No server-initiated stream; clients fall back to plain POST.
       GET: () => new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } }),
       DELETE: () => new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } }),
@@ -126,7 +126,7 @@ export function mcpRoutes(board: Board, desk: AgentDesk, inbox: Inbox, tracker: 
   };
 }
 
-async function handleMcp(req: Request, deps: Omit<ToolContext, "agent">): Promise<Response> {
+async function handleMcp(req: Request, deps: McpServices): Promise<Response> {
   const { desk } = deps;
   // Origin / Host are checked by the loopback guard (guard.ts) before we get here.
 

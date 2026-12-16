@@ -53,11 +53,8 @@ export function agentRoutes(desk: AgentDesk) {
       POST: (req: Request) =>
         handle(async () => {
           const body = await readJson(req);
-          const token = bearer(req);
-          const activity =
-            token || req.headers.has("authorization")
-              ? desk.logProgress(desk.authenticate(token).id, body.project, body.text)
-              : desk.recordActivity({ actor: body.actor, project: body.project, text: body.text });
+          const credentials = { presented: req.headers.has("authorization"), token: bearer(req) };
+          const activity = desk.postActivity(credentials, { actor: body.actor, project: body.project, text: body.text });
           return Response.json({ activity }, { status: 201 });
         }),
     },

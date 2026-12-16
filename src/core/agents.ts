@@ -269,6 +269,27 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
   }
 
   /**
+   * `POST /api/activity`: who wrote the line? Anyone presenting credentials is
+   * an Agent and must authenticate (a bad token is refused, never downgraded
+   * to the owner); without credentials it is the owner's own note.
+   */
+  function postActivity(
+    credentials: { presented: boolean; token: string | null },
+    input: { actor?: unknown; project?: unknown; text?: unknown },
+  ): ActivityEntry {
+    if (credentials.presented || credentials.token) {
+      return logProgress(authenticate(credentials.token).id, input.project, input.text);
+    }
+    return recordActivity(input);
+  }
+
+  /** `get_project`: one ระบบ with its latest Activity. */
+  function projectWithActivity(code: unknown, limit = 20) {
+    const project = board.getProject(String(code ?? ""));
+    return { project, activity: listActivity({ project: project.code, limit }) };
+  }
+
+  /**
    * The board logs what it did for an Agent (e.g. waking it, ticket 09). The
    * owner's action caused it, so it is the owner's line, tied to the Agent.
    */
@@ -341,6 +362,8 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     logProgress,
     setHealth,
     recordActivity,
+    postActivity,
+    projectWithActivity,
     recordWake,
     listActivity,
   };
