@@ -8,7 +8,7 @@
 - การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว · 0004 Web Awesome เป็น UI kit)
 - Tickets: `.scratch/dev-command-center/issues/01…15` — ดูสถานะที่บรรทัด `Status:` ของแต่ละไฟล์ และทำตาม Blocked by
 - รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck` · `bun run build` (binary → `dist/`) · `bun run smoke` (installer + CLI, ticket 12)
-- **UI kit**: component ใหม่ในหน้าเว็บต้องใช้ Web Awesome (bundle ในตัว ห้ามโหลดจาก CDN, ธีมตาม `DESIGN.md`) — CSS เขียนเองเฉพาะ layout และสิ่งที่ kit ไม่มี (ADR-0004)
+- **UI kit**: component ใหม่ในหน้าเว็บต้องใช้ Web Awesome (bundle ในตัว ห้ามโหลดจาก CDN, ธีมตาม `DESIGN.md`) — CSS เขียนเองเฉพาะ layout และสิ่งที่ kit ไม่มี (ADR-0004) · import component และ helper (`pill`, `toast`, `ask`, `optionValue`) จาก `public/kit.ts` ธีมอยู่ที่ `public/theme.css` — วิธีใช้ดู Comments ของ ticket 15
 - โครง: Board Core `src/core/` (กฎโดเมนทั้งหมด) · REST `src/http/rest.ts` (ตัวแปลงบาง ๆ) · หน้าเว็บ `public/` · test ผ่าน HTTP เท่านั้น `test/`
 
 ## Agent skills
