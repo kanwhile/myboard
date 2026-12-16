@@ -1,3 +1,4 @@
+import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
 
@@ -9,9 +10,10 @@ import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../sr
 
 export type InboxContext = {
   render(): void;
+  /** Re-render for a pushed change; waits while the owner is typing. */
+  liveRender(): void;
   toast(message: string): void;
   projects(): Project[];
-  currentViewId(): string;
 };
 
 type Summary = { open: number; blocking: number; byProject: Record<string, { open: number; blocking: number }> };
@@ -45,7 +47,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-async function refresh() {
+async function refresh(live = false) {
   try {
     const [summary, { requests }, { projects }] = await Promise.all([
       api<Summary>("/api/requests/summary"),
@@ -59,7 +61,8 @@ async function refresh() {
   } catch (err) {
     state.error = err instanceof Error ? err.message : String(err);
   }
-  ctx.render();
+  if (live) ctx.liveRender();
+  else ctx.render();
 }
 
 export function initInbox(context: InboxContext) {
@@ -67,16 +70,23 @@ export function initInbox(context: InboxContext) {
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
   document.addEventListener("submit", onSubmit);
-  window.addEventListener("hashchange", refresh);
-  setInterval(() => {
-    if (!document.hidden && !document.querySelector("dialog[open]") && !isTyping()) refresh();
-  }, 15_000);
   refresh();
 }
 
-function isTyping() {
-  const el = document.activeElement;
-  return !!el && el.closest("[data-inbox-form]") !== null;
+/**
+ * Todos arrive live. ระบบ changes matter too: Attention depends on health and
+ * "นิ่ง". One write can push several changes, so refetch once, shortly after.
+ */
+let refetch: ReturnType<typeof setTimeout> | undefined;
+export function onInboxChange(change: PublishedChange) {
+  if (!change.type.startsWith("todo.") && !change.type.startsWith("project.")) return;
+  clearTimeout(refetch);
+  refetch = setTimeout(() => refresh(true), 50);
+}
+
+/** Reconnected after a drop: refetch everything shown. */
+export function resyncInbox() {
+  refresh(true);
 }
 
 /* ===== Pieces other views embed ===== */

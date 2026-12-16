@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
+import { openEventStream, type EventStream, type SseMessage } from "./sse-helpers.ts";
 
 let board: TestBoard;
 
@@ -348,5 +349,61 @@ describe("closing a todo", () => {
 
     await board.post(`/api/requests/${id}/resolve`, {});
     expect((await board.post(`/api/requests/${id}/resolve`, {})).status).toBe(409);
+  });
+});
+
+describe("live updates for todos", () => {
+  const change = (type: string) => (m: SseMessage) => m.event === "change" && m.data?.type === type;
+  let stream: EventStream | undefined;
+
+  afterEach(() => {
+    stream?.close();
+    stream = undefined;
+  });
+
+  test("a new todo reaches open pages with a toast", async () => {
+    const { token } = await boardWithAgent();
+    stream = await openEventStream(board);
+
+    await callTool(board, token, "request_from_me", secretRequest);
+
+    const msg = await stream.next(change("todo.created"));
+    expect(msg.data).toMatchObject({
+      project: "PAY-GW",
+      toast: "🙋 OpenBot ฝาก todo: ใส่ BANK_SANDBOX_API_KEY ใน .env",
+      data: { title: "ใส่ BANK_SANDBOX_API_KEY ใน .env", status: "open" },
+    });
+    expect((await stream.next(change("agent.changed"))).data.data).toMatchObject({
+      task: "รอคุณ: ใส่ BANK_SANDBOX_API_KEY ใน .env",
+    });
+  });
+
+  test("closing a todo pushes it and the Agent going back to work", async () => {
+    const { token } = await boardWithAgent();
+    await callTool(board, token, "heartbeat", { status: "working" });
+    const { id } = (await callTool(board, token, "request_from_me", secretRequest)).structuredContent.request;
+    stream = await openEventStream(board);
+
+    await board.post(`/api/requests/${id}/resolve`, {});
+
+    expect((await stream.next(change("todo.resolved"))).data.data).toMatchObject({ id, status: "done" });
+    expect((await stream.next(change("agent.changed"))).data.data).toMatchObject({ status: "working" });
+  });
+
+  test("ticking one checklist item pushes the updated todo", async () => {
+    const { token } = await boardWithAgent();
+    const { id } = (
+      await callTool(board, token, "request_from_me", {
+        type: "manual",
+        project: "PAY-GW",
+        title: "ตั้งค่า",
+        checklist: ["ขั้นแรก", "ขั้นสอง"],
+      })
+    ).structuredContent.request;
+    stream = await openEventStream(board);
+
+    await board.post(`/api/requests/${id}/checklist/0`, { done: true });
+
+    expect((await stream.next(change("todo.updated"))).data.data).toMatchObject({ id, status: "open" });
   });
 });

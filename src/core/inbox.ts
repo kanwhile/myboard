@@ -100,15 +100,24 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     const fields = normalize(input, { projectRequired: true });
     const id = insert({ ...fields, agentId: agent.id });
     desk.logProgress(agent.id, fields.project, `🙋 ฝาก todo: ${fields.title}`);
+    const request = get(id);
+    board.changes.publish({
+      type: "todo.created",
+      project: request.project,
+      data: request,
+      toast: `🙋 ${agent.name} ฝาก todo: ${request.title}`,
+    });
     if (fields.blocking) desk.setWorkState(agent.id, "waiting", `รอคุณ: ${fields.title}`);
-    return get(id);
+    return request;
   }
 
   /** The owner jots down a todo of their own (default: ทำแทน, never blocking). */
   function addOwnTodo(input: RequestInput): InboxRequest {
     const fields = normalize({ type: "manual", ...input }, { projectRequired: false });
     if (input.blocking === true) throw new BoardError("invalid", "todo ของเจ้าของไม่มี Agent รอ (blocking ใช้ไม่ได้)");
-    return get(insert({ ...fields, agentId: null }));
+    const request = get(insert({ ...fields, agentId: null }));
+    board.changes.publish({ type: "todo.created", project: request.project, data: request });
+    return request;
   }
 
   /**
@@ -164,7 +173,9 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     const checklist = request.checklist.map((c, i) => (i === index ? { ...c, done: body.done as boolean } : c));
     setChecklist(request.id, checklist);
     if (checklist.every((c) => c.done)) return close(get(request.id), REQUEST_TYPE_LABELS.manual.done);
-    return { request: get(request.id), agent: null };
+    const updated = get(request.id);
+    board.changes.publish({ type: "todo.updated", project: updated.project, data: updated });
+    return { request: updated, agent: null };
   }
 
   function requireOpen(id: unknown): InboxRequest {
@@ -186,6 +197,8 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     );
     if (request.project) board.updateProject(request.project, {});
     desk.recordActivity({ actor: "me", project: request.project, text: `✓ ${request.title} → ${answer}` });
+    const closed = get(request.id);
+    board.changes.publish({ type: "todo.resolved", project: closed.project, data: closed });
 
     let agent: Agent | null = null;
     if (request.blocking && request.agent) {
@@ -199,7 +212,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
         agent = desk.setWorkState(request.agent.id, "working", `ทำต่อหลัง: ${request.title}`);
       }
     }
-    return { request: get(request.id), agent };
+    return { request: closed, agent };
   }
 
   type Fields = ReturnType<typeof normalize>;

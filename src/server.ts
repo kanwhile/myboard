@@ -5,8 +5,10 @@ import { createAttention } from "./core/attention.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
 import { inboxRoutes } from "./http/inbox-rest.ts";
+import { createEventHub } from "./http/events.ts";
 import { mcpRoutes } from "./http/mcp.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
+import { systemRoutes } from "./http/system.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -28,10 +30,12 @@ export type RunningServer = {
 
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
-  const board = createBoard(db, options.now);
+  // Owner edits land in the shared Activity feed; `desk` exists by the time an edit happens.
+  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry));
   const desk = createAgentDesk(db, board, options.now);
   const inbox = createInbox(db, board, desk, options.now);
   const attention = createAttention(board, inbox);
+  const events = createEventHub(board.changes);
 
   const server = Bun.serve({
     hostname: HOSTNAME,
@@ -44,6 +48,8 @@ export function startServer(options: ServerOptions): RunningServer {
       ...agentRoutes(desk),
       ...inboxRoutes(inbox, attention),
       ...mcpRoutes(board, desk, inbox),
+      ...systemRoutes(db, desk, options.dbPath),
+      ...events.routes,
       "/api/*": apiNotFound,
     },
     fetch: () => new Response("Not found", { status: 404 }),
@@ -53,6 +59,7 @@ export function startServer(options: ServerOptions): RunningServer {
     url: `http://${HOSTNAME}:${server.port}`,
     port: server.port!,
     async stop() {
+      events.closeAll();
       await server.stop(true);
       db.close();
     },

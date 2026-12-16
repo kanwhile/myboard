@@ -130,7 +130,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
       `INSERT INTO agents (id, name, kind, role, scope, token_hash, project_code, created_at)
        VALUES ($id, $name, $kind, $role, $scope, $hash, $project, $createdAt)`,
     ).run({ id, name, kind, role, scope, hash: hashToken(token), project, createdAt: now().toISOString() });
-    return { agent: getAgent(id), token };
+    return { agent: agentChanged(id), token };
   }
 
   /** Replace an Agent's token; the old one stops working immediately. */
@@ -138,13 +138,21 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     const row = findRow(id);
     const token = newToken();
     db.query("UPDATE agents SET token_hash = ? WHERE id = ?").run(hashToken(token), row.id);
-    return { agent: toAgent(row), token };
+    return { agent: agentChanged(row.id), token };
   }
 
   /** Revoke an Agent: its token stops working and it leaves the Agents page. Its Activity stays. */
   function revokeAgent(id: string): void {
     const row = findRow(id);
     db.query("UPDATE agents SET revoked_at = ? WHERE id = ?").run(now().toISOString(), row.id);
+    board.changes.publish({ type: "agent.removed", project: row.project_code, data: { id: row.id } });
+  }
+
+  /** Read an Agent after a write and tell open pages about it. */
+  function agentChanged(id: string): Agent {
+    const agent = getAgent(id);
+    board.changes.publish({ type: "agent.changed", project: agent.project, data: agent });
+    return agent;
   }
 
   /** Resolve a bearer token to its Agent, or reject. */
@@ -190,7 +198,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
       task: task ?? row.task,
       host: host ?? row.host,
     });
-    return getAgent(row.id);
+    return agentChanged(row.id);
   }
 
   /** An Agent reports progress on a ระบบ; it lands in that ระบบ's Activity. */
@@ -217,7 +225,9 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
 
   function recordAgentUpdate(agent: Agent, projectCode: string, text: string): ActivityEntry {
     db.query("UPDATE agents SET events = events + 1 WHERE id = ?").run(agent.id);
-    return insertActivity("agent", projectCode, agent.id, text);
+    const entry = insertActivity("agent", projectCode, agent.id, text);
+    agentChanged(agent.id); // its update count moved
+    return entry;
   }
 
   /** The owner (or a git hook) adds an entry. */
@@ -231,7 +241,9 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     const result = db
       .query("INSERT INTO activity (at, project_code, actor, agent_id, text) VALUES (?, ?, ?, ?, ?)")
       .run(now().toISOString(), project, actor, agentId, text);
-    return getActivity(Number(result.lastInsertRowid));
+    const entry = getActivity(Number(result.lastInsertRowid));
+    board.changes.publish({ type: "activity.added", project, data: entry });
+    return entry;
   }
 
   function getActivity(id: number): ActivityEntry {
@@ -267,7 +279,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
   function setWorkState(agentId: string, status: ReportableStatus, task: string): Agent {
     const row = findRow(agentId);
     db.query("UPDATE agents SET status = ?, task = ? WHERE id = ?").run(status, task.slice(0, 200), row.id);
-    return getAgent(row.id);
+    return agentChanged(row.id);
   }
 
   function optionalProject(value: unknown): string | null {

@@ -48,6 +48,31 @@ const MIGRATIONS: string[] = [
      text         TEXT NOT NULL
    );
    CREATE INDEX activity_by_project ON activity (project_code, id)`,
+  // Ticket refs are `<code>-<n>`; n comes from this per-ระบบ counter so a ref is never reused.
+  `ALTER TABLE projects ADD COLUMN ticket_seq INTEGER NOT NULL DEFAULT 0`,
+  `CREATE TABLE tickets (
+     id          INTEGER PRIMARY KEY,
+     project_id  INTEGER NOT NULL REFERENCES projects(id),
+     ref         TEXT NOT NULL UNIQUE,
+     title       TEXT NOT NULL,
+     detail      TEXT NOT NULL DEFAULT '',
+     ac          TEXT NOT NULL DEFAULT '[]',
+     priority    TEXT NOT NULL,
+     blocked_by  TEXT NOT NULL DEFAULT '[]',
+     status      TEXT NOT NULL,
+     planned_by  TEXT NOT NULL DEFAULT '',
+     assignee    TEXT NOT NULL DEFAULT '',
+     created_at  TEXT NOT NULL,
+     updated_at  TEXT NOT NULL
+   )`,
+  `CREATE TABLE ticket_events (
+     id          INTEGER PRIMARY KEY,
+     ticket_id   INTEGER NOT NULL REFERENCES tickets(id),
+     at          TEXT NOT NULL,
+     actor       TEXT NOT NULL,
+     from_status TEXT,
+     to_status   TEXT NOT NULL
+   )`,
   // รอคุณ (Inbox). No column ever holds a secret value — see ticket 06.
   `CREATE TABLE requests (
      id             INTEGER PRIMARY KEY,

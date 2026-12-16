@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { HEALTHS, PHASES, type Health, type Links, type Phase, type Project } from "./domain.ts";
+import { HEALTHS, PHASES, type Actor, type Health, type Links, type Phase, type Project, type Ticket } from "./domain.ts";
+import { createTicketRules } from "./tickets.ts";
+import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
 /**
  * Board Core — the one module that owns the domain rules.
@@ -61,7 +63,21 @@ type ProjectRow = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function createBoard(db: Database, now: () => Date = () => new Date()) {
+/**
+ * Where the board writes the owner's edits so they show in the ระบบ's Activity.
+ * The server wires this to the Agent desk's `recordActivity`.
+ */
+export type ActivityRecorder = (entry: { project: string; text: string }) => void;
+
+export function createBoard(
+  db: Database,
+  now: () => Date = () => new Date(),
+  recordActivity: ActivityRecorder = () => {},
+  /** Every write publishes here; see changes.ts. */
+  changes: ChangeFeed = createChangeFeed(now),
+) {
+  const tickets = createTicketRules(db, now, recordActivity);
+
   function toProject(row: ProjectRow): Project {
     const daysSinceUpdate = Math.max(
       0,
@@ -83,6 +99,7 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       updatedAt: row.updated_at,
       daysSinceUpdate,
       stale: daysSinceUpdate >= STALE_AFTER_DAYS && !NEVER_STALE.includes(row.phase),
+      tickets: tickets.summarize(row.code),
     };
   }
 
@@ -141,10 +158,20 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       createdAt: stamp,
       updatedAt: stamp,
     });
-    return getProject(code);
+    const project = getProject(code);
+    changes.publish({ type: "project.created", project: code, data: project });
+    return project;
   }
 
-  function updateProject(code: string, patch: ProjectPatch & { code?: unknown; updatedAt?: unknown }): Project {
+  /**
+   * Edit a ระบบ. Pass `actor: "owner"` for the owner's own edits: what changed is
+   * written to the ระบบ's Activity. Agent edits go through the desk, which logs them itself.
+   */
+  function updateProject(
+    code: string,
+    patch: ProjectPatch & { code?: unknown; updatedAt?: unknown },
+    actor?: Actor,
+  ): Project {
     const row = findRow(code);
     if (!row) throw projectNotFound(code);
     if (patch.code !== undefined && normalizeCode(String(patch.code)) !== row.code) {
@@ -173,10 +200,65 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       ...columns,
       code: row.code,
     });
-    return getProject(row.code);
+    if (actor === "owner") {
+      const text = describeProjectEdit(row, fields);
+      if (text) recordActivity({ project: row.code, text });
+    }
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
   }
 
-  return { listProjects, getProject, createProject, updateProject };
+  /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
+  function ticketChanged(type: "ticket.created" | "ticket.updated", ticket: Ticket): Ticket {
+    changes.publish({ type, project: ticket.project, data: ticket });
+    changes.publish({ type: "project.updated", project: ticket.project, data: getProject(ticket.project) });
+    return ticket;
+  }
+
+  return {
+    listProjects,
+    getProject,
+    createProject,
+    updateProject,
+    listTickets: tickets.listTickets,
+    getTicket: tickets.getTicket,
+    createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
+      ticketChanged("ticket.created", tickets.createTicket(...args)),
+    updateTicket: (...args: Parameters<typeof tickets.updateTicket>) =>
+      ticketChanged("ticket.updated", tickets.updateTicket(...args)),
+    changes,
+  };
+}
+
+/** One Activity line for the fields that actually changed, or "" if none did. */
+function describeProjectEdit(before: ProjectRow, after: NormalizedFields): string {
+  const parts: string[] = [];
+  if (after.phase !== undefined && after.phase !== before.phase) parts.push(`เปลี่ยนเฟสเป็น ${after.phase}`);
+  if (after.health !== undefined && after.health !== before.health) parts.push(`เปลี่ยนสุขภาพงานเป็น ${after.health}`);
+  if (after.nextFocus !== undefined && after.nextFocus !== before.next_focus) {
+    parts.push(`อัปเดตขั้นถัดไป: ${clip(after.nextFocus)}`);
+  }
+  if (after.blocker !== undefined && after.blocker !== before.blocker) {
+    parts.push(after.blocker ? `Blocker: ${clip(after.blocker)}` : "เคลียร์ Blocker แล้ว");
+  }
+  const other = (
+    [
+      ["name", "ชื่อ", before.name],
+      ["category", "หมวด", before.category],
+      ["stack", "stack", JSON.parse(before.stack)],
+      ["links", "links", JSON.parse(before.links)],
+      ["startDate", "วันเริ่ม", before.start_date],
+      ["targetDate", "กำหนดส่ง", before.target_date],
+    ] as const
+  ).filter(([key, , old]) => after[key] !== undefined && JSON.stringify(after[key]) !== JSON.stringify(old));
+  if (other.length) parts.push(`แก้${other.map(([, label]) => label).join(", ")}`);
+  return parts.join(" · ");
+}
+
+/** Keep Activity lines short. */
+export function clip(text: string, max = 200) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 function projectNotFound(code: string) {

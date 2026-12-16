@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dev Command Center</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./app.css" />
   <script>
     // Apply the saved theme before first paint.
@@ -23,6 +22,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <span id="liveStatus" class="live-status" data-online="false" role="status" title="กำลังเชื่อมต่อ"><span class="dot"></span><span>กำลังเชื่อมต่อ…</span></span>
         <button id="themeBtn" type="button" class="btn btn-outline" title="สลับธีมสว่าง / มืด" aria-label="สลับธีมสว่าง / มืด">◐</button>
         <button id="openAddBtn" type="button" class="btn btn-primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -96,6 +96,8 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="ticketDialog" class="dialog" aria-label="รายละเอียด Ticket"></dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
 

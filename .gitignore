@@ -2,3 +2,5 @@ node_modules/
 data/
 *.sqlite
 *.sqlite-*
+dist/
+*.bun-build
