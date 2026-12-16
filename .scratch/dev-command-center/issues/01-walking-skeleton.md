@@ -6,7 +6,7 @@ Slice นี้วางโครงที่ทุก ticket ต่อยอด
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] server เริ่มด้วยคำสั่งเดียว bind เฉพาะ `127.0.0.1:4545` และเสิร์ฟหน้าเว็บ
 - [x] REST สร้าง / อ่านรายการ / อ่านระบบเดียว / แก้ไข ระบบได้ (code ไม่ซ้ำ, ชื่อ, หมวด, เฟส, สุขภาพงาน, Next Focus, Blocker, stack, links, วันเริ่ม/กำหนดส่ง, อัปเดตล่าสุด)
