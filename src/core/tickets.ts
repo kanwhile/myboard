@@ -8,6 +8,7 @@ import {
   type PickStep,
   type PrState,
   type Priority,
+  type TicketPr,
   type Ticket,
   type TicketEvent,
   type TicketStatus,
@@ -30,6 +31,16 @@ export type TicketInput = {
 };
 
 export type TicketPatch = Partial<TicketInput>;
+
+/** pick-task's report on its work; absent fields stay as they are. */
+export type WorkReport = {
+  branch?: string;
+  worktree?: string;
+  tab?: string;
+  model?: string;
+  step?: PickStep;
+  pr?: TicketPr;
+};
 
 const DEFAULT_PRIORITY: Priority = "P2";
 
@@ -243,6 +254,35 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return getTicket(row.ref);
   }
 
+  /**
+   * Store what pick-task reports about its work on a Ticket. Values arrive
+   * validated by the tracker; Activity is the tracker's job too.
+   */
+  function recordWork(ref: string, work: WorkReport): Ticket {
+    const row = requireRow(ref);
+    const columns: Record<string, string | number | null> = {};
+    for (const key of ["branch", "worktree", "tab", "model", "step"] as const) {
+      if (work[key] !== undefined) columns[key] = work[key]!;
+    }
+    if (work.pr !== undefined) {
+      columns.pr_number = work.pr.number;
+      columns.pr_state = work.pr.state;
+      columns.pr_url = work.pr.url;
+    }
+    const stamp = now().toISOString();
+    columns.updated_at = stamp;
+    db.transaction(() => {
+      const names = Object.keys(columns);
+      db.query(`UPDATE tickets SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE id = $id`).run({
+        ...columns,
+        id: row.id,
+      });
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
+    })();
+    return getTicket(row.ref);
+  }
+
   function normalizeBlockedBy(value: unknown, selfRef: string): string[] {
     if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
       throw new BoardError("invalid", "blockedBy ต้องเป็นรายการ ref ของ Ticket");
@@ -255,7 +295,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return refs;
   }
 
-  return { listTickets, listByStatus, getTicket, createTicket, updateTicket, summarize };
+  return { listTickets, listByStatus, getTicket, createTicket, updateTicket, recordWork, summarize };
 }
 
 /** Which non-status fields of a Ticket changed, in words; "" if none did. */

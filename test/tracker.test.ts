@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
+import { openEventStream } from "./sse-helpers.ts";
 
 /**
  * Ticket 04 — the board as the `devboard` tracker of /run-task-queue and /pick-task.
@@ -199,6 +200,88 @@ describe("set_card_status (Agent state machine)", () => {
     const { confirmation } = await tool(token, "set_card_status", { ref: "POS-1", status: "done" });
     expect((await board.post(`/api/requests/${confirmation.id}/resolve`, { changes: "ยังไม่ครบ AC" })).status).toBe(200);
     expect((await (await board.get("/api/tickets/POS-1")).json()).ticket.status).toBe("in-review");
+  });
+});
+
+describe("pick-task's report (report_card, set_card_pr, get_card_pr)", () => {
+  test("the Agent reports branch, worktree, herdr tab, step and account/model; the step moves are logged", async () => {
+    board = await startTestBoard();
+    await addProject("BI");
+    const { token } = await connectAgent(board, { name: "oc-1" });
+    await addTicket("BI", { title: "star schema" });
+    await tool(token, "set_card_status", { ref: "BI-1", status: "in-progress" });
+
+    await tool(token, "report_card", {
+      ref: "BI-1",
+      branch: "feat/bi-1-star-schema",
+      worktree: ".claude/worktrees/task-1",
+      tab: "herdr w3 · task-1",
+      model: "sonnet · gun-work",
+      step: "worktree",
+    });
+    const { card } = await tool(token, "report_card", { ref: "BI-1", step: "tdd" });
+    expect(card).toMatchObject({
+      branch: "feat/bi-1-star-schema",
+      worktree: ".claude/worktrees/task-1",
+      tab: "herdr w3 · task-1",
+      model: "sonnet · gun-work",
+      step: "tdd",
+    });
+
+    const { ticket } = await (await board.get("/api/tickets/BI-1")).json();
+    expect(ticket.step).toBe("tdd");
+    const texts = (await (await board.get("/api/activity?project=BI&actor=agent")).json()).activity.map((a: any) => a.text);
+    expect(texts.slice(0, 2)).toEqual(["BI-1: ขั้นตอน 2/7 เขียน test (TDD)", "BI-1: ขั้นตอน 1/7 เข้า worktree"]);
+  });
+
+  test("rejects an unknown step and needs a write token", async () => {
+    board = await startTestBoard();
+    await addProject("BI");
+    const { token } = await connectAgent(board);
+    const reader = await connectAgent(board, { name: "reader", scope: "read" });
+    await addTicket("BI", { title: "a" });
+    expect((await toolError(token, "report_card", { ref: "BI-1", step: "deploy" })).kind).toBe("invalid");
+    expect((await toolError(reader.token, "report_card", { ref: "BI-1", branch: "x" })).kind).toBe("forbidden");
+  });
+
+  test("the Agent links a PR and updates its state; get_card_pr returns it", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board, { name: "cc-1" });
+    await addTicket("POS", { title: "stock ws" });
+    expect(await tool(token, "get_card_pr", { ref: "POS-1" })).toEqual({ ref: "POS-1", status: "queued", pr: null });
+
+    const stream = await openEventStream(board);
+    try {
+      await tool(token, "set_card_pr", { ref: "POS-1", number: 41, state: "OPEN", url: "https://github.com/me/pos/pull/41" });
+      const opened = await stream.next((m) => m.event === "change" && m.data.type === "pr.opened");
+      expect(opened.data.toast).toContain("#41");
+      expect(opened.data.project).toBe("POS");
+    } finally {
+      stream.close();
+    }
+
+    for (const state of ["DIRTY", "CHANGES_REQUESTED", "MERGED"]) {
+      await tool(token, "set_card_pr", { ref: "POS-1", number: 41, state });
+      expect((await tool(token, "get_card_pr", { ref: "POS-1" })).pr).toEqual({
+        number: 41,
+        state,
+        url: "https://github.com/me/pos/pull/41",
+      });
+    }
+    expect((await (await board.get("/api/tickets/POS-1")).json()).ticket.pr.state).toBe("MERGED");
+  });
+
+  test("rejects a bad PR number or state", async () => {
+    board = await startTestBoard();
+    await addProject("POS");
+    const { token } = await connectAgent(board);
+    await addTicket("POS", { title: "a" });
+    expect((await toolError(token, "set_card_pr", { ref: "POS-1", number: 0, state: "OPEN" })).kind).toBe("invalid");
+    expect((await toolError(token, "set_card_pr", { ref: "POS-1", number: 3, state: "CLOSED" })).kind).toBe("invalid");
+    expect((await toolError(token, "set_card_pr", { ref: "POS-1", number: 3, state: "OPEN", url: "javascript:x" })).kind).toBe(
+      "invalid",
+    );
   });
 });
 

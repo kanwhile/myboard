@@ -1,7 +1,15 @@
 import { BoardError, type Board } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox } from "./inbox.ts";
-import { TICKET_STATUSES, type Ticket, type TicketStatus } from "./domain.ts";
+import {
+  PICK_STEP_LABELS,
+  PICK_STEPS,
+  PR_STATES,
+  TICKET_STATUSES,
+  type Ticket,
+  type TicketStatus,
+} from "./domain.ts";
+import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 
@@ -118,7 +126,73 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     }
   });
 
-  return { listCards, getCard, setCardStatus };
+  /**
+   * `report_card`: pick-task says where it works (branch, worktree, herdr tab,
+   * account/model) and which step it is on. A new step lands in Activity.
+   */
+  function reportCard(agentId: string, ref: unknown, input: Record<string, unknown>) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const card = board.getTicket(requireRef(ref));
+    const work: WorkReport = {};
+    for (const key of ["branch", "worktree", "tab", "model"] as const) {
+      if (input[key] !== undefined && input[key] !== null) work[key] = text(input[key], key, 200);
+    }
+    if (input.step !== undefined && input.step !== null) work.step = oneOf(input.step, PICK_STEPS, "step");
+    if (Object.keys(work).length === 0) {
+      throw new BoardError("invalid", "ส่งอย่างน้อยหนึ่งช่อง: branch, worktree, tab, model, step");
+    }
+    const updated = board.recordTicketWork(card.ref, work);
+    if (work.step && work.step !== card.step) {
+      const n = PICK_STEPS.indexOf(work.step) + 1;
+      desk.logProgress(agent.id, card.project, `${card.ref}: ขั้นตอน ${n}/${PICK_STEPS.length} ${PICK_STEP_LABELS[work.step]}`);
+    }
+    return { card: updated };
+  }
+
+  /** `set_card_pr`: link the Ticket's PR or update its state. A new PR is announced to the owner. */
+  function setCardPr(agentId: string, ref: unknown, input: Record<string, unknown>) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const card = board.getTicket(requireRef(ref));
+    const number = input.number;
+    if (typeof number !== "number" || !Number.isInteger(number) || number < 1) {
+      throw new BoardError("invalid", "number ต้องเป็นเลข PR (จำนวนเต็มบวก)");
+    }
+    const state = oneOf(input.state, PR_STATES, "state");
+    let url = card.pr?.number === number ? card.pr.url : "";
+    if (input.url !== undefined && input.url !== null && input.url !== "") {
+      url = text(input.url, "url", 500);
+      if (!/^https?:\/\//i.test(url)) throw new BoardError("invalid", "url ต้องขึ้นต้นด้วย http:// หรือ https://");
+    }
+    const updated = board.recordTicketWork(card.ref, { pr: { number, state, url } });
+    if (card.pr?.number !== number) {
+      desk.logProgress(agent.id, card.project, `${card.ref} เปิด PR #${number} (${state})`);
+      board.changes.publish({
+        type: "pr.opened",
+        project: card.project,
+        data: updated,
+        toast: `🔀 ${agent.name} เปิด PR #${number} ของ ${card.ref}`,
+      });
+    } else if (card.pr.state !== state) {
+      desk.logProgress(agent.id, card.project, `${card.ref} PR #${number} → ${state}`);
+    }
+    return { card: updated };
+  }
+
+  /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
+  function getCardPr(ref: unknown) {
+    const card = board.getTicket(requireRef(ref));
+    return { ref: card.ref, status: card.status, pr: card.pr };
+  }
+
+  return { listCards, getCard, setCardStatus, reportCard, setCardPr, getCardPr };
+}
+
+function text(value: unknown, field: string, max: number): string {
+  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
+  if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
+  return value.trim();
 }
 
 function requireRef(value: unknown): string {

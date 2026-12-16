@@ -1,4 +1,4 @@
-import { TICKET_STATUSES } from "../core/domain.ts";
+import { PICK_STEPS, PR_STATES, TICKET_STATUSES } from "../core/domain.ts";
 import type { ToolDef } from "./mcp.ts";
 
 /**
@@ -49,5 +49,53 @@ export const TRACKER_TOOLS: ToolDef[] = [
     },
     readOnly: false,
     run: (args, { agent, tracker }) => tracker.setCardStatus(agent.id, args.ref, args.status),
+  },
+  {
+    name: "report_card",
+    group: "tracker",
+    description:
+      "รายงานความคืบหน้าของ pick-task บน Ticket: branch, worktree, herdr tab, บัญชี/โมเดล และขั้นตอนปัจจุบัน " +
+      "(worktree → tdd → code → verify → open-pr → self-review → ci) — ส่งเฉพาะช่องที่เปลี่ยน",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        branch: { type: "string", description: "เช่น feat/pay-gw-6-webhook" },
+        worktree: { type: "string", description: "เช่น .claude/worktrees/task-6" },
+        tab: { type: "string", description: "herdr tab เช่น herdr w3 · task-6" },
+        model: { type: "string", description: "บัญชี / โมเดล เช่น opus · gun-work" },
+        step: { type: "string", enum: [...PICK_STEPS], description: "ขั้นตอนที่กำลังทำ" },
+      },
+      required: ["ref"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.reportCard(agent.id, args.ref, args),
+  },
+  {
+    name: "set_card_pr",
+    group: "tracker",
+    description: "ผูก PR กับ Ticket หรืออัปเดตสถานะ PR: OPEN · DIRTY (ชน base) · CHANGES_REQUESTED · MERGED",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        number: { type: "integer", minimum: 1, description: "เลข PR" },
+        state: { type: "string", enum: [...PR_STATES] },
+        url: { type: "string", description: "ลิงก์ PR (ไม่บังคับ)" },
+      },
+      required: ["ref", "number", "state"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.setCardPr(agent.id, args.ref, args),
+  },
+  {
+    name: "get_card_pr",
+    group: "tracker",
+    description: "หา PR ของ Ticket: { ref, status, pr: { number, state, url } | null } — ใช้ตัดสินว่ารอบนี้ต้องแก้ conflict / แก้ตามรีวิว",
+    inputSchema: { type: "object", properties: { ref: refArg }, required: ["ref"], additionalProperties: false },
+    readOnly: true,
+    run: (args, { tracker }) => tracker.getCardPr(args.ref),
   },
 ];

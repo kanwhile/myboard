@@ -228,6 +228,8 @@ export function createBoard(
       ticketChanged("ticket.created", tickets.createTicket(...args)),
     updateTicket: (...args: Parameters<typeof tickets.updateTicket>) =>
       ticketChanged("ticket.updated", tickets.updateTicket(...args)),
+    recordTicketWork: (...args: Parameters<typeof tickets.recordWork>) =>
+      ticketChanged("ticket.updated", tickets.recordWork(...args)),
     changes,
   };
 }
