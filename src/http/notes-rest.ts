@@ -1,4 +1,5 @@
 import type { Notes } from "../core/notes.ts";
+import { exportNotes } from "../core/notes-export.ts";
 import { handle, readJson } from "./rest.ts";
 
 /**
@@ -33,6 +34,19 @@ export function noteRoutes(notes: Notes) {
           });
         }),
       POST: (req: Request) => handle(async () => Response.json(notes.addOwnNote(await readJson(req)), { status: 201 })),
+    },
+    "/api/notes/export": {
+      GET: () =>
+        handle(async () => {
+          const { fileName, body } = await exportNotes(notes);
+          return new Response(body, {
+            headers: {
+              "content-type": "application/gzip",
+              "content-disposition": `attachment; filename="${fileName}"`,
+              "cache-control": "no-store",
+            },
+          });
+        }),
     },
     "/api/notes/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ note: notes.get(req.params.id) })),
