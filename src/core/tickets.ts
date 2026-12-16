@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { BoardError, clip, type ActivityRecorder } from "./board.ts";
 import {
   PRIORITIES,
+  SECTION,
   TICKET_STATUSES,
   type AcItem,
   type Actor,
@@ -11,6 +12,7 @@ import {
   type TicketPr,
   type Ticket,
   type TicketEvent,
+  type TicketSection,
   type TicketStatus,
   type TicketSummary,
 } from "./domain.ts";
@@ -66,6 +68,7 @@ type TicketRow = {
   pr_number: number | null;
   pr_state: PrState | null;
   pr_url: string;
+  quota_stop_at: string | null;
 };
 
 type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
@@ -96,6 +99,10 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     const events = db
       .query("SELECT at, actor, from_status, to_status FROM ticket_events WHERE ticket_id = ? ORDER BY id")
       .all(row.id) as EventRow[];
+    const sections = db
+      .query("SELECT heading, body, author AS by, at FROM ticket_sections WHERE ticket_id = ? ORDER BY id")
+      .all(row.id) as TicketSection[];
+    const quotaNote = sections.findLast((s) => s.heading === SECTION.quotaStop)?.body ?? "";
     return {
       ref: row.ref,
       project: row.project_code,
@@ -114,6 +121,8 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       model: row.model,
       step: row.step,
       pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
+      sections,
+      quotaStop: row.quota_stop_at ? { at: row.quota_stop_at, note: quotaNote } : null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       history: events.map(
@@ -239,7 +248,11 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
         id: row.id,
       });
       // The owner may move a Ticket between any two statuses; every move is recorded.
-      if (status !== undefined && status !== row.status) recordStatus(row.id, actor, row.status, status, stamp);
+      if (status !== undefined && status !== row.status) {
+        recordStatus(row.id, actor, row.status, status, stamp);
+        // A quota stop belongs to one run; any move of the Ticket ends it.
+        db.query("UPDATE tickets SET quota_stop_at = NULL WHERE id = ?").run(row.id);
+      }
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
       // Only the owner's edits are logged here; an Agent's moves are logged by the tracker as that Agent.
@@ -283,6 +296,32 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return getTicket(row.ref);
   }
 
+  /** Keep a write-back under its heading. Validation and side effects are the tracker's. */
+  function appendSection(ref: string, heading: string, body: string, actor: Actor): Ticket {
+    const row = requireRow(ref);
+    const stamp = now().toISOString();
+    db.transaction(() => {
+      db.query("INSERT INTO ticket_sections (ticket_id, at, author, heading, body) VALUES (?, ?, ?, ?, ?)").run(
+        row.id,
+        stamp,
+        actor,
+        heading,
+        body,
+      );
+      db.query("UPDATE tickets SET updated_at = ? WHERE id = ?").run(stamp, row.id);
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
+    })();
+    return getTicket(row.ref);
+  }
+
+  /** Mark (or clear) the Ticket as stopped for quota. */
+  function setQuotaStop(ref: string, stopped: boolean): Ticket {
+    const row = requireRow(ref);
+    db.query("UPDATE tickets SET quota_stop_at = ? WHERE id = ?").run(stopped ? now().toISOString() : null, row.id);
+    return getTicket(row.ref);
+  }
+
   function normalizeBlockedBy(value: unknown, selfRef: string): string[] {
     if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
       throw new BoardError("invalid", "blockedBy ต้องเป็นรายการ ref ของ Ticket");
@@ -295,7 +334,17 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return refs;
   }
 
-  return { listTickets, listByStatus, getTicket, createTicket, updateTicket, recordWork, summarize };
+  return {
+    listTickets,
+    listByStatus,
+    getTicket,
+    createTicket,
+    updateTicket,
+    recordWork,
+    appendSection,
+    setQuotaStop,
+    summarize,
+  };
 }
 
 /** Which non-status fields of a Ticket changed, in words; "" if none did. */

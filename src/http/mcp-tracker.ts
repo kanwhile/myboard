@@ -91,6 +91,26 @@ export const TRACKER_TOOLS: ToolDef[] = [
     run: (args, { agent, tracker }) => tracker.setCardPr(agent.id, args.ref, args),
   },
   {
+    name: "append_card_section",
+    group: "tracker",
+    description:
+      "เขียนกลับการ์ดใต้หัวข้อ (`## <heading>` + body) — `## คำถาม` / `## รอเจ้าของตัดสิน` กลายเป็น todo ตัดสินใจของเจ้าของ " +
+      "(ตัวเลือกจากบรรทัด ก. / ข. / ค. ใน body, บรรทัดที่มีคำว่า แนะนำ คือตัวที่แนะนำ) และการ์ดที่ in-progress เป็น unclear; " +
+      "`## หยุดเพราะโควตา` ติดธง quotaStop (สถานะคงเดิม) จนเจ้าของใส่กลับเข้าคิว; หัวข้ออื่นเก็บไว้เฉย ๆ",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        heading: { type: "string", description: "เช่น ## คำถาม · ## รอเจ้าของตัดสิน · ## หยุดเพราะโควตา" },
+        body: { type: "string", description: "ข้อความใต้หัวข้อ (markdown)" },
+      },
+      required: ["ref", "heading", "body"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.appendCardSection(agent.id, args.ref, args.heading, args.body),
+  },
+  {
     name: "get_card_pr",
     group: "tracker",
     description: "หา PR ของ Ticket: { ref, status, pr: { number, state, url } | null } — ใช้ตัดสินว่ารอบนี้ต้องแก้ conflict / แก้ตามรีวิว",

@@ -70,6 +70,26 @@ export const PR_STATES = ["OPEN", "DIRTY", "CHANGES_REQUESTED", "MERGED"] as con
 export type PrState = (typeof PR_STATES)[number];
 export type TicketPr = { number: number; state: PrState; url: string };
 
+/**
+ * Write-back headings pick-task uses (stored without the leading `## `).
+ * - `คำถาม` / `รอเจ้าของตัดสิน` → a decision todo; an in-progress Ticket goes unclear
+ * - `หยุดเพราะโควตา` → quotaStop, shown in Attention and the คิว tab
+ * The board writes back the owner's side under `คำตอบเจ้าของ` and `ขอแก้จากเจ้าของ`.
+ */
+export const SECTION = {
+  question: "คำถาม",
+  ownerDecision: "รอเจ้าของตัดสิน",
+  quotaStop: "หยุดเพราะโควตา",
+  answer: "คำตอบเจ้าของ",
+  changes: "ขอแก้จากเจ้าของ",
+} as const;
+
+/** One write-back on a Ticket. `by` is the Agent's name or "owner". */
+export type TicketSection = { heading: string; body: string; by: Actor; at: string };
+
+/** When pick-task stopped for quota and what it wrote under `## หยุดเพราะโควตา`. */
+export type QuotaStop = { at: string; note: string };
+
 export type TicketEvent = {
   at: string;
   actor: Actor;
@@ -104,6 +124,10 @@ export type Ticket = {
   /** Current pick-task step, or null before the Agent reports one. */
   step: PickStep | null;
   pr: TicketPr | null;
+  /** What pick-task (or the owner) wrote back under a heading, oldest first. */
+  sections: TicketSection[];
+  /** Set while pick-task is stopped for quota; cleared on any status change. */
+  quotaStop: QuotaStop | null;
   createdAt: string;
   updatedAt: string;
   /** Every status change, oldest first. */

@@ -116,6 +116,17 @@ const MIGRATIONS: string[] = [
    ALTER TABLE tickets ADD COLUMN pr_number INTEGER;
    ALTER TABLE tickets ADD COLUMN pr_state TEXT;
    ALTER TABLE tickets ADD COLUMN pr_url TEXT NOT NULL DEFAULT ''`,
+  // pick-task's write-back (ticket 07): sections under a heading, and the quota stop flag.
+  `CREATE TABLE ticket_sections (
+     id        INTEGER PRIMARY KEY,
+     ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+     at        TEXT NOT NULL,
+     author    TEXT NOT NULL,
+     heading   TEXT NOT NULL,
+     body      TEXT NOT NULL
+   );
+   CREATE INDEX ticket_sections_by_ticket ON ticket_sections (ticket_id, id);
+   ALTER TABLE tickets ADD COLUMN quota_stop_at TEXT`,
 ];
 
 export function openDatabase(path: string): Database {

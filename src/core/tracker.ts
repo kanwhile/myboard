@@ -182,6 +182,22 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return { card: updated };
   }
 
+  /**
+   * `append_card_section`: pick-task writes back under a heading. The heading
+   * may come with or without `## `; it is stored without it.
+   */
+  function appendCardSection(agentId: string, ref: unknown, heading: unknown, body: unknown) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const card = board.getTicket(requireRef(ref));
+    const h = sectionHeading(heading);
+    const b = text(body, "body", MAX_SECTION_BODY);
+    if (!b) throw new BoardError("invalid", "ต้องระบุ body (ข้อความใต้หัวข้อ)");
+    const updated = board.appendTicketSection(card.ref, h, b, agent.name);
+    desk.logProgress(agent.id, card.project, `${card.ref}: เขียนกลับ ## ${h}`);
+    return { card: updated };
+  }
+
   /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
   function getCardPr(ref: unknown) {
     const card = board.getTicket(requireRef(ref));
@@ -220,7 +236,16 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
   }
 
-  return { listCards, getCard, setCardStatus, reportCard, setCardPr, getCardPr, pick, queue };
+  return { listCards, getCard, setCardStatus, reportCard, setCardPr, appendCardSection, getCardPr, pick, queue };
+}
+
+const MAX_SECTION_BODY = 4000;
+
+/** `## รอเจ้าของตัดสิน`, `รอเจ้าของตัดสิน` → `รอเจ้าของตัดสิน`. */
+function sectionHeading(value: unknown): string {
+  const h = text(value, "heading", 100).replace(/^#+\s*/, "").trim();
+  if (!h) throw new BoardError("invalid", "ต้องระบุ heading เช่น ## คำถาม");
+  return h;
 }
 
 /** What the next /run-task-queue round does with a Ticket in review. */
