@@ -23,6 +23,10 @@ const HELP = `devboard ${VERSION} — Dev Command Center
                                สร้าง token และตั้งค่า MCP ของ Agent บนเครื่องนี้ (สำรอง config เดิมก่อนแก้)
   devboard connect --list      Agent ที่ตั้งค่าไว้บนเครื่องนี้
   devboard token create [--kind K] [--name N] [--scope S] [--json] | rotate <id> | revoke <id>
+  devboard remote enable <url> [--name <ชื่อเครื่อง>]
+                               ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY: DEVBOARD_MIRROR_KEY หรือ --key)
+  devboard remote disable      หยุดส่งและสั่งลบข้อมูลของบอร์ดนี้ที่กระจก
+  devboard remote status       ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
   devboard version
   devboard serve [--seed]      รัน server (ที่ service เรียก)
   devboard setup               ตั้งค่าหลังติดตั้ง (install.sh เรียก)
@@ -55,6 +59,9 @@ try {
       break;
     case "logs":
       await cli.logs(args);
+      break;
+    case "remote":
+      await cli.remote(args);
       break;
     case "update":
       await cli.update(args);

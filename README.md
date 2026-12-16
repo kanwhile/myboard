@@ -45,9 +45,18 @@ devboard logs [-f] [-n N]     ดู log
 devboard update [--force] [--file <binary>]
                               เทียบเวอร์ชันกับ Releases → สำรองฐานข้อมูล (backups/) → แทน binary → restart
 devboard uninstall [--purge]  ถอน service และ binary; ถามก่อนลบข้อมูล (--purge = ลบเลย)
+devboard remote enable <url> [--name <ชื่อเครื่อง>]
+                              ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY จาก DEVBOARD_MIRROR_KEY หรือ --key)
+devboard remote disable       หยุดส่งและสั่งลบข้อมูลของเครื่องนี้ที่กระจก
+devboard remote status        ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
 devboard version
 devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
 ```
+
+### ดู todo จากมือถือ (กระจกอ่านอย่างเดียว)
+
+ปิดเป็นค่าเริ่มต้น เมื่อเปิด บอร์ดส่งเฉพาะ todo ที่ยังเปิดอยู่ (ชื่อ ประเภท รหัสระบบ ref Agent blocking เวลา ชื่อเครื่อง — ไม่มี detail / path / URL / ตัวเลือก) ออกไปที่ Todo Mirror บน Cloudflare Workers ของคุณเอง
+ทางเดียว กระจกสั่งอะไรบอร์ดไม่ได้ (ADR-0003) — วิธี deploy และตั้ง Cloudflare Access: [`mirror/README.md`](mirror/README.md)
 
 schema ของ SQLite มีเลขเวอร์ชัน (`PRAGMA user_version`) และ migration รันเองตอน start จึงอัปเดตได้โดยข้อมูลไม่หาย
 
@@ -58,6 +67,7 @@ bun install
 bun start            # = devboard serve (ข้อมูลในโฟลเดอร์ข้อมูลของผู้ใช้ หรือ DEVBOARD_DB=…)
 bun run seed         # ใส่ระบบตัวอย่าง
 bun test             # test ผ่าน HTTP + SQLite ชั่วคราว
+bun run test:mirror  # test ของ Todo Mirror บน runtime ของ Workers ในเครื่อง (ต้อง cd mirror && bun install ก่อน)
 bun run typecheck
 bun run build        # binary ของเครื่องนี้ → dist/  (--target all = ทุก target)
 bun run smoke        # build binary จริง แล้ว install / status / update / uninstall ใน HOME ชั่วคราว

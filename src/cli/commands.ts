@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { seedBoard } from "../seed.ts";
 import { openDatabase } from "../db.ts";
 import { DEFAULT_PORT, HOSTNAME, startServer } from "../server.ts";
+import type { DisableResult, RemoteStatus } from "../core/remote.ts";
 import { VERSION } from "../version.ts";
 import { readConfig, writeConfig, type Config, type ServiceManager } from "./config.ts";
 import { resolvePaths, type Paths } from "./paths.ts";
@@ -162,6 +163,7 @@ export async function status(args: string[]) {
     serviceRegistered: isRegistered(config.service),
     schemaVersion: health?.schemaVersion ?? null,
     agentsConnected: health?.agentsConnected ?? null,
+    remote: health ? await getRemote(config.port) : null,
   };
   if (args.includes("--json")) {
     console.log(JSON.stringify(info, null, 2));
@@ -183,8 +185,80 @@ export async function status(args: string[]) {
       `service:    ${serviceLine}`,
       `schema:     ${info.schemaVersion ?? "—"}`,
       `Agent ที่เชื่อมอยู่: ${info.agentsConnected ?? "— (บอร์ดไม่ได้รัน)"}`,
+      `กระจก todo: ${info.remote ? describeRemote(info.remote) : "— (บอร์ดไม่ได้รัน)"}`,
     ].join("\n"),
   );
+}
+
+// --- remote (กระจก todo, ADR-0003) ------------------------------------------------------
+
+async function getRemote(port: number): Promise<RemoteStatus | null> {
+  try {
+    const res = await fetch(`${urlFor(port)}/api/remote`, { signal: AbortSignal.timeout(2000) });
+    return res.ok ? ((await res.json()) as RemoteStatus) : null;
+  } catch {
+    return null;
+  }
+}
+
+function describeRemote(r: RemoteStatus): string {
+  if (!r.enabled) return "ปิด (เปิดด้วย devboard remote enable <url>)";
+  const parts = [`เปิด → ${r.url} (เครื่อง: ${r.machine})`];
+  parts.push(`ส่งสำเร็จล่าสุด: ${r.lastSuccessAt ?? "ยังไม่เคย"}`);
+  if (r.lastError) parts.push(`ครั้งล่าสุดไม่สำเร็จ (${r.lastAttemptAt}): ${r.lastError} — จะลองใหม่เอง`);
+  return parts.join(" · ");
+}
+
+function option(args: string[], name: string): string | undefined {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+/** `devboard remote enable <url> | disable | status` — talks to the running board on loopback. */
+export async function remote(args: string[]) {
+  const paths = resolvePaths();
+  const config = installed(paths);
+  const [sub, ...rest] = args;
+  if (!(await ourHealth(paths, config.port))) throw new CliError("บอร์ดไม่ได้รัน — devboard start ก่อน");
+  const call = async (path: string, body: unknown) => {
+    const res = await fetch(`${urlFor(config.port)}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = (await res.json()) as any;
+    if (!res.ok) throw new CliError(json.error?.message ?? `HTTP ${res.status}`);
+    return json;
+  };
+
+  switch (sub) {
+    case "enable": {
+      const url = rest.find((a, i) => !a.startsWith("--") && !rest[i - 1]?.startsWith("--"));
+      if (!url) throw new CliError("ใช้: devboard remote enable <url> [--name <ชื่อเครื่อง>]  (ENROLL_KEY จาก DEVBOARD_MIRROR_KEY หรือ --key)");
+      const enrollKey =
+        option(rest, "--key") ?? process.env.DEVBOARD_MIRROR_KEY ?? prompt("ENROLL_KEY ของกระจก:")?.trim() ?? "";
+      const machine = option(rest, "--name");
+      const status = (await call("/api/remote/enable", { url, enrollKey, ...(machine ? { machine } : {}) })) as RemoteStatus;
+      console.log(`เปิดกระจก todo แล้ว → ${status.url} (เครื่อง: ${status.machine}) — ส่งครั้งแรกสำเร็จ`);
+      return;
+    }
+    case "disable": {
+      const result = (await call("/api/remote/disable", {})) as DisableResult;
+      if (result.deleted) console.log("ปิดกระจก todo แล้ว และลบข้อมูลของบอร์ดนี้ที่กระจกแล้ว");
+      else if (result.deleteError) console.log(`ปิดกระจก todo แล้ว แต่สั่งลบที่กระจกไม่สำเร็จ: ${result.deleteError}`);
+      else console.log("กระจก todo ปิดอยู่แล้ว");
+      return;
+    }
+    case "status":
+    case undefined: {
+      const status = await getRemote(config.port);
+      if (rest.includes("--json")) console.log(JSON.stringify(status, null, 2));
+      else console.log(`กระจก todo: ${status ? describeRemote(status) : "—"}`);
+      return;
+    }
+    default:
+      throw new CliError(`ไม่รู้จักคำสั่ง remote ${sub} — ใช้ enable <url> | disable | status`);
+  }
 }
 
 function openBrowser(url: string) {
