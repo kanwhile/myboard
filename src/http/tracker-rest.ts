@@ -10,6 +10,15 @@ type RefRequest = Request & { params: { ref: string } };
 
 export function trackerRoutes(tracker: Tracker) {
   return {
+    "/api/task-queue.md": {
+      GET: (req: Request) =>
+        handle(
+          () =>
+            new Response(tracker.sampleConfig(new URL(req.url).searchParams.get("project")), {
+              headers: { "content-type": "text/markdown; charset=utf-8" },
+            }),
+        ),
+    },
     "/api/queue": {
       GET: () => handle(() => Response.json(tracker.queue())),
     },

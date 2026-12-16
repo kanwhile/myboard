@@ -39,7 +39,7 @@ export const TRACKER_TOOLS: ToolDef[] = [
     name: "set_card_status",
     group: "tracker",
     description:
-      "เปลี่ยนสถานะตาม state machine: queued → in-progress (ห้ามถ้ายังถูกบล็อก) → in-review (เปิด PR แล้ว) → done, หรือ in-progress → unclear " +
+      "เปลี่ยนสถานะตาม state machine: queued → in-progress (ห้ามถ้ายังถูกบล็อก) → in-review (เปิด PR แล้ว) → done, หรือ in-progress → unclear → in-review " +
       "— ทางอื่นถูกปฏิเสธ; token แบบ write-confirm ขอปิดงาน (done) จะได้ confirmation (todo อนุมัติ) และ Ticket ปิดเมื่อเจ้าของอนุมัติ",
     inputSchema: {
       type: "object",

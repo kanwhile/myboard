@@ -16,6 +16,7 @@ import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
+import { taskQueueConfig } from "./task-queue-config.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
@@ -350,7 +351,18 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
   }
 
+  /**
+   * A repo's `.claude/task-queue.md` with this board as its tracker, for one ระบบ
+   * (`not-found` if it does not exist) or with placeholders when none is given.
+   */
+  function sampleConfig(code?: string | null) {
+    if (!code) return taskQueueConfig();
+    const project = board.getProject(code);
+    return taskQueueConfig({ code: project.code, repoLink: project.links.repo });
+  }
+
   return {
+    sampleConfig,
     listCards,
     getCard,
     setCardStatus,

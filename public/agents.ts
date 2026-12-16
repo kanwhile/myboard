@@ -10,6 +10,7 @@ import {
 import type { Project } from "../src/core/domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
+import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, pill, type Tone } from "./kit.ts";
 
 /**
@@ -483,10 +484,7 @@ function mcpUrl() {
 
 function snippets(kind: AgentKind, token: string): [string, string][] {
   const url = mcpUrl();
-  const taskQueue = [
-    "<repo>/.claude/task-queue.md — ให้ /run-task-queue และ /pick-task ใช้บอร์ดเป็น tracker",
-    `## tracker\nkind: devboard\nmcp: devboard\nproject: <รหัสระบบ เช่น INV-POS>\n\n## สถานะ\nqueued: queued\nin-progress: in-progress\nin-review: in-review\nunclear: unclear`,
-  ] as [string, string];
+  const taskQueue = taskQueueSnippet(connect.agent?.project ?? null);
   switch (kind) {
     case "openbot":
       return [
@@ -525,6 +523,20 @@ function snippets(kind: AgentKind, token: string): [string, string][] {
         ["หรือใช้ MCP (Streamable HTTP)", `URL:     ${url}\nHeader:  Authorization: Bearer ${token}`],
       ];
   }
+}
+
+/**
+ * `.claude/task-queue.md` for /run-task-queue and /pick-task (kind devboard), filled in
+ * for the ระบบ the Agent is bound to. Same text as `GET /api/task-queue.md?project=CODE`.
+ */
+function taskQueueSnippet(code: string | null): [string, string] {
+  const project = code ? ctx.projects().find((p) => p.code === code) : undefined;
+  const config = taskQueueConfig(project ? { code: project.code, repoLink: project.links.repo } : undefined);
+  const download = `${location.origin}/api/task-queue.md${project ? `?project=${encodeURIComponent(project.code)}` : ""}`;
+  return [
+    `&lt;repo&gt;/.claude/task-queue.md — ให้ /run-task-queue และ /pick-task ใช้บอร์ดเป็น tracker (kind devboard) · หรือ <code>curl -s ${esc(download)} &gt; .claude/task-queue.md</code> แล้วรัน /setup-task-queue`,
+    config,
+  ];
 }
 
 function heartbeatCurl(token: string) {
