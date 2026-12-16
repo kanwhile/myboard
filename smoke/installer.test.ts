@@ -170,6 +170,41 @@ test("stop, start and logs control the board", async () => {
   expect((await devboard(["logs"])).out).toContain(url);
 });
 
+test("remote is off by default; enable pushes to the mirror, status shows the last push, disable deletes it", async () => {
+  const seen: { method: string; path: string; body: any }[] = [];
+  const mirror = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const text = await req.text();
+      seen.push({ method: req.method, path: new URL(req.url).pathname, body: text ? JSON.parse(text) : null });
+      return req.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json({ ok: true });
+    },
+  });
+  try {
+    expect((await status()).remote).toMatchObject({ enabled: false });
+    expect((await devboard(["remote", "status"])).out).toContain("ปิด");
+
+    const url = `http://127.0.0.1:${mirror.port}`;
+    const on = await devboard(["remote", "enable", url, "--name", "Smoke-Mac"], { DEVBOARD_MIRROR_KEY: "smoke-key" });
+    expect(on.code).toBe(0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ method: "PUT", body: { machine: "Smoke-Mac", todos: [] } });
+
+    const s = await status();
+    expect(s.remote).toMatchObject({ enabled: true, url, machine: "Smoke-Mac", lastError: null });
+    expect(s.remote.lastSuccessAt).toBeString();
+    expect((await devboard(["status"])).out).toContain(url);
+
+    const off = await devboard(["remote", "disable"]);
+    expect(off.code).toBe(0);
+    expect(seen.at(-1)).toMatchObject({ method: "DELETE", path: seen[0]!.path });
+    expect((await status()).remote).toMatchObject({ enabled: false });
+  } finally {
+    mirror.stop(true);
+  }
+});
+
 test("update compares with Releases, backs up the database, replaces the binary and keeps data", async () => {
   const res = await devboard(["update"], { DEVBOARD_RELEASE_URL: release!.url.href.replace(/\/$/, "") });
 

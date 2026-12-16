@@ -18,6 +18,10 @@ const HELP = `devboard ${VERSION} — Dev Command Center
   devboard update [--force] [--file <binary>]
                                อัปเดตจาก GitHub Releases (หรือไฟล์ในเครื่อง) — สำรองฐานข้อมูลก่อน
   devboard uninstall [--purge] ถอน service และ binary (ถามก่อนลบข้อมูล)
+  devboard remote enable <url> [--name <ชื่อเครื่อง>]
+                               ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY: DEVBOARD_MIRROR_KEY หรือ --key)
+  devboard remote disable      หยุดส่งและสั่งลบข้อมูลของบอร์ดนี้ที่กระจก
+  devboard remote status       ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
   devboard version
   devboard serve [--seed]      รัน server (ที่ service เรียก)
   devboard setup               ตั้งค่าหลังติดตั้ง (install.sh เรียก)
@@ -50,6 +54,9 @@ try {
       break;
     case "logs":
       await cli.logs(args);
+      break;
+    case "remote":
+      await cli.remote(args);
       break;
     case "update":
       await cli.update(args);
