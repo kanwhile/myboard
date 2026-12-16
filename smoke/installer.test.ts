@@ -158,6 +158,24 @@ test("the installed board answers the HTTP API and serves the page with its font
   expect(styles).toMatch(/url\((data:font\/woff2|[^)]*\.woff2)/);
 });
 
+test("the installed board serves the Web Awesome kit from the binary, not a CDN", async () => {
+  const { url } = await status();
+
+  const html = await (await fetch(url)).text();
+  const assets = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]!);
+  expect(assets.every((a) => new URL(a, url).origin === url)).toBe(true);
+  const bodies = await Promise.all(
+    assets.map(async (a) => {
+      const res = await fetch(new URL(a, url));
+      expect(res.status).toBe(200);
+      return res.text();
+    }),
+  );
+  const bundle = bodies.join("\n");
+  expect(["wa-button", "wa-dialog", "wa-select"].filter((tag) => !bundle.includes(`"${tag}"`))).toEqual([]);
+  expect(bundle).toContain("--wa-color-brand-fill-loud");
+});
+
 test("stop, start and logs control the board", async () => {
   const { url } = await status();
 
