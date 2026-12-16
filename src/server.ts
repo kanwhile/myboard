@@ -1,6 +1,7 @@
 import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
 import { createInbox } from "./core/inbox.ts";
+import { createAttention } from "./core/attention.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
 import { inboxRoutes } from "./http/inbox-rest.ts";
@@ -30,6 +31,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const board = createBoard(db, options.now);
   const desk = createAgentDesk(db, board, options.now);
   const inbox = createInbox(db, board, desk, options.now);
+  const attention = createAttention(board, inbox);
 
   const server = Bun.serve({
     hostname: HOSTNAME,
@@ -40,7 +42,7 @@ export function startServer(options: ServerOptions): RunningServer {
       "/": indexPage,
       ...restRoutes(board),
       ...agentRoutes(desk),
-      ...inboxRoutes(inbox),
+      ...inboxRoutes(inbox, attention),
       ...mcpRoutes(board, desk, inbox),
       "/api/*": apiNotFound,
     },

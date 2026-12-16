@@ -27,6 +27,12 @@ export type RequestInput = Record<string, unknown>;
 /** A closed todo, plus the Agent the board put back to work (if any). */
 export type Resolution = { request: InboxRequest; agent: Agent | null };
 
+export type InboxSummary = {
+  open: number;
+  blocking: number;
+  byProject: Record<string, { open: number; blocking: number }>;
+};
+
 export type RequestFilter = { status?: string | null; project?: string | null };
 
 type RequestRow = {
@@ -242,7 +248,24 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     return { type, project: project as string, ticket, title, detail, where, options, checklist, blocking: input.blocking === true };
   }
 
-  return { get, list, requestFromAgent, addOwnTodo, resolve, checkItem };
+  /** Open todo counts for the "รอคุณ" number, card chips and Attention. */
+  function summary(): InboxSummary {
+    const rows = db
+      .query(
+        `SELECT project_code, COUNT(*) AS open, SUM(blocking) AS blocking
+         FROM requests WHERE status = 'open' GROUP BY project_code`,
+      )
+      .all() as { project_code: string | null; open: number; blocking: number }[];
+    const out: InboxSummary = { open: 0, blocking: 0, byProject: {} };
+    for (const r of rows) {
+      out.open += r.open;
+      out.blocking += r.blocking;
+      if (r.project_code) out.byProject[r.project_code] = { open: r.open, blocking: r.blocking };
+    }
+    return out;
+  }
+
+  return { get, list, summary, requestFromAgent, addOwnTodo, resolve, checkItem };
 }
 
 const SELECT = `

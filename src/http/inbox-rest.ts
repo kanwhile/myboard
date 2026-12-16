@@ -1,3 +1,4 @@
+import type { Attention } from "../core/attention.ts";
 import type { Inbox } from "../core/inbox.ts";
 import { handle, readJson } from "./rest.ts";
 
@@ -9,7 +10,7 @@ import { handle, readJson } from "./rest.ts";
 type IdRequest = Request & { params: { id: string } };
 type ItemRequest = Request & { params: { id: string; index: string } };
 
-export function inboxRoutes(inbox: Inbox) {
+export function inboxRoutes(inbox: Inbox, attention: Attention) {
   return {
     "/api/requests": {
       GET: (req: Request) =>
@@ -19,6 +20,12 @@ export function inboxRoutes(inbox: Inbox) {
         }),
       POST: (req: Request) =>
         handle(async () => Response.json({ request: inbox.addOwnTodo(await readJson(req)) }, { status: 201 })),
+    },
+    "/api/requests/summary": {
+      GET: () => handle(() => Response.json(inbox.summary())),
+    },
+    "/api/attention": {
+      GET: () => handle(() => Response.json({ projects: attention.list() })),
     },
     "/api/requests/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ request: inbox.get(req.params.id) })),
