@@ -48,6 +48,26 @@ const MIGRATIONS: string[] = [
      text         TEXT NOT NULL
    );
    CREATE INDEX activity_by_project ON activity (project_code, id)`,
+  // รอคุณ (Inbox). No column ever holds a secret value — see ticket 06.
+  `CREATE TABLE requests (
+     id             INTEGER PRIMARY KEY,
+     type           TEXT NOT NULL,
+     status         TEXT NOT NULL DEFAULT 'open',
+     agent_id       TEXT REFERENCES agents(id),
+     project_code   TEXT,
+     ticket_ref     TEXT,
+     title          TEXT NOT NULL,
+     detail         TEXT NOT NULL DEFAULT '',
+     where_json     TEXT NOT NULL DEFAULT '{}',
+     options_json   TEXT NOT NULL DEFAULT '[]',
+     checklist_json TEXT NOT NULL DEFAULT '[]',
+     blocking       INTEGER NOT NULL DEFAULT 0,
+     source         TEXT,
+     answer         TEXT,
+     created_at     TEXT NOT NULL,
+     resolved_at    TEXT
+   );
+   CREATE INDEX requests_by_status ON requests (status, project_code)`,
 ];
 
 export function openDatabase(path: string): Database {

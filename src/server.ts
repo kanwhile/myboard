@@ -1,7 +1,9 @@
 import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
+import { createInbox } from "./core/inbox.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
+import { inboxRoutes } from "./http/inbox-rest.ts";
 import { mcpRoutes } from "./http/mcp.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
 import indexPage from "../public/index.html";
@@ -27,6 +29,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
   const board = createBoard(db, options.now);
   const desk = createAgentDesk(db, board, options.now);
+  const inbox = createInbox(db, board, desk, options.now);
 
   const server = Bun.serve({
     hostname: HOSTNAME,
@@ -37,7 +40,8 @@ export function startServer(options: ServerOptions): RunningServer {
       "/": indexPage,
       ...restRoutes(board),
       ...agentRoutes(desk),
-      ...mcpRoutes(board, desk),
+      ...inboxRoutes(inbox),
+      ...mcpRoutes(board, desk, inbox),
       "/api/*": apiNotFound,
     },
     fetch: () => new Response("Not found", { status: 404 }),

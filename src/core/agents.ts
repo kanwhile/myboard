@@ -260,6 +260,16 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     return (db.query(sql).all(...params) as ActivityRow[]).map(toActivity);
   }
 
+  /**
+   * The board itself moves an Agent between working and waiting (รอคุณ),
+   * e.g. when it files or gets back a blocking request. Not a heartbeat.
+   */
+  function setWorkState(agentId: string, status: ReportableStatus, task: string): Agent {
+    const row = findRow(agentId);
+    db.query("UPDATE agents SET status = ?, task = ? WHERE id = ?").run(status, task.slice(0, 200), row.id);
+    return getAgent(row.id);
+  }
+
   function optionalProject(value: unknown): string | null {
     if (value === undefined || value === null || value === "") return null;
     if (typeof value !== "string") throw new BoardError("invalid", "project ต้องเป็นรหัสระบบ");
@@ -275,6 +285,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     authenticate,
     authorize,
     heartbeat,
+    setWorkState,
     logProgress,
     setHealth,
     recordActivity,
