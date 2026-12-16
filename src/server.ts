@@ -1,6 +1,7 @@
 import { createBoard } from "./core/board.ts";
 import { openDatabase } from "./db.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
+import { systemRoutes } from "./http/system.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -32,6 +33,7 @@ export function startServer(options: ServerOptions): RunningServer {
     routes: {
       "/": indexPage,
       ...restRoutes(board),
+      ...systemRoutes(db, options.dbPath),
       "/api/*": apiNotFound,
     },
     fetch: () => new Response("Not found", { status: 404 }),
