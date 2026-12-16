@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
+import { openEventStream } from "./sse-helpers.ts";
 
 /**
  * Ticket 07 — pick-task writes back under its headings and the board turns
@@ -244,6 +245,28 @@ describe("a PR in review", () => {
     // pick-task fixes it and asks again: the PR is OPEN again and a new review todo appears
     await tool(token, "set_card_pr", { ref, number: 12, state: "OPEN" });
     expect(await reviewTodos(ref)).toHaveLength(1);
+  });
+});
+
+describe("live updates", () => {
+  test("a write-back pushes the Ticket change and a toast for the new todo or the quota stop", async () => {
+    const { token } = await setup();
+    const ref = await picked(token);
+    const other = await picked(token);
+    const stream = await openEventStream(board);
+    const change = (type: string) => (m: any) => m.event === "change" && m.data.type === type;
+    try {
+      await tool(token, "append_card_section", { ref, heading: "## รอเจ้าของตัดสิน", body: OWNER_DECISION });
+      expect((await stream.next(change("ticket.updated"))).data.data).toMatchObject({ ref });
+      const todo = await stream.next(change("todo.created"));
+      expect(todo.data.toast).toContain(ref);
+
+      await tool(token, "append_card_section", { ref: other, heading: "## หยุดเพราะโควตา", body: QUOTA_NOTE });
+      const stop = await stream.next(change("ticket.quota-stopped"));
+      expect(stop.data.toast).toContain(other);
+    } finally {
+      stream.close();
+    }
   });
 });
 
