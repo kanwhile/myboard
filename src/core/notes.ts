@@ -153,6 +153,17 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
     return { note, warnings: warningsFor(note) };
   }
 
+  /** The owner checked the note (ตรวจแล้ว). Reviewing twice keeps the first time. */
+  function review(id: unknown): Note {
+    const before = get(id);
+    if (!before.unreviewed) return before;
+    const at = now().toISOString();
+    db.query("UPDATE notes SET reviewed_at = ?, updated_at = ? WHERE id = ?").run(at, at, before.id);
+    const note = get(before.id);
+    board.changes.publish({ type: "note.updated", project: note.project, data: note });
+    return note;
+  }
+
   /** A Ticket ref fixes the ระบบ; a ระบบ given with it must match. */
   function normalizeLink(projectValue: unknown, ticketValue: unknown): { project: string | null; ticket: string | null } {
     let project: string | null = null;
@@ -233,7 +244,7 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, addOwnNote, update };
+  return { get, list, addOwnNote, update, review };
 }
 
 /** Secret-looking content anywhere a person or Agent can type. */

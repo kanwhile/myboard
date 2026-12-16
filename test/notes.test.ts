@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { openEventStream, type EventStream } from "./sse-helpers.ts";
 
 let board: TestBoard;
+let stream: EventStream | undefined;
 
 afterEach(async () => {
+  stream?.close();
+  stream = undefined;
   await board?.stop();
 });
 
@@ -269,5 +273,74 @@ describe("กรองโน้ต", () => {
     await seedNotes();
 
     expect((await board.get("/api/notes?kind=memo")).status).toBe(400);
+  });
+});
+
+describe("ตรวจโน้ต", () => {
+  test("reviewing an already reviewed note keeps when it was reviewed", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "lesson", title: "x" });
+
+    const res = await board.post(`/api/notes/${note.id}/review`, {});
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).note).toMatchObject({ id: note.id, unreviewed: false, reviewedAt: note.reviewedAt });
+    expect((await board.post("/api/notes/999/review", {})).status).toBe(404);
+  });
+});
+
+describe("เตือนความลับ", () => {
+  const secrets = [
+    "token: ghp_0123456789abcdefghijABCDEFGHIJ012345",
+    "AWS AKIAIOSFODNN7EXAMPLE",
+    "OPENAI sk-proj-abcdefghijklmnopqrstuvwx",
+    "password = hunter2hunter2",
+    "รหัสผ่าน: s3cretPass!",
+    "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
+    "-----BEGIN OPENSSH PRIVATE KEY-----",
+  ];
+
+  test("content that looks like a key, token or password is saved with a warning", async () => {
+    await freshBoard();
+
+    for (const body of secrets) {
+      const { note, warnings } = await addNote({ kind: "reference", title: "ตั้งค่า", body });
+      expect({ body, warned: warnings.length > 0 }).toEqual({ body, warned: true });
+      expect(note.body).toBe(body);
+    }
+  });
+
+  test("talking about secrets without a value is not warned about", async () => {
+    await freshBoard();
+
+    for (const body of ["ใส่ BANK_SANDBOX_API_KEY= ใน .env", "password ต้องยาวอย่างน้อย 12 ตัว", "ใช้ token จาก keychain"]) {
+      const { warnings } = await addNote({ kind: "lesson", title: "ความลับ", body });
+      expect({ body, warnings }).toEqual({ body, warnings: [] });
+    }
+  });
+
+  test("an edit that adds a secret is warned about too", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "reference", title: "ตั้งค่า" });
+
+    const { warnings } = await (await board.patch(`/api/notes/${note.id}`, { body: secrets[0] })).json();
+
+    expect(warnings.length).toBeGreaterThan(0);
+  });
+});
+
+describe("อัปเดตสด", () => {
+  test("adding and editing a note are pushed to open pages", async () => {
+    await freshBoard();
+    stream = await openEventStream(board);
+    await stream.next((m) => m.event === "ready");
+
+    const { note } = await addNote({ kind: "idea", title: "แอปสะสมแต้ม", project: "SHOP" });
+    const created = await stream.next((m) => m.data?.type === "note.created");
+    expect(created.data).toMatchObject({ project: "SHOP", data: { id: note.id, title: "แอปสะสมแต้ม" } });
+
+    await board.patch(`/api/notes/${note.id}`, { pinned: true });
+    const updated = await stream.next((m) => m.data?.type === "note.updated");
+    expect(updated.data).toMatchObject({ project: "SHOP", data: { id: note.id, pinned: true } });
   });
 });
