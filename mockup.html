@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>myboard — Interactive Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0d12;--panel:#12151c;--panel2:#181c25;--hover:#1e2330;--line:#232836;
+  --text:#e6e8ee;--muted:#8a91a3;--accent:#7c6cff;--accent-soft:rgba(124,108,255,.14);
+  --ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--info:#38bdf8;--r:12px;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+}
+[data-theme=light]{
+  --bg:#f4f5f8;--panel:#fff;--panel2:#f3f4f7;--hover:#eceef3;--line:#e2e5ec;
+  --text:#151922;--muted:#687083;--accent-soft:rgba(124,108,255,.10);--shadow:0 10px 30px rgba(20,25,40,.10);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+a{color:inherit}
+.app{display:grid;grid-template-columns:240px 1fr;height:100vh}
+/* sidebar */
+.side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;font-weight:700;font-size:16px}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#7c6cff,#38bdf8);display:grid;place-items:center;color:#fff;font-size:14px}
+.nav{padding:4px 10px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;background:none;border-radius:8px;text-align:left;color:var(--muted)}
+.nav button:hover{background:var(--hover);color:var(--text)}
+.nav button.on{background:var(--accent-soft);color:var(--text)}
+.nav .count{margin-left:auto;font-size:12px;color:var(--muted)}
+.badge{background:#a855f7;color:#fff;border-radius:99px;padding:0 7px;font-size:11px;font-weight:600;display:inline-block;min-width:18px;text-align:center}
+/* requests */
+.reqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.req{padding:14px 15px;display:flex;flex-direction:column;gap:10px;border-left:3px solid var(--rc,#a855f7)}
+.req.blocking{box-shadow:0 0 0 1px rgba(168,85,247,.35)}
+.req .rt{font-weight:600}
+.req .rd{font-size:12.5px;color:var(--muted)}
+.req input[type=text],.req input[type=password],.req select{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:13px}
+.req input:focus{outline:none;border-color:var(--accent)}
+.secnote{font-size:11.5px;color:var(--muted);display:block}
+.req .row{flex-wrap:wrap}
+.req input,.req select{min-width:0;max-width:100%}
+.opt{display:flex;flex-wrap:wrap;gap:6px}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.reqhead{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.todos{padding:0;overflow:hidden}
+.todo{display:flex;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line);transition:opacity .4s,background .3s}
+.todo:last-child{border-bottom:0}
+.todo.blocking{background:linear-gradient(90deg,rgba(168,85,247,.07),transparent 40%)}
+.todo.done{opacity:.35}
+.todo.done .ttitle{text-decoration:line-through}
+.tbox{width:20px;height:20px;border-radius:6px;border:1.8px solid var(--muted);background:none;flex:none;margin-top:2px;display:grid;place-items:center;font-size:11px;color:var(--muted);padding:0}
+button.tbox:hover{border-color:var(--ok);background:rgba(34,197,94,.12)}
+.todo.done .tbox{background:var(--ok);border-color:var(--ok)}
+.todo.done .tbox::after{content:'✓';color:#fff}
+.tbox.dim{border-style:dashed}
+.tbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
+.ttitle{font-weight:600}
+.where{font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--panel2);border:1px dashed var(--line)}
+.where code.line{padding:3px 8px;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+.side-todos .todo{padding:11px 14px}
+.btn.dispatch{padding:2px 8px;font-size:11px;border-radius:6px}
+.nav svg{width:17px;height:17px;flex:none}
+.side h6{margin:16px 20px 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.plist{overflow:auto;padding:0 10px 10px;flex:1}
+.plist button{display:flex;align-items:center;gap:9px;width:100%;padding:6px 10px;border:0;background:none;border-radius:8px;color:var(--muted);text-align:left;font-size:13px}
+.plist button:hover,.plist button.on{background:var(--hover);color:var(--text)}
+.plist .mini{margin-left:auto;font-size:11px}
+.side-foot{border-top:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+/* main */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{display:flex;align-items:center;gap:10px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.search{flex:1;max-width:420px;display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:var(--panel2);cursor:pointer}
+.search kbd{margin-left:auto}
+kbd{font-family:inherit;font-size:11px;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:13px;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn.ghost{background:none;border-color:transparent}
+.live{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);font-size:12px;background:var(--panel2)}
+.live .dot{background:var(--muted)}
+.live.on .dot{background:var(--ok);box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.content{flex:1;overflow:auto;padding:22px 24px 60px}
+.mock-banner{background:repeating-linear-gradient(45deg,rgba(245,158,11,.12) 0 10px,rgba(245,158,11,.06) 10px 20px);border-bottom:1px solid rgba(245,158,11,.3);color:var(--warn);font-size:12px;padding:5px 24px;display:flex;gap:10px;align-items:center}
+.mock-banner button{margin-left:auto;background:none;border:0;color:var(--warn);text-decoration:underline;font-size:12px}
+h1{font-size:22px;margin:0 0 2px;font-weight:700}
+h2{font-size:15px;margin:0;font-weight:600}
+.sub{color:var(--muted);margin:0 0 18px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.pad{padding:16px}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.stat{padding:14px 16px}
+.stat .n{font-size:26px;font-weight:700;line-height:1.2}
+.stat .l{color:var(--muted);font-size:12px}
+.stat .trend{font-size:12px;margin-top:4px}
+.grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-bottom:18px}
+.section-h{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+/* pill */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.tag{font-size:11px;padding:1px 7px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+/* progress */
+.bar{height:6px;background:var(--panel2);border-radius:99px;overflow:hidden;flex:1}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .5s}
+/* project cards */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.pcard{padding:15px 16px;cursor:pointer;transition:border-color .15s,transform .15s;display:flex;flex-direction:column;gap:9px;position:relative}
+.pcard:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));transform:translateY(-1px)}
+.pcard .t{font-weight:600;font-size:15px}
+.pcard .desc{color:var(--muted);font-size:12.5px;margin-top:-4px}
+.next{font-size:12.5px;padding:7px 10px;border-radius:8px;background:var(--panel2);display:flex;gap:7px}
+.next b{color:var(--muted);font-weight:500;white-space:nowrap}
+.pfoot{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.pfoot .sep{flex:1}
+.av{width:22px;height:22px;border-radius:7px;display:inline-grid;place-items:center;font-size:12px;color:#fff;flex:none;position:relative}
+.av.lg{width:36px;height:36px;border-radius:10px;font-size:17px}
+.av .st{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;border:2px solid var(--panel)}
+.warnline{font-size:12px;color:var(--bad);display:flex;gap:6px;align-items:flex-start}
+.staleline{font-size:12px;color:var(--warn)}
+/* list */
+table{width:100%;border-collapse:collapse}
+th{font-size:11.5px;color:var(--muted);font-weight:500;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--hover)}
+tbody tr:last-child td{border-bottom:0}
+/* kanban */
+.kanban{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:12px;overflow-x:auto;padding-bottom:8px;align-items:start}
+.col{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:120px;transition:background .15s}
+.col.over{background:var(--accent-soft);border-color:var(--accent)}
+.col-h{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-weight:600;font-size:13px}
+.col-h .n{color:var(--muted);font-weight:400}
+.col .items{display:flex;flex-direction:column;gap:8px;min-height:40px}
+.kcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 11px;cursor:grab;font-size:13px;display:flex;flex-direction:column;gap:7px}
+.kcard:active{cursor:grabbing}
+.kcard.dragging{opacity:.4}
+.kcard.flash{animation:flash 1.6s}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+.addtask{display:flex;gap:6px;margin-top:8px}
+.addtask input{flex:1;padding:6px 9px;border:1px dashed var(--line);border-radius:8px;background:transparent;font-size:12.5px}
+.addtask input:focus{outline:none;border-color:var(--accent);border-style:solid}
+/* segmented */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;background:var(--panel2)}
+.seg button{border:0;background:none;padding:5px 11px;border-radius:7px;font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+/* feed */
+.feed{display:flex;flex-direction:column}
+.fi{display:flex;gap:11px;padding:10px 0;border-bottom:1px solid var(--line)}
+.fi:last-child{border-bottom:0}
+.fi .body{flex:1;min-width:0}
+.fi .meta{font-size:11.5px;color:var(--muted)}
+.fi.new{animation:slidein .5s}
+@keyframes slidein{from{opacity:0;transform:translateY(-6px);background:var(--accent-soft)}to{opacity:1}}
+.ico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:13px;flex:none;background:var(--panel2);border:1px solid var(--line)}
+.plink{font-weight:600;cursor:pointer}
+.plink:hover{text-decoration:underline}
+/* project detail */
+.crumb{color:var(--muted);font-size:12.5px;margin-bottom:10px;cursor:pointer}
+.crumb:hover{color:var(--text)}
+.phead{display:flex;gap:16px;align-items:flex-start;margin-bottom:16px}
+.pbadge{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-weight:700;color:#fff;font-size:18px;flex:none}
+.metarow{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12.5px;margin-top:6px}
+.metarow span{display:inline-flex;gap:5px;align-items:center}
+.detail{display:grid;grid-template-columns:1fr 300px;gap:16px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs button{border:0;background:none;padding:9px 12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--text);border-color:var(--accent)}
+.side-card{padding:14px;margin-bottom:12px}
+.side-card h3{font-size:12px;color:var(--muted);font-weight:500;margin:0 0 8px;text-transform:uppercase;letter-spacing:.05em}
+.ms{display:flex;gap:9px;align-items:center;padding:5px 0;font-size:13px}
+.ms .ck{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:10px}
+.ms.done .ck{background:var(--ok);border-color:var(--ok);color:#fff}
+.ms.done span{color:var(--muted);text-decoration:line-through}
+select.status-sel{padding:5px 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+/* agents */
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:22px}
+.acard{padding:16px;display:flex;flex-direction:column;gap:12px}
+.astrip{display:flex;gap:10px;overflow-x:auto}
+.achip{display:flex;gap:10px;align-items:center;padding:10px 12px;min-width:230px;cursor:pointer}
+.achip:hover{border-color:var(--accent)}
+.tools{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tool{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.tool code{color:var(--accent);font-weight:500}
+.tool div{font-size:12px;color:var(--muted)}
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:center;margin:4px 0 4px}
+.flow .node{padding:12px;text-align:center;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:12.5px}
+.flow .arr{color:var(--muted);font-size:12px;text-align:center}
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(5,7,12,.55);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;padding-top:8vh;z-index:50}
+.overlay.show{display:flex}
+.modal{width:min(640px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.modal-h{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.modal-b{padding:18px;max-height:70vh;overflow:auto}
+.modal-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field label{font-size:12px;color:var(--muted)}
+.field input,.field select,.field textarea{padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent)}
+.kinds{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}
+.kinds button{padding:10px 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px}
+.kinds button.on{border-color:var(--accent);background:var(--accent-soft)}
+pre.snip{position:relative;background:#0a0c10;color:#d7dae3;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;margin:0 0 10px;white-space:pre-wrap;word-break:break-all}
+pre.snip .cp{position:absolute;top:8px;right:8px;font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid #2a2f3c;background:#151922;color:#aab}
+.steps{display:flex;gap:8px;margin-bottom:16px}
+.steps div{flex:1;height:4px;border-radius:9px;background:var(--panel2)}
+.steps div.on{background:var(--accent)}
+.okbox{padding:12px 14px;border-radius:10px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35);color:var(--ok);display:flex;gap:8px;align-items:center}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* palette */
+.pal input{width:100%;padding:16px 18px;border:0;border-bottom:1px solid var(--line);background:none;font-size:15px}
+.pal input:focus{outline:none}
+.pal .res{max-height:50vh;overflow:auto;padding:6px}
+.pal .res button{display:flex;gap:10px;align-items:center;width:100%;padding:9px 12px;border:0;background:none;border-radius:8px;text-align:left}
+.pal .res button.sel,.pal .res button:hover{background:var(--hover)}
+/* toast */
+.toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:60}
+.toast{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:11px;padding:10px 13px;display:flex;gap:10px;align-items:center;max-width:380px;font-size:13px;animation:tin .3s}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+/* notes panel */
+.notes{position:fixed;left:18px;bottom:18px;width:320px;z-index:40;padding:14px 16px;font-size:12.5px;display:none}
+.notes.show{display:block}
+.notes ol{padding-left:18px;margin:8px 0 0}
+.notes li{margin-bottom:6px}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+@media (max-width:1000px){
+  .app{grid-template-columns:1fr}.side{display:none}
+  .stats{grid-template-columns:repeat(2,1fr)}.grid2,.detail{grid-template-columns:1fr}
+  .tools{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">◆</div>myboard</div>
+    <nav class="nav" id="nav"></nav>
+    <h6>โปรเจกต์</h6>
+    <div class="plist" id="plist"></div>
+    <div class="side-foot"><span class="dot" style="background:var(--ok)"></span><span id="mcpStatus">MCP server · localhost:4545</span></div>
+  </aside>
+  <div class="main">
+    <div class="mock-banner">⚠ Interactive Mockup — ข้อมูลทั้งหมดเป็นข้อมูลจำลอง ยังไม่ได้บันทึกจริง<button onclick="toggleNotes()">สิ่งที่ต้องตัดสินใจ</button></div>
+    <header class="top">
+      <div class="search" onclick="openPalette()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        ค้นหาโปรเจกต์ งาน หรือหน้า… <kbd>⌘K</kbd>
+      </div>
+      <div class="spacer"></div>
+      <button class="live on" id="liveBtn" onclick="toggleLive()" title="จำลอง Agent ส่งอัปเดตเข้ามาแบบเรียลไทม์"><span class="dot"></span><span id="liveTxt">Live · จำลอง Agent</span></button>
+      <button class="btn" onclick="toggleTheme()" title="สลับธีม">◐</button>
+      <button class="btn" onclick="openConnect()">⚡ เชื่อมต่อ Agent</button>
+      <button class="btn primary" onclick="openNewProject()">＋ โปรเจกต์</button>
+    </header>
+    <main class="content" id="content"></main>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()"><div class="modal" id="modal"></div></div>
+<div class="toasts" id="toasts"></div>
+<div class="card notes" id="notes">
+  <div class="row between"><b>สิ่งที่ควรตัดสินใจจาก mockup นี้</b><button class="btn ghost sm" onclick="toggleNotes()">✕</button></div>
+  <ol>
+    <li>หน้าแรกอยากเห็น <b>Grid / List / Kanban</b> แบบไหนเป็นค่าเริ่มต้น (ลองสลับที่หน้า “โปรเจกต์”)</li>
+    <li>Progress คิดจาก <b>สัดส่วนงานที่เสร็จ</b> (แบบใน mockup) หรือกรอกเอง</li>
+    <li>สถานะโปรเจกต์ 6 แบบพอไหม: วางแผน · กำลังพัฒนา · ทดสอบ · ติดปัญหา · พักไว้ · เสร็จ</li>
+    <li>Agent ควรได้สิทธิ์ <b>แก้สถานะงานเอง</b> หรือแค่ส่งรายงานให้คุณกดยืนยัน</li>
+    <li>เมื่อคุณติ๊ก todo แล้ว Agent ควร <b>ตรวจซ้ำ</b> ไหม (เช่น เช็กว่า .env มีค่าจริง แล้วค่อยปิด)</li>
+    <li>เมื่อมีเรื่อง “รอคุณ” อยากให้แจ้งเตือนทางไหน (macOS notification, LINE, OpenBot messaging)</li>
+    <li>ต้องการดึงข้อมูล Git (branch, uncommitted, PR) จาก <code>~/Sites</code> อัตโนมัติไหม</li>
+  </ol>
+</div>
+
+<script>
+/* ============ constants ============ */
+const MIN = 60e3, HOUR = 60*MIN, DAY = 24*HOUR, NOW = Date.now();
+const STATUS = {
+  planning:{label:'วางแผน',color:'#a78bfa'},
+  active:{label:'กำลังพัฒนา',color:'#38bdf8'},
+  review:{label:'ทดสอบ / รีวิว',color:'#f59e0b'},
+  blocked:{label:'ติดปัญหา',color:'#ef4444'},
+  paused:{label:'พักไว้',color:'#8a91a3'},
+  done:{label:'เสร็จแล้ว',color:'#22c55e'},
+};
+const TSTATUS = {
+  todo:{label:'ต้องทำ',color:'#8a91a3'},
+  doing:{label:'กำลังทำ',color:'#38bdf8'},
+  review:{label:'รอรีวิว',color:'#f59e0b'},
+  done:{label:'เสร็จ',color:'#22c55e'},
+};
+const KINDS = {
+  'claude-code':{label:'Claude Code',icon:'✳',color:'#d97757'},
+  'opencode':{label:'OpenCode',icon:'⌬',color:'#7c6cff'},
+  'codex':{label:'Codex CLI',icon:'◎',color:'#10a37f'},
+  'cursor':{label:'Cursor',icon:'▲',color:'#6b7280'},
+  'openbot':{label:'OpenBot',icon:'◉',color:'#e11d48'},
+  'custom':{label:'Custom / REST',icon:'⚙',color:'#0ea5e9'},
+};
+const ASTATUS = {working:{label:'กำลังทำงาน',color:'#22c55e'},waiting:{label:'รอคุณ',color:'#a855f7'},idle:{label:'ว่าง',color:'#f59e0b'},offline:{label:'ออฟไลน์',color:'#6b7280'}};
+const STALE = 7*DAY;
+
+/* ============ mock data ============ */
+const projects = [
+  {id:'agri-pos',name:'Agri POS',desc:'ระบบขายหน้าร้านสำหรับร้านเกษตร',status:'active',target:68,phase:'Sprint 4 · Checkout',next:'ทำ flow ชำระเงินด้วย QR PromptPay',branch:'feat/qr-pay',dirty:3,prs:2,updated:NOW-4*MIN,color:'#22c55e',tags:['Flutter','Supabase'],due:'20 ม.ค. 2027',path:'~/Sites/agri-pos'},
+  {id:'fahsai-dashboard',name:'Fahsai Dashboard',desc:'แดชบอร์ดยอดขายสาขา',status:'active',target:45,phase:'Phase 2 · Reports',next:'ต่อ API กราฟยอดขายรายวัน',branch:'feat/daily-chart',dirty:7,prs:1,updated:NOW-1*MIN,color:'#f472b6',tags:['Next.js','Chart.js'],due:'31 ม.ค. 2027',path:'~/Sites/fahsai-dashboard'},
+  {id:'farm-passport',name:'Farm Passport',desc:'ระบบตรวจสอบย้อนกลับผลผลิตฟาร์ม',status:'review',target:85,phase:'UAT รอบ 2',next:'แก้ feedback จากลูกค้า 5 ข้อ',branch:'main',dirty:0,prs:1,updated:NOW-95*MIN,color:'#84cc16',tags:['Next.js','PostgreSQL'],due:'23 ธ.ค. 2026',path:'~/Sites/farm-passport'},
+  {id:'fire-map-dashboard',name:'Fire Map Dashboard',desc:'แผนที่จุดความร้อนแบบเรียลไทม์',status:'blocked',target:52,phase:'Data integration',next:'ต่อ API จุดความร้อนเข้าแผนที่',blocker:'ยังไม่ได้ API key จากหน่วยงานเจ้าของข้อมูล',branch:'feat/hotspot-api',dirty:1,prs:0,updated:NOW-3*DAY,color:'#f97316',tags:['Mapbox','Python'],due:'15 ก.พ. 2027',path:'~/Sites/fire-map-dashboard'},
+  {id:'cu-reg-poc',name:'CU Reg POC',desc:'POC ระบบลงทะเบียนเรียน',status:'active',target:75,phase:'Load test',next:'โหลดเทสต์ 5,000 users พร้อมกัน',branch:'perf/queue',dirty:2,prs:1,updated:NOW-9*HOUR,color:'#ec4899',tags:['Go','Redis'],due:'10 ม.ค. 2027',path:'~/Sites/cu-reg-poc'},
+  {id:'passadu-v2',name:'Passadu v2',desc:'Redesign เว็บขายวัสดุก่อสร้าง',status:'active',target:30,phase:'Redesign UI',next:'ทำหน้า Product listing ใหม่',branch:'redesign/listing',dirty:5,prs:0,updated:NOW-5*HOUR,color:'#0ea5e9',tags:['Nuxt','Tailwind'],due:'28 ก.พ. 2027',path:'~/Sites/passadu-v2'},
+  {id:'seedwebs',name:'SeedWebs',desc:'ย้ายเว็บลูกค้าไป WordPress ใหม่',status:'active',target:60,phase:'Migration batch 2',next:'ย้ายเว็บที่เหลืออีก 3 เว็บ',branch:'main',dirty:0,prs:0,updated:NOW-30*HOUR,color:'#14b8a6',tags:['WordPress'],due:'31 ธ.ค. 2026',path:'~/Sites/SeedWebs'},
+  {id:'kidtang',name:'Kidtang Prototype',desc:'แอปต้นแบบสำหรับเดโมนักลงทุน',status:'review',target:90,phase:'Demo prep',next:'อัดวิดีโอเดโม',branch:'main',dirty:0,prs:0,updated:NOW-20*HOUR,color:'#eab308',tags:['Figma','React'],due:'18 ธ.ค. 2026',path:'~/Sites/kidtang-prototype'},
+  {id:'pagora',name:'Pagora',desc:'แพลตฟอร์มจองพื้นที่',status:'planning',target:10,phase:'Discovery',next:'สรุป scope กับลูกค้า',branch:'main',dirty:0,prs:0,updated:NOW-2*DAY,color:'#8b5cf6',tags:['TBD'],due:'—',path:'~/Sites/pagora'},
+  {id:'nida-mba',name:'NIDA MBA',desc:'เว็บไซต์หลักสูตร',status:'planning',target:0,phase:'ไอเดีย',next:'ร่าง sitemap',branch:'main',dirty:0,prs:0,updated:NOW-9*DAY,color:'#64748b',tags:['Astro'],due:'—',path:'~/Sites/nida-mba'},
+  {id:'jrpos',name:'JR POS',desc:'POS ร้านอาหาร',status:'paused',target:40,phase:'รองบเฟส 2',next:'รอลูกค้าอนุมัติเฟส 2',branch:'develop',dirty:0,prs:0,updated:NOW-21*DAY,color:'#a3a3a3',tags:['Flutter'],due:'—',path:'~/Sites/JRPOS'},
+  {id:'deskbit',name:'DeskBit',desc:'แอปจัดการโต๊ะทำงาน',status:'done',target:100,phase:'v1.0.3 ปล่อยแล้ว',next:'—',branch:'main',dirty:0,prs:0,updated:NOW-12*DAY,color:'#06b6d4',tags:['Electron'],due:'ส่งแล้ว',path:'~/Sites/deskbit'},
+];
+
+let agents = [
+  {id:'a1',name:'Claude Code',host:'MacBook · herdr w1:p1',kind:'claude-code',status:'working',project:'agri-pos',task:'ทำ flow ชำระเงินด้วย QR PromptPay',beat:NOW-20e3,since:NOW-42*MIN,events:128,scope:'read+write'},
+  {id:'a2',name:'OpenCode',host:'MacBook · herdr w1:p2',kind:'opencode',status:'working',project:'fahsai-dashboard',task:'ต่อ API กราฟยอดขายรายวัน',beat:NOW-50e3,since:NOW-18*MIN,events:64,scope:'read+write'},
+  {id:'a3',name:'Codex CLI',host:'MacBook',kind:'codex',status:'idle',project:'farm-passport',task:'รอรีวิว PR #31',beat:NOW-18*MIN,since:null,events:211,scope:'read+write'},
+  {id:'a5',name:'OpenBot',host:'OpenBot.app · agent “Dev Ops”',kind:'openbot',status:'waiting',project:'fire-map-dashboard',task:'รอ API key เพื่อทดสอบ endpoint จุดความร้อน',beat:NOW-40e3,since:NOW-25*MIN,events:52,scope:'read+write',dispatch:true},
+  {id:'a4',name:'Cursor',host:'Mac mini',kind:'cursor',status:'offline',project:null,task:null,beat:NOW-26*HOUR,since:null,events:37,scope:'read-only'},
+];
+
+const POOL = ['ตั้งค่าโปรเจกต์ + CI','ออกแบบ Database schema','ระบบ Login / Auth','API CRUD หลัก','หน้า Dashboard','เขียน Unit test','ปรับ Responsive','Export รายงาน PDF/Excel','Deploy staging','เก็บ bug จาก QA','เขียนเอกสารส่งมอบ','Performance tuning'];
+let tid = 1;
+projects.forEach((p,pi)=>{
+  const total = 10, done = Math.round(p.target/10);
+  const agent = agents.find(a=>a.project===p.id && a.status==='working');
+  const titles = POOL.slice().sort((a,b)=>((a.length*7+pi)%5)-((b.length*7+pi)%5));
+  p.tasks = [];
+  for(let i=0;i<total;i++){
+    let st = i<done?'done':(i===done?'doing':(i===done+1?'review':'todo'));
+    let title = st==='doing' && p.next!=='—' ? p.next : titles[i%titles.length];
+    let who = st==='doing' ? (agent?agent.kind:'me') : (i%3===0?'claude-code':(i%3===1?'me':'opencode'));
+    if(p.status==='planning') who='me';
+    p.tasks.push({id:tid++,title,status:st,who,label:['backend','frontend','infra','qa'][i%4]});
+  }
+  const ms = [['MVP',40],['Beta / UAT',80],['Launch',100]];
+  p.milestones = ms.map(([n,th])=>({name:n,done:p.target>=th}));
+});
+
+let activity = [
+  {ts:NOW-1*MIN,project:'fahsai-dashboard',actor:'a2',type:'progress',text:'สร้าง endpoint <code>/api/sales/daily</code> และเขียน test แล้ว 4 เคส'},
+  {ts:NOW-4*MIN,project:'agri-pos',actor:'a1',type:'task',text:'ย้ายงาน “เชื่อม SDK PromptPay” → <b>รอรีวิว</b>'},
+  {ts:NOW-11*MIN,project:'agri-pos',actor:'git',type:'commit',text:'push 3 commits ไป <code>feat/qr-pay</code>'},
+  {ts:NOW-18*MIN,project:'farm-passport',actor:'a3',type:'task',text:'เปิด PR #31 “fix: แก้ validation วันที่เก็บเกี่ยว” รอรีวิว'},
+  {ts:NOW-95*MIN,project:'farm-passport',actor:'me',type:'note',text:'ลูกค้าส่ง feedback UAT รอบ 2 มา 5 ข้อ'},
+  {ts:NOW-5*HOUR,project:'passadu-v2',actor:'me',type:'progress',text:'อัปเดต design system สี + typography ใหม่'},
+  {ts:NOW-9*HOUR,project:'cu-reg-poc',actor:'a1',type:'progress',text:'k6 load test 2,000 users ผ่าน · p95 = 420ms'},
+  {ts:NOW-20*HOUR,project:'kidtang',actor:'me',type:'task',text:'ปิดงาน “เก็บ bug จาก QA” ✓'},
+  {ts:NOW-30*HOUR,project:'seedwebs',actor:'a3',type:'progress',text:'ย้ายเว็บลูกค้าเสร็จ 2 เว็บ (redirect + SSL ครบ)'},
+  {ts:NOW-3*DAY,project:'fire-map-dashboard',actor:'a1',type:'blocker',text:'ติดปัญหา: API จุดความร้อนต้องใช้ key — รอหน่วยงานอนุมัติ'},
+  {ts:NOW-12*DAY,project:'deskbit',actor:'git',type:'commit',text:'tag <code>v1.0.3</code> และปล่อย release'},
+];
+
+const RTYPE = {
+  secret:{label:'ใส่ Key / รหัส',icon:'🔑',color:'#f59e0b'},
+  login:{label:'ล็อกอิน / OTP',icon:'🔐',color:'#38bdf8'},
+  decision:{label:'ตัดสินใจ',icon:'🤔',color:'#a855f7'},
+  approve:{label:'อนุมัติ',icon:'✅',color:'#22c55e'},
+  manual:{label:'ทำแทน Agent',icon:'🛠',color:'#f472b6'},
+};
+let rid=100;
+let requests = [
+  {id:1,type:'decision',agent:'a2',project:'fahsai-dashboard',title:'เลือก timezone ของกราฟยอดขายรายวัน',detail:'ข้อมูลใน DB เก็บเป็น UTC ถ้าใช้เวลาไทย ยอดหลังเที่ยงคืนจะย้ายไปอยู่วันถัดไป',options:['Asia/Bangkok (แนะนำ)','UTC ตามข้อมูลดิบ'],blocking:true,ts:NOW-3*MIN},
+  {id:2,type:'secret',agent:'a5',project:'fire-map-dashboard',title:'ใส่ HOTSPOT_API_KEY ใน .env',detail:'ใส่แล้วติ๊กเสร็จ Agent จะทดสอบ endpoint และต่อเข้าแผนที่ต่อทันที',where:{file:'~/Sites/fire-map-dashboard/.env',line:'HOTSPOT_API_KEY='},blocking:true,ts:NOW-25*MIN},
+  {id:3,type:'login',agent:'a1',project:'agri-pos',title:'ล็อกอิน merchant sandbox ของ PromptPay (มี OTP)',detail:'ยืนยัน OTP ที่ส่งเข้ามือถือคุณ แล้ว session จะใช้ต่อได้',where:{url:'https://sandbox.example-pay.test/merchant'},blocking:false,ts:NOW-6*MIN},
+  {id:4,type:'approve',agent:'a3',project:'farm-passport',title:'รีวิวและ merge PR #31 เข้า main',detail:'test ผ่านครบ 48 เคส · แก้ validation วันที่เก็บเกี่ยว',where:{url:'https://github.com/you/farm-passport/pull/31'},blocking:false,ts:NOW-18*MIN},
+  {id:5,type:'manual',agent:'a5',project:'seedwebs',title:'เปลี่ยน DNS 3 โดเมนไปที่โฮสต์ใหม่',detail:'Agent ไม่มีสิทธิ์เข้าแผงควบคุมโดเมน · ชี้ A record ไปที่ 203.0.113.10',checklist:['shop-a.com','shop-b.com','shop-c.co.th'],where:{place:'แผงควบคุมโดเมน (ผู้ให้บริการโดเมน)'},blocking:false,ts:NOW-2*HOUR},
+];
+let resolved = [
+  {id:90,type:'secret',agent:'a1',project:'cu-reg-poc',title:'ใส่ REDIS_URL ใน .env.staging',answer:'ทำแล้ว · Agent ตรวจว่ามีค่าแล้ว',ts:NOW-10*HOUR},
+];
+const REQ_POOL = [
+  {type:'decision',project:'agri-pos',agent:'a1',title:'ถ้าชำระเงิน QR หมดเวลา จะให้ยกเลิกบิลหรือเก็บเป็นค้างจ่าย?',detail:'มีผลกับรายงานยอดขาย',options:['ยกเลิกบิล','เก็บเป็นค้างจ่าย'],blocking:true},
+  {type:'secret',project:'fahsai-dashboard',agent:'a2',title:'ใส่ DATABASE_URL (production, read-only) ใน .env.local',detail:'ใช้ดึงตัวเลขจริงมาเทียบกราฟ',where:{file:'~/Sites/fahsai-dashboard/.env.local',line:'DATABASE_URL='},blocking:true},
+  {type:'approve',project:'agri-pos',agent:'a1',title:'อนุมัติติดตั้ง package qrcode-generator',detail:'ขนาด 14KB · MIT license',blocking:false},
+];
+
+/* ============ state ============ */
+const S = {route:'overview', pview:'grid', ptab:'tasks', afilter:'all', live:true, theme:'dark', newIds:new Set()};
+
+/* ============ helpers ============ */
+const $ = s=>document.querySelector(s);
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P = id=>projects.find(p=>p.id===id);
+const A = id=>agents.find(a=>a.id===id);
+function ago(ts){const d=Date.now()-ts;if(d<MIN)return 'เมื่อกี้';if(d<HOUR)return Math.floor(d/MIN)+' นาทีที่แล้ว';if(d<DAY)return Math.floor(d/HOUR)+' ชม.ที่แล้ว';return Math.floor(d/DAY)+' วันที่แล้ว';}
+function progress(p){const d=p.tasks.filter(t=>t.status==='done').length;return p.tasks.length?Math.round(d/p.tasks.length*100):0;}
+function isStale(p){return !['done','paused'].includes(p.status) && Date.now()-p.updated>STALE;}
+function pill(st,map=STATUS){const s=map[st];return `<span class="pill" style="background:${s.color}22;color:${s.color}"><span class="dot" style="background:${s.color}"></span>${s.label}</span>`;}
+function bar(v,color){return `<div class="bar"><i style="width:${v}%;background:${color||'var(--accent)'}"></i></div>`;}
+function av(kind,big,status){const k=KINDS[kind];if(!k)return `<span class="av${big?' lg':''}" style="background:#334155" title="คุณ">ก</span>`;
+  return `<span class="av${big?' lg':''}" style="background:${k.color}" title="${k.label}">${k.icon}${status?`<span class="st" style="background:${ASTATUS[status].color}"></span>`:''}</span>`;}
+function whoAv(who){return who==='me'?`<span class="av" style="background:#334155" title="คุณ">ก</span>`:av(who);}
+function actorInfo(actor){
+  if(actor==='me')return {name:'คุณ',icon:`<span class="ico">👤</span>`};
+  if(actor==='git')return {name:'Git',icon:`<span class="ico">⎇</span>`};
+  const a=A(actor);return {name:a?a.name:'Agent',icon:a?av(a.kind,false):'<span class="ico">⚙</span>',agent:true};
+}
+function projReqs(p){return requests.filter(r=>r.project===p.id);}
+function projAgents(p){return agents.filter(a=>a.project===p.id && a.status!=='offline');}
+function go(r){S.route=r;location.hash=r;render();$('#content').scrollTop=0;}
+
+/* ============ icons ============ */
+const IC = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>',
+  proj:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  act:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
+  inbox:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5 5h14l1 8v6H4v-6z"/></svg>',
+  agent:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 13h.01M15 13h.01"/></svg>',
+};
+
+/* ============ sidebar ============ */
+function renderSide(){
+  const working = agents.filter(a=>a.status==='working').length;
+  const nreq=requests.length;
+  const items=[['overview','ภาพรวม',IC.home,''],['inbox','รอคุณ',IC.inbox,nreq?`<span class="badge">${nreq}</span>`:''],['projects','โปรเจกต์',IC.proj,projects.length],['activity','ความเคลื่อนไหว',IC.act,''],['agents','Agents',IC.agent,`<span class="dot" style="background:var(--ok);margin-right:4px"></span>${working}`]];
+  $('#nav').innerHTML = items.map(([r,l,i,c])=>`<button class="${S.route===r?'on':''}" onclick="go('${r}')">${i}${l}<span class="count">${c}</span></button>`).join('');
+  const order=['blocked','active','review','planning','paused','done'];
+  $('#plist').innerHTML = projects.slice().sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)).map(p=>{
+    const working=agents.some(a=>a.project===p.id&&a.status==='working');
+    return `<button class="${S.route==='project/'+p.id?'on':''}" onclick="go('project/${p.id}')"><span class="dot" style="background:${STATUS[p.status].color}"></span>${esc(p.name)}<span class="mini">${projReqs(p).length?'<span title="มีเรื่องรอคุณ">🙋</span>':''}${working?'<span title="Agent กำลังทำงาน">⚡</span>':''} ${progress(p)}%</span></button>`;
+  }).join('');
+}
+
+/* ============ project card / row ============ */
+function projectCard(p){
+  const pr=progress(p), ag=projAgents(p);
+  return `<div class="card pcard" draggable="true" data-pid="${p.id}" onclick="go('project/${p.id}')">
+    <div class="row between"><div class="row" style="gap:9px"><span class="dot" style="background:${p.color};width:10px;height:10px"></span><span class="t">${esc(p.name)}</span></div>${pill(p.status)}</div>
+    <div class="desc">${esc(p.desc)}</div>
+    <div class="row small"><span class="muted">${esc(p.phase)}</span><span class="spacer"></span><b>${pr}%</b></div>
+    ${bar(pr,STATUS[p.status].color)}
+    ${p.status==='blocked'&&p.blocker?`<div class="warnline">⛔ ${esc(p.blocker)}</div>`:''}
+    ${p.next!=='—'?`<div class="next"><b>ถัดไป</b><span>${esc(p.next)}</span></div>`:''}
+    ${projReqs(p).length?`<div class="staleline" style="color:#a855f7">🙋 Agent รอคุณ ${projReqs(p).length} เรื่อง</div>`:''}
+    ${isStale(p)?`<div class="staleline">⏸ ไม่มีความเคลื่อนไหว ${Math.floor((Date.now()-p.updated)/DAY)} วัน</div>`:''}
+    <div class="pfoot"><span class="mono">⎇ ${esc(p.branch)}</span>${p.dirty?`<span title="ไฟล์ที่ยังไม่ commit">● ${p.dirty}</span>`:''}${p.prs?`<span>PR ${p.prs}</span>`:''}<span class="sep"></span>${ag.map(a=>av(a.kind,false,a.status)).join('')}<span>${ago(p.updated)}</span></div>
+  </div>`;
+}
+function projectTable(list){
+  return `<div class="card"><table><thead><tr><th>โปรเจกต์</th><th>สถานะ</th><th style="width:160px">ความคืบหน้า</th><th>ขั้นถัดไป</th><th>Agent</th><th>Git</th><th>อัปเดตล่าสุด</th></tr></thead><tbody>
+  ${list.map(p=>{const pr=progress(p);return `<tr onclick="go('project/${p.id}')">
+    <td><div class="row"><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b></div><div class="small muted">${esc(p.phase)}</div></td>
+    <td>${pill(p.status)}</td>
+    <td><div class="row">${bar(pr,STATUS[p.status].color)}<span class="small" style="width:34px;text-align:right">${pr}%</span></div></td>
+    <td class="small">${p.status==='blocked'?`<span style="color:var(--bad)">⛔ ${esc(p.blocker)}</span>`:esc(p.next)}</td>
+    <td>${projAgents(p).map(a=>av(a.kind,false,a.status)).join(' ')||'<span class="muted">—</span>'}</td>
+    <td class="mono small muted">${esc(p.branch)}${p.dirty?` · ●${p.dirty}`:''}</td>
+    <td class="small ${isStale(p)?'':'muted'}" style="${isStale(p)?'color:var(--warn)':''}">${ago(p.updated)}</td></tr>`;}).join('')}
+  </tbody></table></div>`;
+}
+function projectKanban(){
+  return `<div class="kanban">${Object.entries(STATUS).map(([k,s])=>{
+    const list=projects.filter(p=>p.status===k);
+    return `<div class="col" data-drop="pstatus" data-val="${k}"><div class="col-h"><span class="dot" style="background:${s.color}"></span>${s.label}<span class="n">${list.length}</span></div><div class="items">${list.map(projectCard).join('')||'<div class="small muted" style="padding:10px;text-align:center">ลากโปรเจกต์มาวางที่นี่</div>'}</div></div>`;
+  }).join('')}</div>`;
+}
+
+/* ============ pages ============ */
+function feedItem(e,showProject=true){
+  const a=actorInfo(e.actor), p=P(e.project);
+  const typeIc={progress:'',task:'',commit:'',blocker:'⛔ ',note:'📝 '}[e.type]||'';
+  const key=e.ts+e.text;
+  return `<div class="fi ${S.newIds.has(key)?'new':''}">${a.icon}<div class="body"><div>${typeIc}${e.text}</div>
+    <div class="meta">${a.name}${a.agent?' <span class="tag" style="padding:0 5px">agent</span>':''}${showProject&&p?` · <span class="plink" style="color:${p.color}" onclick="go('project/${p.id}')">${esc(p.name)}</span>`:''} · ${ago(e.ts)}</div></div></div>`;
+}
+function whereHint(r){
+  const w=r.where||{};
+  if(w.file) return `<div class="where"><span class="muted">ไปกรอกที่</span> <code>${esc(w.file)}</code>
+    <div class="row" style="margin-top:6px"><code class="line">${esc(w.line)}<span class="muted">ค่าของคุณ</span></code>
+    <button class="btn sm" onclick="copyText('${esc(w.line)}')">คัดลอก</button><button class="btn sm" onclick="toast('📂','เปิด ${esc(w.file)} ใน editor (จำลอง)')">เปิดไฟล์</button></div></div>`;
+  if(w.url) return `<div class="where"><span class="muted">ไปทำที่</span> <a href="#" onclick="event.preventDefault();toast('↗','เปิดลิงก์ในเบราว์เซอร์ (จำลอง)')">${esc(w.url)} ↗</a></div>`;
+  if(w.place) return `<div class="where"><span class="muted">ไปทำที่</span> ${esc(w.place)}</div>`;
+  return '';
+}
+function todoRow(r){
+  const a=A(r.agent), p=P(r.project), t=RTYPE[r.type];
+  let extra='';
+  if(r.type==='decision') extra=`<div class="opt">${r.options.map(o=>`<button class="btn sm" onclick="resolveReq(${r.id},'เลือก: ${esc(o)}')">${esc(o)}</button>`).join('')}</div>`;
+  if(r.type==='manual'&&r.checklist) extra=`<div>${r.checklist.map(c=>`<label class="chk"><input type="checkbox" onchange="checkManual(${r.id})" data-req="${r.id}"> ${esc(c)}</label>`).join('')}</div>`;
+  if(r.type==='approve') extra=`<div><button class="btn sm ghost" onclick="const c=prompt('ต้องแก้อะไร?');if(c)resolveReq(${r.id},'ขอแก้: '+c)">ขอแก้แทนการอนุมัติ</button></div>`;
+  const doneLabel={secret:'กรอกแล้ว',login:'ล็อกอินแล้ว',approve:'อนุมัติแล้ว',manual:'ทำครบแล้ว',decision:''}[r.type];
+  return `<div class="todo ${r.blocking?'blocking':''}" id="todo${r.id}">
+    ${r.type==='decision'?`<span class="tbox dim" title="เลือกคำตอบด้านล่าง">?</span>`:`<button class="tbox" title="ติ๊กเมื่อทำเสร็จ" onclick="tickTodo(${r.id},'${doneLabel}')"></button>`}
+    <div class="tbody">
+      <div class="ttitle">${esc(r.title)}</div>
+      ${r.detail?`<div class="rd">${esc(r.detail)}</div>`:''}
+      ${whereHint(r)}${extra}
+      <div class="reqhead">${t.icon} ${t.label} · ${a?`${av(a.kind)} ${esc(a.name)}`:'คุณเพิ่มเอง'}${p?` · <span class="plink" style="color:${p.color}" onclick="go('project/${p.id}')">${esc(p.name)}</span>`:''} · ${ago(r.ts)}
+        ${r.blocking?'<span class="pill" style="background:#a855f722;color:#a855f7">⏸ Agent รออยู่</span>':''}</div>
+    </div></div>`;
+}
+const reqCard=todoRow;
+function pageInbox(){
+  const blk=requests.filter(r=>r.blocking), rest=requests.filter(r=>!r.blocking);
+  return `<div class="row between" style="margin-bottom:16px;flex-wrap:wrap;gap:10px"><div><h1>รอคุณ</h1><div class="muted small">Todo ที่ Agent ฝากไว้ ไปกรอก key / ล็อกอิน / อนุมัติเองที่ปลายทาง แล้วกลับมาติ๊ก · บอร์ดไม่รับรหัสหรือ key เลย</div></div>
+    <button class="btn" onclick="addMyTodo()">＋ เพิ่ม todo เอง</button></div>
+  ${requests.length?'':'<div class="card empty">ไม่มีอะไรรอคุณ 🎉 Agent ทำงานต่อได้หมดแล้ว</div>'}
+  ${blk.length?`<div class="section-h"><h2>⏸ Agent หยุดรออยู่ <span class="muted">${blk.length}</span></h2></div><div class="card todos" style="margin-bottom:20px">${blk.map(todoRow).join('')}</div>`:''}
+  ${rest.length?`<div class="section-h"><h2>ทำเมื่อสะดวก <span class="muted">${rest.length}</span></h2></div><div class="card todos" style="margin-bottom:20px">${rest.map(todoRow).join('')}</div>`:''}
+  <div class="section-h"><h2 class="muted">ตอบแล้ว</h2></div>
+  <div class="card pad"><div class="feed">${resolved.map(r=>{const a=A(r.agent),p=P(r.project);return `<div class="fi"><span class="ico" style="color:var(--ok)">✓</span><div class="body"><div><s class="muted">${esc(r.title)}</s> <span class="muted">→ ${esc(r.answer)}</span></div><div class="meta">${a?esc(a.name):'คุณ'} · ${p?esc(p.name):''} · ${ago(r.ts)}</div></div></div>`;}).join('')}</div></div>`;
+}
+function pageOverview(){
+  const active=projects.filter(p=>!['done','paused'].includes(p.status));
+  const doing=projects.reduce((n,p)=>n+p.tasks.filter(t=>t.status==='doing').length,0);
+  const blocked=projects.filter(p=>p.status==='blocked');
+  const stale=projects.filter(isStale);
+  const working=agents.filter(a=>a.status==='working');
+  const attention=[...blocked.map(p=>({p,why:'⛔ '+p.blocker,c:'var(--bad)'})),...stale.map(p=>({p,why:`⏸ เงียบมา ${Math.floor((Date.now()-p.updated)/DAY)} วัน`,c:'var(--warn)'})),
+    ...projects.filter(p=>p.tasks.some(t=>t.status==='review')&&!['done','blocked'].includes(p.status)&&!isStale(p)).slice(0,3).map(p=>({p,why:`👀 มี ${p.tasks.filter(t=>t.status==='review').length} งานรอคุณรีวิว`,c:'var(--info)'}))];
+  const h=new Date().getHours();
+  return `
+  <h1>${h<12?'อรุณสวัสดิ์':h<17?'สวัสดีตอนบ่าย':'สวัสดีตอนเย็น'} 👋</h1>
+  <p class="sub">ตอนนี้มี ${active.length} โปรเจกต์ที่ยังเดินอยู่ มี Agent ${working.length} ตัวกำลังทำงาน${requests.length?` และ <b style="color:#a855f7">${requests.length} เรื่องรอคุณ</b>`:''}</p>
+  ${requests.length?`<div class="section-h"><h2>🙋 Todo ที่ Agent ฝากไว้</h2><button class="btn sm ghost" onclick="go('inbox')">ดูทั้งหมด ${requests.length} →</button></div>
+  <div class="card todos" style="margin-bottom:18px">${requests.slice().sort((a,b)=>b.blocking-a.blocking||b.ts-a.ts).slice(0,3).map(todoRow).join('')}</div>`:''}
+  <div class="stats">
+    <div class="card stat"><div class="l">โปรเจกต์ที่เดินอยู่</div><div class="n">${active.length}</div><div class="trend muted">จากทั้งหมด ${projects.length}</div></div>
+    <div class="card stat"><div class="l">งานที่กำลังทำ</div><div class="n">${doing}</div><div class="trend" style="color:var(--ok)">▲ ปิดไป 6 งานสัปดาห์นี้</div></div>
+    <div class="card stat"><div class="l">ต้องสนใจ</div><div class="n" style="color:${attention.length?'var(--bad)':'inherit'}">${blocked.length+stale.length}</div><div class="trend muted">ติดปัญหา ${blocked.length} · เงียบ ${stale.length}</div></div>
+    <div class="card stat"><div class="l">Agent ออนไลน์</div><div class="n">${agents.filter(a=>a.status!=='offline').length}<span class="muted" style="font-size:15px">/${agents.length}</span></div><div class="trend muted">กำลังทำงาน ${working.length} · รอคุณ ${agents.filter(a=>a.status==='waiting').length}</div></div>
+  </div>
+  <div class="section-h"><h2>Agent ที่กำลังทำงาน</h2><button class="btn sm ghost" onclick="go('agents')">ดูทั้งหมด →</button></div>
+  <div class="astrip" style="margin-bottom:18px">${agents.filter(a=>a.status!=='offline').map(a=>{const p=P(a.project);return `<div class="card achip" onclick="go('${p?'project/'+p.id:'agents'}')">${av(a.kind,true,a.status)}<div style="min-width:0"><div class="small"><b>${a.name}</b> <span class="muted">· ${p?esc(p.name):'—'}</span></div><div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${a.status==='working'?'<span class="spin" style="width:9px;height:9px;border-width:1.5px;vertical-align:-1px"></span> ':''}${esc(a.task||'ว่าง')}</div></div></div>`;}).join('')}
+    <div class="card achip" onclick="openConnect()" style="justify-content:center;color:var(--muted);border-style:dashed">⚡ เชื่อมต่อ Agent ใหม่</div></div>
+  <div class="grid2">
+    <div class="card pad"><div class="section-h"><h2>ต้องสนใจ</h2><span class="small muted">${attention.length} รายการ</span></div>
+      ${attention.length?attention.map(({p,why,c})=>`<div class="fi" style="cursor:pointer" onclick="go('project/${p.id}')"><span class="pbadge" style="width:28px;height:28px;font-size:12px;border-radius:8px;background:${p.color}">${p.name[0]}</span><div class="body"><b>${esc(p.name)}</b><div class="small" style="color:${c}">${esc(why)}</div></div><span class="small muted">${ago(p.updated)}</span></div>`).join(''):'<div class="empty">ไม่มีอะไรค้าง 🎉</div>'}
+    </div>
+    <div class="card pad"><div class="section-h"><h2>ความเคลื่อนไหวล่าสุด</h2><button class="btn sm ghost" onclick="go('activity')">ทั้งหมด →</button></div><div class="feed">${activity.slice(0,6).map(e=>feedItem(e)).join('')}</div></div>
+  </div>
+  <div class="section-h"><h2>โปรเจกต์ที่กำลังเดิน</h2><button class="btn sm ghost" onclick="go('projects')">ดูทั้งหมด →</button></div>
+  <div class="pgrid">${active.sort((a,b)=>b.updated-a.updated).map(projectCard).join('')}</div>`;
+}
+function pageProjects(){
+  return `<div class="row between" style="margin-bottom:16px;flex-wrap:wrap;gap:12px"><div><h1>โปรเจกต์ทั้งหมด</h1><div class="muted small">${projects.length} โปรเจกต์ · ${S.pview==='kanban'?'ลากการ์ดเพื่อเปลี่ยนสถานะ':'คลิกเพื่อดูรายละเอียด'}</div></div>
+    <div class="seg">${[['grid','▦ Grid'],['list','☰ List'],['kanban','⫴ Kanban']].map(([k,l])=>`<button class="${S.pview===k?'on':''}" onclick="S.pview='${k}';render()">${l}</button>`).join('')}</div></div>
+  ${S.pview==='grid'?`<div class="pgrid">${projects.map(projectCard).join('')}</div>`:S.pview==='list'?projectTable(projects):projectKanban()}`;
+}
+function pageActivity(){
+  const f=S.afilter;
+  const list=activity.filter(e=>f==='all'||(f==='agent'&&A(e.actor))||(f==='me'&&e.actor==='me')||(f==='git'&&e.actor==='git')||(f==='blocker'&&e.type==='blocker'));
+  return `<h1>ความเคลื่อนไหว</h1><p class="sub">ทุกอัปเดตจากคุณ, Agent และ Git รวมไว้ที่เดียว</p>
+  <div class="seg" style="margin-bottom:14px">${[['all','ทั้งหมด'],['agent','Agent'],['me','คุณ'],['git','Git'],['blocker','ติดปัญหา']].map(([k,l])=>`<button class="${f===k?'on':''}" onclick="S.afilter='${k}';render()">${l}</button>`).join('')}</div>
+  <div class="card pad"><div class="feed">${list.map(e=>feedItem(e)).join('')||'<div class="empty">ไม่มีรายการ</div>'}</div></div>`;
+}
+function pageAgents(){
+  const tools=[['list_projects','ดูรายการโปรเจกต์และสถานะ'],['get_project','อ่านรายละเอียด งาน และขั้นถัดไป'],['start_task','บอกว่ากำลังเริ่มทำงานไหน'],['update_task','ย้ายสถานะงาน / แก้ไขงาน'],['create_task','เพิ่มงานย่อยที่เจอระหว่างทำ'],['log_progress','ส่งสรุปความคืบหน้า'],['report_blocker','แจ้งว่าติดปัญหา + เหตุผล'],['heartbeat','บอกว่ายังทำงานอยู่ (อัตโนมัติ)'],['request_from_me','ฝาก todo ให้คุณ: กรอก key ใน .env, ล็อกอิน/OTP, ตัดสินใจ, อนุมัติ'],['get_request','เช็กว่าคุณตอบหรือยัง (หรือรอจนตอบ)']];
+  return `<div class="row between" style="margin-bottom:16px"><div><h1>Agents</h1><div class="muted small">Agent ที่เชื่อมต่อจะอ่านงานจากบอร์ดและส่งความคืบหน้ากลับมาเอง</div></div><button class="btn primary" onclick="openConnect()">⚡ เชื่อมต่อ Agent</button></div>
+  <div class="agrid">${agents.map(a=>{const p=P(a.project);return `<div class="card acard">
+    <div class="row">${av(a.kind,true,a.status)}<div style="flex:1"><b>${esc(a.name)}</b><div class="small muted">${esc(a.host)}</div></div>${pill(a.status,ASTATUS)}</div>
+    <dl class="kv"><dt>โปรเจกต์</dt><dd>${p?`<span class="plink" style="color:${p.color}" onclick="go('project/${p.id}')">${esc(p.name)}</span>`:'—'}</dd>
+    <dt>งานปัจจุบัน</dt><dd>${esc(a.task||'—')}</dd>
+    <dt>Heartbeat</dt><dd>${ago(a.beat)}</dd>
+    <dt>สิทธิ์</dt><dd><span class="tag">${a.scope}</span></dd>
+    <dt>อัปเดตที่ส่งมา</dt><dd>${a.events} ครั้ง</dd></dl>
+    <div class="row"><button class="btn sm" onclick="go('activity');S.afilter='agent';render()">ดูประวัติ</button><button class="btn sm ghost" onclick="toast('🔑','สร้าง token ใหม่ให้ ${esc(a.name)} แล้ว (จำลอง)')">Rotate token</button><span class="spacer"></span><button class="btn sm ghost" style="color:var(--bad)" onclick="revoke('${a.id}')">ยกเลิก</button></div>
+    ${a.dispatch?`<div class="secnote">↔ สองทาง: บอร์ดสั่งงาน Agent นี้ได้ผ่าน <code>openbot-cli</code></div>`:''}
+  </div>`;}).join('')}</div>
+  <div class="grid2">
+    <div class="card pad"><h2 style="margin-bottom:12px">MCP Tools ที่ Agent ใช้ได้</h2><div class="tools">${tools.map(([n,d])=>`<div class="tool"><code>${n}</code><div>${d}</div></div>`).join('')}</div></div>
+    <div class="card pad"><h2 style="margin-bottom:12px">การทำงาน</h2>
+      <div class="flow"><div class="node">🤖 Agent<div class="small muted">Claude / OpenCode / Codex / OpenBot</div></div><div class="arr">MCP<br>→</div><div class="node">◆ myboard<div class="small muted">API + DB</div></div><div class="arr">live<br>→</div><div class="node">🖥 บอร์ดนี้</div></div>
+      <ol class="small muted" style="padding-left:18px;margin:14px 0 0">
+        <li>Agent เรียก <code>get_project</code> ตอนเริ่ม session เพื่อรู้ว่าต้องทำอะไรต่อ</li>
+        <li>ระหว่างทำ ส่ง <code>log_progress</code> / <code>update_task</code> กลับมา</li>
+        <li>ถ้าติด เรียก <code>report_blocker</code> → ขึ้นใน “ต้องสนใจ” ทันที</li>
+        <li>ต้องใช้ key / OTP / การตัดสินใจ เรียก <code>request_from_me</code> → กลายเป็น todo ใน “รอคุณ” พร้อมบอกว่าต้องไปกรอกที่ไหน คุณไปทำเองแล้วติ๊ก บอร์ดจะปลุก Agent ให้ทำต่อ (OpenBot ปลุกผ่าน <code>openbot-cli run</code>)</li>
+        <li>งานที่ Agent ย้ายไป “เสร็จ” จะไปอยู่ “รอรีวิว” ก่อน ให้คุณกดยืนยัน (ปรับได้)</li>
+      </ol></div>
+  </div>`;
+}
+function pageProject(id){
+  const p=P(id); if(!p) return '<div class="empty">ไม่พบโปรเจกต์</div>';
+  const pr=progress(p), ag=agents.filter(a=>a.project===p.id);
+  const feed=activity.filter(e=>e.project===p.id);
+  let body='';
+  if(S.ptab==='tasks'){
+    body=`<div class="kanban" style="grid-auto-columns:minmax(220px,1fr)">${Object.entries(TSTATUS).map(([k,s])=>{const list=p.tasks.filter(t=>t.status===k);
+      return `<div class="col" data-drop="tstatus" data-val="${k}"><div class="col-h"><span class="dot" style="background:${s.color}"></span>${s.label}<span class="n">${list.length}</span></div>
+      <div class="items">${list.map(t=>`<div class="kcard ${t.flash?'flash':''}" draggable="true" data-tid="${t.id}"><div>${esc(t.title)}</div><div class="row between"><span class="tag">${t.label}</span><span class="row" style="gap:6px">${t.status==='todo'&&agents.some(a=>a.dispatch)?`<button class="btn dispatch" title="สั่ง OpenBot ทำงานนี้ผ่าน openbot-cli" onclick="dispatchTask('${p.id}',${t.id})">▶ ให้ OpenBot ทำ</button>`:''}${whoAv(t.who)}</span></div></div>`).join('')}</div>
+      ${k==='todo'?`<form class="addtask" onsubmit="addTask(event,'${p.id}')"><input placeholder="＋ เพิ่มงาน แล้วกด Enter"></form>`:''}</div>`;}).join('')}</div>`;
+  } else if(S.ptab==='timeline'){
+    body=`<div class="card pad"><div class="feed">${feed.map(e=>feedItem(e,false)).join('')||'<div class="empty">ยังไม่มีความเคลื่อนไหว</div>'}</div>
+      <form class="addtask" onsubmit="addNote(event,'${p.id}')" style="margin-top:12px"><input placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter"></form></div>`;
+  } else {
+    body=ag.length?`<div class="agrid">${ag.map(a=>`<div class="card acard"><div class="row">${av(a.kind,true,a.status)}<div style="flex:1"><b>${a.name}</b><div class="small muted">${a.host}</div></div>${pill(a.status,ASTATUS)}</div><div class="small">${esc(a.task||'—')}</div><div class="small muted">เริ่ม session ${a.since?ago(a.since):'—'} · heartbeat ${ago(a.beat)}</div></div>`).join('')}</div>`
+      :`<div class="card empty">ยังไม่มี Agent ทำงานกับโปรเจกต์นี้<br><br><button class="btn primary" onclick="openConnect('${p.id}')">⚡ มอบหมาย Agent</button></div>`;
+  }
+  return `<div class="crumb" onclick="go('projects')">← โปรเจกต์ทั้งหมด</div>
+  <div class="phead"><div class="pbadge" style="background:${p.color}">${p.name[0]}</div>
+    <div style="flex:1"><div class="row" style="flex-wrap:wrap"><h1>${esc(p.name)}</h1>
+      <select class="status-sel" onchange="setStatus('${p.id}',this.value)">${Object.entries(STATUS).map(([k,s])=>`<option value="${k}" ${p.status===k?'selected':''}>${s.label}</option>`).join('')}</select></div>
+      <div class="muted">${esc(p.desc)}</div>
+      <div class="metarow"><span>📁 <code>${esc(p.path)}</code></span><span>⎇ <code>${esc(p.branch)}</code></span><span>🗓 กำหนดส่ง ${p.due}</span><span>🕒 ${ago(p.updated)}</span>${p.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>
+    </div>
+    <div style="width:200px"><div class="row between small"><span class="muted">ความคืบหน้า</span><b style="font-size:18px">${pr}%</b></div>${bar(pr,STATUS[p.status].color)}<div class="small muted" style="margin-top:4px">${p.tasks.filter(t=>t.status==='done').length}/${p.tasks.length} งานเสร็จ</div></div>
+  </div>
+  <div class="detail"><div style="min-width:0">
+    <div class="tabs">${[['tasks','งาน'],['timeline',`ไทม์ไลน์ <span class="muted">${feed.length}</span>`],['agents',`Agent <span class="muted">${ag.length}</span>`]].map(([k,l])=>`<button class="${S.ptab===k?'on':''}" onclick="S.ptab='${k}';render()">${l}</button>`).join('')}</div>
+    ${body}</div>
+    <aside>
+      ${projReqs(p).length?`<div class="card todos side-todos" style="margin-bottom:12px"><h3 style="font-size:12px;color:#a855f7;font-weight:500;margin:12px 14px 0;text-transform:uppercase;letter-spacing:.05em">🙋 รอคุณ ${projReqs(p).length}</h3>${projReqs(p).map(todoRow).join('')}</div>`:''}
+      ${p.status==='blocked'?`<div class="card side-card" style="border-color:rgba(239,68,68,.4)"><h3 style="color:var(--bad)">ติดปัญหา</h3><div>${esc(p.blocker)}</div><button class="btn sm" style="margin-top:10px" onclick="setStatus('${p.id}','active')">✓ แก้แล้ว</button></div>`:''}
+      <div class="card side-card"><h3>ขั้นถัดไป</h3><div contenteditable="true" spellcheck="false" onblur="P('${p.id}').next=this.innerText.trim()" style="outline:none">${esc(p.next)}</div><div class="small muted" style="margin-top:6px">คลิกเพื่อแก้ · Agent อ่านค่านี้ตอนเริ่มงาน</div></div>
+      <div class="card side-card"><h3>Milestones</h3>${p.milestones.map((m,i)=>`<div class="ms ${m.done?'done':''}" style="cursor:pointer" onclick="P('${p.id}').milestones[${i}].done=!P('${p.id}').milestones[${i}].done;render()"><span class="ck">${m.done?'✓':''}</span><span>${m.name}</span></div>`).join('')}</div>
+      <div class="card side-card"><h3>Git</h3><dl class="kv"><dt>Branch</dt><dd class="mono">${esc(p.branch)}</dd><dt>ยังไม่ commit</dt><dd>${p.dirty} ไฟล์</dd><dt>PR ที่เปิด</dt><dd>${p.prs}</dd><dt>ซิงก์ล่าสุด</dt><dd>${ago(NOW-2*MIN)}</dd></dl></div>
+    </aside></div>`;
+}
+
+/* ============ render ============ */
+function render(){
+  renderSide();
+  const c=$('#content'), top=c.scrollTop;
+  const r=S.route;
+  c.innerHTML = r==='overview'?pageOverview():r==='projects'?pageProjects():r==='activity'?pageActivity():r==='inbox'?pageInbox():r==='agents'?pageAgents():r.startsWith('project/')?pageProject(r.slice(8)):pageOverview();
+  c.scrollTop=top;
+  bindDnD();
+  S.newIds.clear();
+  projects.forEach(p=>p.tasks.forEach(t=>t.flash=false));
+}
+
+/* ============ drag & drop ============ */
+let dragging=null;
+function bindDnD(){
+  document.querySelectorAll('[draggable=true]').forEach(el=>{
+    el.addEventListener('dragstart',e=>{dragging={pid:el.dataset.pid,tid:el.dataset.tid};el.classList.add('dragging');e.dataTransfer.effectAllowed='move';});
+    el.addEventListener('dragend',()=>{el.classList.remove('dragging');dragging=null;});
+  });
+  document.querySelectorAll('[data-drop]').forEach(col=>{
+    col.addEventListener('dragover',e=>{e.preventDefault();col.classList.add('over');});
+    col.addEventListener('dragleave',()=>col.classList.remove('over'));
+    col.addEventListener('drop',e=>{e.preventDefault();col.classList.remove('over');if(!dragging)return;
+      if(col.dataset.drop==='pstatus'&&dragging.pid){setStatus(dragging.pid,col.dataset.val);}
+      if(col.dataset.drop==='tstatus'&&dragging.tid){const p=P(S.route.slice(8));const t=p.tasks.find(t=>t.id==dragging.tid);if(t&&t.status!==col.dataset.val){t.status=col.dataset.val;p.updated=Date.now();
+        log(p.id,'me','task',`ย้ายงาน “${esc(t.title)}” → <b>${TSTATUS[t.status].label}</b>`);render();}}
+      dragging=null;});
+  });
+}
+
+/* ============ actions ============ */
+function log(project,actor,type,text){const e={ts:Date.now(),project,actor,type,text};activity.unshift(e);S.newIds.add(e.ts+e.text);}
+function setStatus(id,st){const p=P(id);if(p.status===st)return;p.status=st;p.updated=Date.now();
+  if(st==='blocked'&&!p.blocker)p.blocker=prompt('ติดปัญหาเรื่องอะไร?')||'ไม่ระบุ';
+  log(id,'me',st==='blocked'?'blocker':'note',`เปลี่ยนสถานะเป็น <b>${STATUS[st].label}</b>`);toast('✓',`${p.name} → ${STATUS[st].label}`);render();}
+function addTask(e,pid){e.preventDefault();const v=e.target.querySelector('input').value.trim();if(!v)return;const p=P(pid);p.tasks.push({id:tid++,title:v,status:'todo',who:'me',label:'new',flash:true});p.updated=Date.now();log(pid,'me','task',`เพิ่มงาน “${esc(v)}”`);render();setTimeout(()=>{const i=document.querySelector('.addtask input');i&&i.focus();},0);}
+function addNote(e,pid){e.preventDefault();const v=e.target.querySelector('input').value.trim();if(!v)return;P(pid).updated=Date.now();log(pid,'me','note',esc(v));render();}
+function revoke(id){const a=A(id);if(!confirm(`ยกเลิกการเชื่อมต่อ ${a.name}?`))return;agents=agents.filter(x=>x.id!==id);toast('🔌',`ยกเลิก ${a.name} แล้ว`);render();}
+function resolveReq(id,answer){
+  const r=requests.find(x=>x.id===id);if(!r)return;
+  requests=requests.filter(x=>x.id!==id);
+  resolved.unshift({...r,answer,ts:Date.now()});
+  const a=A(r.agent),p=P(r.project);
+  if(a&&a.status==='waiting'&&!requests.some(x=>x.agent===a.id&&x.blocking)){a.status='working';a.task=r.title.replace(/^ขอ/,'ทำต่อหลังได้ ');}
+  if(p)p.updated=Date.now();
+  if(r.project)log(r.project,'me','task',`✓ ${esc(r.title)} → ${esc(answer)}`);
+  toast('✓',a?`แจ้ง <b>${esc(a.name)}</b> แล้ว — ทำงานต่อได้${a.kind==='openbot'?' · ปลุกผ่าน openbot-cli':''}`:'เสร็จแล้ว');
+  render();
+}
+function tickTodo(id,label){const el=$('#todo'+id);if(el)el.classList.add('done');
+  const r=requests.find(x=>x.id===id);const ans=r&&r.type==='secret'?'กรอกแล้ว · Agent ตรวจว่ามีค่า (ค่าไม่ผ่านบอร์ด)':label;
+  setTimeout(()=>resolveReq(id,ans),450);}
+function copyText(t){navigator.clipboard&&navigator.clipboard.writeText(t);toast('📋',`คัดลอก <code>${esc(t)}</code> แล้ว`);}
+function checkManual(id){const all=[...document.querySelectorAll(`#todo${id} [data-req="${id}"]`)];if(all.every(c=>c.checked))tickTodo(id,'ทำครบแล้ว');}
+function addMyTodo(){const t=prompt('ต้องทำอะไร?');if(!t)return;requests.push({id:rid++,type:'manual',agent:null,project:null,title:t,detail:'',blocking:false,ts:Date.now()});render();}
+function newRequest(){
+  const pool=REQ_POOL.filter(q=>!requests.some(r=>r.title===q.title)&&A(q.agent));if(!pool.length)return false;
+  const q=pool[Math.floor(Math.random()*pool.length)];const r={...q,id:rid++,ts:Date.now()};requests.push(r);
+  const a=A(r.agent);if(r.blocking){a.status='waiting';a.task='รอคุณ: '+r.title;}
+  log(r.project,a.id,'note',`🙋 ฝาก todo: ${esc(r.title)}`);
+  toast('🙋',`<b>${esc(a.name)}</b> ฝาก todo ให้คุณ<br>${esc(r.title)}`);return true;
+}
+function dispatchTask(pid,tid){
+  event.stopPropagation();const p=P(pid),t=p.tasks.find(x=>x.id===tid),a=agents.find(x=>x.dispatch);if(!t||!a)return;
+  t.status='doing';t.who='openbot';t.flash=true;a.status='working';a.project=pid;a.task=t.title;a.since=Date.now();p.updated=Date.now();
+  log(pid,'me','task',`สั่ง ${esc(a.name)} ทำ “${esc(t.title)}”`);
+  toast('▶',`ส่งงานให้ OpenBot แล้ว<br><code>openbot-cli run "Dev Ops" "${esc(t.title)}"</code>`);render();
+}
+function toggleTheme(){S.theme=S.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=S.theme;}
+function toggleNotes(){$('#notes').classList.toggle('show');}
+function toggleLive(){S.live=!S.live;$('#liveBtn').classList.toggle('on',S.live);$('#liveTxt').textContent=S.live?'Live · จำลอง Agent':'หยุดจำลอง';}
+function toast(icon,html){const t=document.createElement('div');t.className='toast';t.innerHTML=`<span>${icon}</span><div>${html}</div>`;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),4200);}
+
+/* ============ modals ============ */
+function openModal(html){$('#modal').innerHTML=html;$('#overlay').classList.add('show');}
+function closeModal(){$('#overlay').classList.remove('show');}
+let CX={step:1,kind:'claude-code',name:'',project:'',token:''};
+function openConnect(pid){CX={step:1,kind:'claude-code',name:'',project:pid||'',token:'mb_'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)};renderConnect();}
+function snippets(){
+  const url='http://localhost:4545/mcp',tk=CX.token;
+  return {
+    'claude-code':[['เพิ่ม MCP server',`claude mcp add --transport http myboard ${url} \\\n  --header "Authorization: Bearer ${tk}"`]],
+    'opencode':[['~/.config/opencode/opencode.json',`{\n  "mcp": {\n    "myboard": {\n      "type": "remote",\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${tk}" }\n    }\n  }\n}`]],
+    'codex':[['~/.codex/config.toml',`[mcp_servers.myboard]\nurl = "${url}"\nbearer_token = "${tk}"`]],
+    'cursor':[['.cursor/mcp.json',`{\n  "mcpServers": {\n    "myboard": {\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${tk}" }\n    }\n  }\n}`]],
+    'openbot':[['1) ใน OpenBot: Marketplace → Apps → Add MCP server',`Name:    myboard\nURL:     ${url}\nHeader:  Authorization: Bearer ${tk}`],
+      ['2) (ไม่บังคับ) ให้บอร์ดสั่งงาน OpenBot ได้ — เปิด “Local scripts” ใน agent แล้วบอร์ดจะเรียก',`/Applications/OpenBot.app/Contents/Resources/cli/openbot-cli.mjs \\\n  run "Dev Ops" "ทำงาน #42 ใน myboard: ..." --id myboard-task-42`]],
+    'custom':[['REST — ส่งความคืบหน้า',`curl -X POST http://localhost:4545/api/activity \\\n  -H "Authorization: Bearer ${tk}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"project":"agri-pos","type":"progress","text":"เสร็จ 3/5 เคส"}'`]],
+  }[CX.kind];
+}
+function renderConnect(){
+  const s=CX.step;
+  let b='';
+  if(s===1){b=`<div class="field"><label>ประเภท Agent</label></div><div class="kinds">${Object.entries(KINDS).map(([k,v])=>`<button class="${CX.kind===k?'on':''}" onclick="CX.kind='${k}';renderConnect()"><span class="av lg" style="background:${v.color}">${v.icon}</span>${v.label}</button>`).join('')}</div>
+    <div class="field"><label>ชื่อเรียก (เช่น “Claude · MacBook”)</label><input id="cxName" value="${esc(CX.name||KINDS[CX.kind].label)}"></div>
+    <div class="field"><label>ผูกกับโปรเจกต์ (ไม่บังคับ — ปล่อยว่างให้ Agent เลือกเองจาก path)</label><select id="cxProj"><option value="">— ทุกโปรเจกต์ —</option>${projects.map(p=>`<option value="${p.id}" ${CX.project===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>สิทธิ์</label><select><option>อ่าน + เขียน (แนะนำ)</option><option>อ่านอย่างเดียว</option><option>เขียนได้ แต่ “เสร็จ” ต้องให้ฉันยืนยัน</option></select></div>`;}
+  if(s===2){b=`<p class="small muted" style="margin-top:0">วางคำสั่งนี้ในเครื่องที่ Agent รัน — token แสดงครั้งเดียว</p>
+    ${snippets().map(([t,c])=>`<div class="small muted" style="margin-bottom:4px">${t}</div><pre class="snip"><button class="cp" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.parentElement.innerText.replace(/^คัดลอก/,''));this.textContent='คัดลอกแล้ว ✓'">คัดลอก</button>${esc(c)}</pre>`).join('')}
+    <div class="small muted" style="margin:12px 0 4px">แนะนำ: เพิ่มบรรทัดนี้ใน <code>CLAUDE.md</code> / <code>AGENTS.md</code> ของโปรเจกต์${CX.kind==='openbot'?' หรือ Instructions ของ agent ใน OpenBot':''}</div>
+    <pre class="snip">${esc('เมื่อเริ่มงาน ให้เรียก myboard.get_project เพื่อดูงานถัดไป\nทุกครั้งที่ทำงานเสร็จ 1 ชิ้น ให้เรียก update_task และ log_progress\nถ้าติดปัญหา ให้เรียก report_blocker พร้อมเหตุผล\nถ้าต้องใช้ key, รหัส, OTP หรือต้องให้ฉันตัดสินใจ ให้เรียก request_from_me\nบอกชื่อตัวแปรและไฟล์ที่ต้องกรอก (เช่น .env) ห้ามขอค่า key/รหัสผ่าน/OTP มาในแชตหรือบอร์ด\nหลังฉันติ๊กเสร็จ ให้อ่านค่าจากไฟล์เองและห้าม print ค่าออกมา')}</pre>`;}
+  if(s===3){b=CX.tested?`<div class="okbox">✓ เชื่อมต่อสำเร็จ — ${esc(CX.name)} ส่ง heartbeat มาแล้ว</div><p class="small muted">Agent จะเห็นโปรเจกต์ ${CX.project?esc(P(CX.project).name):'ทั้งหมด'} และเริ่มส่งอัปเดตเข้าบอร์ดได้ทันที</p>`
+    :`<div class="row" style="padding:20px 0;justify-content:center"><span class="spin"></span><span class="muted">รอ Agent เรียก <code>heartbeat</code> ครั้งแรก…</span></div>`;}
+  openModal(`<div class="modal-h"><b>⚡ เชื่อมต่อ Agent</b><span class="spacer"></span><button class="btn ghost sm" onclick="closeModal()">✕</button></div>
+  <div class="modal-b"><div class="steps">${[1,2,3].map(i=>`<div class="${i<=s?'on':''}"></div>`).join('')}</div>${b}</div>
+  <div class="modal-f">${s>1&&!(s===3&&CX.tested)?`<button class="btn" onclick="CX.step--;renderConnect()">ย้อนกลับ</button>`:''}
+  ${s===1?`<button class="btn primary" onclick="CX.name=$('#cxName').value;CX.project=$('#cxProj').value;CX.step=2;renderConnect()">สร้าง Token →</button>`:''}
+  ${s===2?`<button class="btn primary" onclick="CX.step=3;CX.tested=false;renderConnect();setTimeout(()=>{CX.tested=true;finishConnect();},1800)">ทดสอบการเชื่อมต่อ</button>`:''}
+  ${s===3&&CX.tested?`<button class="btn primary" onclick="closeModal()">เสร็จ</button>`:''}</div>`);
+}
+function finishConnect(){
+  if(!$('#overlay').classList.contains('show'))return;
+  const a={id:'a'+Date.now(),name:CX.name,host:'เครื่องนี้',kind:CX.kind,status:'idle',project:CX.project||null,task:null,beat:Date.now(),since:null,events:1,scope:'read+write'};
+  agents.push(a);log(CX.project||projects[0].id,a.id,'note','เชื่อมต่อกับ myboard ครั้งแรก 👋');
+  renderConnect();render();toast('⚡',`<b>${esc(a.name)}</b> เชื่อมต่อแล้ว`);
+}
+function openNewProject(){
+  openModal(`<div class="modal-h"><b>＋ โปรเจกต์ใหม่</b><span class="spacer"></span><button class="btn ghost sm" onclick="closeModal()">✕</button></div>
+  <div class="modal-b">
+    <div class="field"><label>ชื่อโปรเจกต์</label><input id="npName" placeholder="เช่น Smart Farm API"></div>
+    <div class="field"><label>คำอธิบายสั้นๆ</label><input id="npDesc" placeholder="ทำอะไร ให้ใคร"></div>
+    <div class="field"><label>โฟลเดอร์ในเครื่อง (ดึงข้อมูล Git อัตโนมัติ)</label><input id="npPath" class="mono" value="~/Sites/"></div>
+    <div class="field"><label>ขั้นถัดไป</label><input id="npNext" placeholder="งานแรกที่จะทำ"></div>
+    <div class="small muted">💡 หรือ <a href="#" onclick="event.preventDefault();scanSites()">สแกน ~/Sites</a> เพื่อนำเข้าทุก repo ทีเดียว</div>
+  </div>
+  <div class="modal-f"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn primary" onclick="createProject()">สร้าง</button></div>`);
+  setTimeout(()=>$('#npName').focus(),0);
+}
+function createProject(){
+  const name=$('#npName').value.trim();if(!name)return $('#npName').focus();
+  const id=name.toLowerCase().replace(/[^a-z0-9ก-๙]+/g,'-');
+  const colors=['#22c55e','#f472b6','#38bdf8','#f97316','#a78bfa','#eab308'];
+  const next=$('#npNext').value.trim()||'กำหนดงานแรก';
+  projects.unshift({id,name,desc:$('#npDesc').value||'—',status:'planning',target:0,phase:'เริ่มต้น',next,branch:'main',dirty:0,prs:0,updated:Date.now(),color:colors[projects.length%colors.length],tags:[],due:'—',path:$('#npPath').value,
+    tasks:[{id:tid++,title:next,status:'todo',who:'me',label:'new'}],milestones:[{name:'MVP',done:false},{name:'Beta / UAT',done:false},{name:'Launch',done:false}]});
+  log(id,'me','note','สร้างโปรเจกต์');closeModal();go('project/'+id);toast('✓',`สร้าง ${esc(name)} แล้ว`);
+}
+function scanSites(){
+  openModal(`<div class="modal-h"><b>สแกน ~/Sites</b><span class="spacer"></span><button class="btn ghost sm" onclick="closeModal()">✕</button></div>
+  <div class="modal-b"><p class="small muted" style="margin-top:0">พบ git repo ที่ยังไม่อยู่ในบอร์ด (จำลอง)</p>
+  ${['pos','paifahsai','hack-msh','seven-solutions','passadu.com'].map(n=>`<label class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><input type="checkbox" checked> <code>~/Sites/${n}</code><span class="spacer"></span><span class="small muted">commit ล่าสุด ${Math.floor(Math.random()*30)+1} วันที่แล้ว</span></label>`).join('')}</div>
+  <div class="modal-f"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn primary" onclick="closeModal();toast('✓','นำเข้า 5 โปรเจกต์ (จำลอง — ไม่ได้เพิ่มจริง)')">นำเข้า</button></div>`);
+}
+
+/* ============ command palette ============ */
+let palSel=0;
+function openPalette(){
+  openModal(`<div class="pal"><input id="palIn" placeholder="พิมพ์ชื่อโปรเจกต์ หรือหน้า…" oninput="palSel=0;palRender()" onkeydown="palKey(event)"><div class="res" id="palRes"></div></div>`);
+  palSel=0;palRender();setTimeout(()=>$('#palIn').focus(),0);
+}
+function palItems(){
+  const q=($('#palIn')?.value||'').toLowerCase();
+  const pages=[['overview','🏠 ภาพรวม'],['inbox','🙋 รอคุณ'],['projects','▦ โปรเจกต์ทั้งหมด'],['activity','〰 ความเคลื่อนไหว'],['agents','🤖 Agents']].map(([r,l])=>({r,l,s:''}));
+  const ps=projects.map(p=>({r:'project/'+p.id,l:`<span class="dot" style="background:${p.color}"></span> ${esc(p.name)}`,s:STATUS[p.status].label+' · '+progress(p)+'%',k:p.name}));
+  const tasks=projects.flatMap(p=>p.tasks.filter(t=>t.status!=='done').map(t=>({r:'project/'+p.id,l:'☐ '+esc(t.title),s:p.name,k:t.title})));
+  return [...pages,...ps,...(q?tasks:[])].filter(i=>!q||(i.k||i.l).toLowerCase().includes(q)).slice(0,12);
+}
+function palRender(){const it=palItems();$('#palRes').innerHTML=it.map((i,n)=>`<button class="${n===palSel?'sel':''}" onclick="closeModal();go('${i.r}')">${i.l}<span class="spacer"></span><span class="small muted">${esc(i.s)}</span></button>`).join('')||'<div class="empty">ไม่พบ</div>';}
+function palKey(e){const it=palItems();if(e.key==='ArrowDown'){palSel=Math.min(palSel+1,it.length-1);palRender();e.preventDefault();}
+  if(e.key==='ArrowUp'){palSel=Math.max(palSel-1,0);palRender();e.preventDefault();}
+  if(e.key==='Enter'&&it[palSel]){closeModal();go(it[palSel].r);}}
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette();}if(e.key==='Escape')closeModal();});
+
+/* ============ live agent simulation ============ */
+const NOTES={
+  'agri-pos':['เชื่อม callback PromptPay สำเร็จ ทดสอบ sandbox ผ่าน','เพิ่มหน้าสรุปใบเสร็จหลังชำระเงิน','แก้ bug ยอดรวมปัดเศษผิดเมื่อมีส่วนลด'],
+  'fahsai-dashboard':['กราฟยอดขายรายวันแสดงผลแล้ว รอเลือกสี','เพิ่ม filter ตามสาขา','cache query รายวัน ลดเวลาเหลือ 80ms'],
+  'farm-passport':['แก้ feedback ข้อ 3/5 เสร็จ','อัปเดต PR #31 ตามคอมเมนต์'],
+};
+function simulate(){
+  if(!S.live||dragging||$('#overlay').classList.contains('show'))return;
+  if(Math.random()<.15&&requests.length<7&&newRequest()){render();return;}
+  const pool=agents.filter(a=>!['offline','waiting'].includes(a.status)&&a.project);if(!pool.length)return;
+  const a=pool[Math.floor(Math.random()*pool.length)], p=P(a.project);if(!p)return;
+  a.beat=Date.now();a.events++;
+  const r=Math.random();let msg;
+  if(a.status==='idle'&&r<.5){a.status='working';a.since=Date.now();a.task=(p.tasks.find(t=>t.status==='todo')||{}).title||'ตรวจโค้ด';log(p.id,a.id,'task',`เริ่มทำงาน “${esc(a.task)}”`);msg=`เริ่มทำ “${esc(a.task)}”`;}
+  else if(r<.35){const t=p.tasks.find(t=>t.status==='doing')||p.tasks.find(t=>t.status==='todo');
+    if(t){const to=t.status==='doing'?'review':'doing';t.status=to;t.who=a.kind;t.flash=true;if(to==='doing')a.task=t.title;log(p.id,a.id,'task',`ย้ายงาน “${esc(t.title)}” → <b>${TSTATUS[to].label}</b>`);msg=`ย้าย “${esc(t.title)}” → ${TSTATUS[to].label}`;}}
+  else if(r<.55){const n=1+Math.floor(Math.random()*4);p.dirty=0;log(p.id,'git','commit',`push ${n} commits ไป <code>${esc(p.branch)}</code>`);msg=null;}
+  if(msg===undefined){const list=NOTES[p.id]||['รัน test ผ่านทั้งหมด','refactor โมดูลหลักเสร็จ','อัปเดตเอกสาร README'];const txt=list[Math.floor(Math.random()*list.length)];log(p.id,a.id,'progress',esc(txt));msg=esc(txt);}
+  p.updated=Date.now();
+  if(msg)toast(av(a.kind),`<b>${esc(a.name)}</b> · <span class="muted">${esc(p.name)}</span><br>${msg}`);
+  render();
+}
+setInterval(simulate,7000);
+
+/* ============ boot ============ */
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==S.route){S.route=h;render();}});
+if(location.hash.length>1)S.route=location.hash.slice(1);
+render();
+</script>
+</body>
+</html>

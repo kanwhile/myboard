@@ -1,0 +1,2295 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Dev Command Center + Agents — Interactive Mockup</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Design tokens — see DESIGN.md (warm paper notebook) */
+    :root {
+      --color-notion-blue: #0075de; --color-paper-warmth: #f6f5f4; --color-sky-tint: #e6f3fe;
+      --color-marigold: #ffb110; --color-coral: #f64932; --color-saffron: #e89d01; --color-vermillion: #e32d14;
+      --color-mocha: #b18164; --color-signal-blue: #097fe8; --color-sky-wash: #62aef0; --color-midnight-ink: #02093a;
+      --color-graphite: #615d59; --color-peach: #f6d5b8;
+
+      --background: #f6f5f4; --foreground: #000000; --card: #ffffff;
+      --border: rgba(0, 0, 0, 0.08); --card-border: rgba(0, 0, 0, 0.06);
+      --muted-foreground: rgba(0, 0, 0, 0.54); --body: #615d59; --placeholder: rgba(0, 0, 0, 0.35);
+      --primary: #0075de; --primary-foreground: #ffffff; --ghost: #e6f3fe;
+      --accent: #0075de; --info: #0075de; --success: #448361; --warning: #e89d01; --error: #e32d14;
+      --waiting: #c2410c; --draft: #b18164;
+      --radius-cards: 12px; --radius-buttons: 8px; --radius-small: 4px;
+      color-scheme: light;
+    }
+    [data-theme="dark"] {
+      --background: #0c0c0e; --foreground: #f4f4f5; --card: #151518; --border: #2a2a30; --card-border: #232328;
+      --muted-foreground: #8b8b94; --body: #a1a1aa; --placeholder: #5b5b63; --primary: #3b9cf0; --primary-foreground: #ffffff; --ghost: #0b2a45;
+      --accent: #62aef0; --info: #62aef0; --success: #86b86b; --warning: #e0a44a; --error: #ef6b6b; --waiting: #ffb110; --draft: #d2a68a;
+      color-scheme: dark;
+    }
+    .badge-info {
+      background: color-mix(in srgb, var(--info) 14%, transparent);
+      color: var(--info);
+      border-color: color-mix(in srgb, var(--info) 40%, transparent);
+    }
+    .badge-draft { background: color-mix(in srgb, var(--draft) 16%, transparent); color: var(--draft); border-color: color-mix(in srgb, var(--draft) 35%, transparent); }
+    body { font-family: "Inter", "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, "Sukhumvit Set", sans-serif; font-feature-settings: "lnum"; }
+    .badge-waiting {
+      background: color-mix(in srgb, var(--waiting) 12%, transparent);
+      color: var(--waiting);
+      border-color: color-mix(in srgb, var(--waiting) 30%, transparent);
+    }
+    .av { width: 20px; height: 20px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; flex: none; position: relative; }
+    .av.lg { width: 34px; height: 34px; border-radius: 9px; font-size: 16px; }
+    .av .st { position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--card); }
+    .todo { display: flex; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--card-border); transition: opacity .4s; }
+    .todo:last-child { border-bottom: 0; }
+    .todo.blocking { background: linear-gradient(90deg, color-mix(in srgb, var(--waiting) 6%, transparent), transparent 45%); }
+    .todo.done { opacity: .35; }
+    .todo.done .ttitle { text-decoration: line-through; }
+    .tbox { width: 18px; height: 18px; border-radius: 5px; border: 1.8px solid var(--muted-foreground); background: none; flex: none; margin-top: 2px; display: grid; place-items: center; font-size: 10px; color: var(--muted-foreground); padding: 0; cursor: pointer; }
+    button.tbox:hover { border-color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+    .todo.done .tbox { background: var(--success); border-color: var(--success); }
+    .todo.done .tbox::after { content: '✓'; color: #fff; }
+    .tbox.dim { border-style: dashed; cursor: default; }
+    .where { font-size: 12px; padding: 7px 10px; border-radius: 8px; border: 1px dashed var(--border); }
+    .where code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+    .where code.line { padding: 2px 7px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); }
+    .btn-xs { padding: 3px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--background); font-size: 11.5px; cursor: pointer; }
+    .btn-xs:hover { border-color: var(--primary); }
+    .btn-xs.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    pre.snip { position: relative; background: var(--color-midnight-ink, #02093a); color: #e4e4e7; border-radius: 10px; padding: 11px 13px; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; font-family: ui-monospace, Menlo, monospace; }
+    pre.snip .cp { position: absolute; top: 7px; right: 7px; font-size: 10.5px; padding: 2px 8px; border-radius: 6px; border: 1px solid #2a2f3c; background: #1a1d26; color: #c4c4cc; cursor: pointer; }
+    .live-on { animation: pulse 1.6s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.55); } 70% { box-shadow: 0 0 0 6px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+    .spin { width: 9px; height: 9px; border: 1.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -1px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .feed-new { animation: slidein .6s; }
+    @keyframes slidein { from { opacity: 0; transform: translateY(-4px); background: color-mix(in srgb, var(--accent) 10%, transparent); } }
+    .badge-success {
+      background: color-mix(in srgb, var(--success) 14%, transparent);
+      color: var(--success);
+      border-color: color-mix(in srgb, var(--success) 32%, transparent);
+    }
+    .badge-warning {
+      background: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+    }
+    .badge-error {
+      background: color-mix(in srgb, var(--error) 14%, transparent);
+      color: var(--error);
+      border-color: color-mix(in srgb, var(--error) 32%, transparent);
+    }
+    .badge-primary {
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+      border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+    .badge-muted {
+      background: color-mix(in srgb, var(--muted-foreground) 12%, transparent);
+      color: var(--muted-foreground);
+      border-color: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
+    }
+    .surface-subtle {
+      background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    }
+    .row-hover:hover {
+      background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    }
+    .drag-over {
+      outline: 2px dashed var(--primary);
+      outline-offset: -2px;
+      background: color-mix(in srgb, var(--primary) 7%, transparent);
+    }
+
+    /* ===== DESIGN.md: components ===== */
+    *, ::before, ::after { transition-timing-function: ease; }
+    a, button, article, .ticket { transition-duration: 200ms; }
+    h1 { letter-spacing: -0.02em; }
+    /* sticky nav: the only elevated chrome */
+    header.sticky { box-shadow: 0px 0.7px 1.462px 0px rgb(0 0 0 / 0.015), 0px 3px 9px 0px rgb(0 0 0 / 0.03); background: var(--background); }
+    /* cards: white on warm canvas, hairline border, 12px, no shadow */
+    .rounded-xl, .rounded-2xl { border-radius: var(--radius-cards) !important; }
+    /* modals keep the single "product mockup" shadow */
+    #modalBox, #addModalBackdrop > div { box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.1) !important; }
+    /* buttons: 8px radius */
+    button.rounded-lg, .btn-xs { border-radius: var(--radius-buttons); }
+    .btn-xs { background: transparent; color: rgba(0,0,0,.9); }
+    [data-theme="dark"] .btn-xs { color: var(--foreground); }
+    .btn-xs.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    /* ghost = active nav / secondary action */
+    .ghost-active { background: var(--ghost) !important; color: var(--primary) !important; border-color: transparent !important; }
+    /* pill tags: colored fill, no border (light theme) */
+    html:not([data-theme="dark"]) .badge-success { background: #dbeddb; color: #1c3829; border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-warning { background: #fdecc8; color: #402c1b; border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-error { background: #ffe2dd; color: #5d1715; border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-info { background: var(--color-sky-tint); color: var(--color-notion-blue); border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-muted { background: rgba(0,0,0,.05); color: rgba(0,0,0,.6); border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-waiting { background: var(--color-marigold); color: #000; border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-draft { background: var(--color-peach); color: #000; border-color: transparent; }
+    html:not([data-theme="dark"]) .badge-primary { background: var(--color-sky-tint); color: var(--color-notion-blue); border-color: transparent; }
+    /* accent feature card (plan from OpenBot) */
+    .accent-card { background: var(--color-marigold); color: #000; border: 0; }
+    .accent-card .muted-on-accent { color: rgba(0,0,0,.65); }
+    [data-theme="dark"] .accent-card { background: #3a2a05; color: #ffd37a; }
+    [data-theme="dark"] .accent-card .muted-on-accent { color: #e8c57a; }
+    /* body copy uses warm graphite */
+    .text-body { color: var(--body); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-20 bg-[var(--background)] border-b border-[var(--border)]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center shrink-0 font-bold text-sm">
+            DC
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-semibold truncate">System Dev Command Center</h1>
+              <span class="text-xs px-2 py-0.5 rounded-full border badge-primary font-medium">Interactive Mockup</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] truncate">ศูนย์รวมติดตามสถานะการพัฒนาระบบทั้งหมด · Agent (Claude Code, OpenCode, Codex, OpenBot) รายงานเข้ามาเองผ่าน MCP</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="liveBtn" type="button" title="จำลอง Agent ส่งอัปเดตเข้ามาแบบเรียลไทม์" class="px-3 py-1.5 rounded-lg border border-transparent hover:bg-[var(--card)] text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+            <span id="liveDot" class="w-2 h-2 rounded-full live-on" style="background:var(--success)"></span><span id="liveTxt">Live · จำลอง Agent</span>
+          </button>
+          <button id="themeBtn" type="button" title="สลับธีมสว่าง / มืด" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">◐</button>
+          <button id="openConnectBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:border-[var(--primary)] transition cursor-pointer">
+            ⚡ เชื่อมต่อ Agent
+          </button>
+          <button id="resetDemoBtn" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+            รีเซ็ตข้อมูลตัวอย่าง
+          </button>
+          <button id="openAddModalBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>เพิ่มระบบใหม่</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
+      <!-- KPI Strip -->
+      <section id="kpiStrip" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></section>
+
+      <!-- Navigation Tabs + Filters -->
+      <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <!-- View Tabs -->
+          <div id="viewTabs" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:pb-0"></div>
+
+          <!-- Search + Mobile Filter Toggle -->
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-64">
+              <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="searchInput" type="text" placeholder="ค้นหาชื่อระบบ, โค้ด, หรือ Blocker..." class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+            </div>
+            <button id="toggleFiltersBtn" type="button" class="sm:hidden px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--foreground)] shrink-0 cursor-pointer">
+              ตัวกรอง
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Filters -->
+        <div id="filterRow" class="hidden sm:flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">
+              <span>เฟส:</span>
+              <select id="phaseFilter" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+                <option value="ALL">ทั้งหมด</option>
+              </select>
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">
+              <span>สุขภาพงาน:</span>
+              <select id="healthFilter" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+                <option value="ALL">ทั้งหมด</option>
+                <option value="On Track">On Track (ปกติ)</option>
+                <option value="At Risk">At Risk (เสี่ยงล่าช้า)</option>
+                <option value="Blocked">Blocked (ติดปัญหา)</option>
+              </select>
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <input id="staleOnlyFilter" type="checkbox" class="accent-[var(--primary)]" />
+              <span>นิ่งเกิน 7 วันเท่านั้น</span>
+            </label>
+          </div>
+
+          <div id="layoutToggleWrap" class="flex items-center gap-1">
+            <span class="text-xs text-[var(--muted-foreground)] mr-1">รูปแบบ:</span>
+            <button data-layout="cards" type="button" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer">การ์ด</button>
+            <button data-layout="table" type="button" class="layout-btn px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer">ตาราง</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Content View Area -->
+      <section id="planBanner"></section>
+      <section id="mainView" class="min-w-0"></section>
+    </main>
+  </div>
+
+  <!-- Add New Project Modal -->
+  <div id="addModalBackdrop" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+        <h2 class="text-base font-semibold">เพิ่มระบบ / โปรเจกต์ใหม่เข้าบอร์ด</h2>
+        <button id="closeAddModalBtn" type="button" class="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="addProjectForm" class="p-5 space-y-3.5 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-[var(--muted-foreground)] mb-1">ชื่อระบบ / โปรเจกต์ *</label>
+            <input name="name" required placeholder="เช่น ระบบแจ้งซ่อมออนไลน์" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+          </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">รหัสย่อ *</label>
+            <input name="code" required maxlength="10" placeholder="FIX-APP" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] uppercase" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">เฟสปัจจุบัน</label>
+            <select name="phase" id="modalPhaseSelect" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></select>
+          </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">สุขภาพงาน</label>
+            <select name="health" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
+              <option value="On Track">On Track (ปกติ)</option>
+              <option value="At Risk">At Risk (เสี่ยงล่าช้า)</option>
+              <option value="Blocked">Blocked (ติดปัญหา)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">เป้าหมายถัดไป (Next Milestone) *</label>
+          <input name="nextMilestone" required placeholder="เช่น ออกแบบ Database Schema และ API Spec" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">Tech Stack (คั่นด้วยจุลภาค)</label>
+            <input name="stack" placeholder="Next.js, PostgreSQL, Docker" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+          </div>
+          <div>
+            <label class="block text-[var(--muted-foreground)] mb-1">กำหนดส่งมอบ (Target Launch)</label>
+            <input name="targetDate" type="date" value="2027-01-30" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">สิ่งที่ติดขัด (Blocker — ถ้ามี)</label>
+          <input name="blocker" placeholder="เว้นว่างได้ถ้ายังไม่มีปัญหา" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--card-border)]">
+          <button id="cancelAddModalBtn" type="button" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">เพิ่มเข้าบอร์ด</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Generic Modal (Connect Agent) -->
+  <div id="modalBackdrop" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-[1px] flex items-start justify-center p-4 pt-[8vh]">
+    <div id="modalBox" class="w-full max-w-xl bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg text-xs font-medium text-[var(--foreground)]"></div>
+
+  <script>
+    const PHASES = [
+      { id: 'Idea / Scoping', label: 'Idea / Scoping', short: 'Idea' },
+      { id: 'Design / Architecture', label: 'Design / Architecture', short: 'Design' },
+      { id: 'In Development', label: 'In Development', short: 'In Dev' },
+      { id: 'Testing / UAT', label: 'Testing / UAT', short: 'UAT' },
+      { id: 'Deployed / Live', label: 'Deployed / Live', short: 'Live' },
+      { id: 'Maintenance / On Hold', label: 'Maintenance / On Hold', short: 'Hold/Maint' }
+    ];
+
+    const VIEWS = [
+      { id: 'overview', label: 'Command Center' },
+      { id: 'inbox', label: 'รอคุณ' },
+      { id: 'queue', label: 'คิว' },
+      { id: 'kanban', label: 'Phase Pipeline (Kanban)' },
+      { id: 'attention', label: 'Attention Needed' },
+      { id: 'roadmap', label: 'Roadmap Timeline' },
+      { id: 'activity', label: 'ความเคลื่อนไหว' },
+      { id: 'agents', label: 'Agents' }
+    ];
+    const PROJECT_VIEWS = ['overview', 'kanban', 'attention', 'roadmap'];
+
+    const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+    const NOW = Date.now();
+
+    const KINDS = {
+      'claude-code': { label: 'Claude Code', icon: '✳', color: '#d97757' },
+      'opencode': { label: 'OpenCode', icon: '⌬', color: '#6366f1' },
+      'codex': { label: 'Codex CLI', icon: '◎', color: '#10a37f' },
+      'openbot': { label: 'OpenBot', icon: '◉', color: '#e11d48' },
+      'cursor': { label: 'Cursor', icon: '▲', color: '#52525b' },
+      'custom': { label: 'Custom / REST', icon: '⚙', color: '#0ea5e9' }
+    };
+    const ASTATUS = {
+      working: { label: 'กำลังทำงาน', color: 'var(--success)', cls: 'badge-success' },
+      waiting: { label: 'รอคุณ', color: 'var(--waiting)', cls: 'badge-waiting' },
+      idle: { label: 'ว่าง', color: 'var(--warning)', cls: 'badge-warning' },
+      offline: { label: 'ออฟไลน์', color: '#a1a1aa', cls: 'badge-muted' }
+    };
+    const RTYPE = {
+      secret: { label: 'ใส่ Key / รหัส', icon: '🔑' },
+      login: { label: 'ล็อกอิน / OTP', icon: '🔐' },
+      decision: { label: 'ตัดสินใจ', icon: '🤔' },
+      approve: { label: 'อนุมัติ', icon: '✅' },
+      manual: { label: 'ทำแทน Agent', icon: '🛠' }
+    };
+
+    const INITIAL_AGENTS = [
+      { id: 'a1', name: 'Claude Code', host: 'MacBook · herdr w1:p1', kind: 'claude-code', role: 'ลงมือทำ · pick-task', status: 'working', project: 'p1', task: 'INV-POS-4 เชื่อมเครื่องสแกนบาร์โค้ด USB / Bluetooth', beat: NOW - 20e3, events: 128, scope: 'read+write' },
+      { id: 'a2', name: 'OpenCode', host: 'MacBook · herdr w1:p2', kind: 'opencode', role: 'ลงมือทำ · pick-task', status: 'working', project: 'p5', task: 'BI-DASH-2 ออกแบบ Star Schema จาก POS + CRM', beat: NOW - 50e3, events: 64, scope: 'read+write' },
+      { id: 'a5', name: 'OpenBot', host: 'OpenBot.app · agent “Dev Ops”', kind: 'openbot', role: 'วางแผน', status: 'waiting', project: 'p3', task: 'รอ Sandbox API Key เพื่อทดสอบ Webhook', beat: NOW - 40e3, events: 52, scope: 'read+write', dispatch: true },
+      { id: 'a3', name: 'Codex CLI', host: 'MacBook', kind: 'codex', role: 'ลงมือทำ · pick-task', status: 'waiting', project: 'p2', task: 'รอคำตอบเรื่องกะดึกข้ามวัน', beat: NOW - 18 * MIN, events: 211, scope: 'read+write' },
+      { id: 'a4', name: 'Cursor', host: 'Mac mini', kind: 'cursor', status: 'offline', project: null, task: null, beat: NOW - 26 * HOUR, events: 37, scope: 'read-only' }
+    ];
+
+    const INITIAL_REQUESTS = [
+      { id: 1, type: 'secret', agent: 'a5', project: 'p3', title: 'ใส่ BANK_SANDBOX_API_KEY ใน .env', detail: 'ได้ key จากธนาคารแล้วใส่ไว้ แล้วติ๊กเสร็จ — OpenBot จะทดสอบ Webhook Callback ต่อทันที', where: { file: '~/Sites/pay-gw/.env', line: 'BANK_SANDBOX_API_KEY=' }, blocking: true, ts: NOW - 25 * MIN },
+      { id: 2, type: 'decision', agent: 'a3', project: 'p2', card: 't9', source: '## รอเจ้าของตัดสิน', title: 'HR-TIME-4: กะดึกข้ามเที่ยงคืน นับ OT เป็นของวันไหน?', detail: 'HR ยังไม่สรุป ต้องเลือกค่าเริ่มต้นก่อนเพื่อเขียน test ต่อ (แก้ทีหลังได้)', options: ['ก) วันที่เริ่มกะ (แนะนำ)', 'ข) แยกตามชั่วโมงจริงของแต่ละวัน'], blocking: true, ts: NOW - 12 * MIN },
+      { id: 6, type: 'decision', agent: 'a1', project: 'p1', card: 't5c', source: '## รอเจ้าของตัดสิน', title: 'INV-POS-7: ใบเสร็จใช้กระดาษขนาดไหน?', detail: 'ร้านลูกค้ามีเครื่องพิมพ์ความร้อน 2 แบบ · Claude Code ข้ามไปทำการ์ดอื่นระหว่างรอ', options: ['ก) 80mm อย่างเดียว (แนะนำ — เครื่องหลักของลูกค้า)', 'ข) 58mm อย่างเดียว', 'ค) รองรับทั้งสองแบบ (+1 วัน)'], blocking: false, ts: NOW - 30 * MIN },
+      { id: 3, type: 'login', agent: 'a1', project: 'p1', title: 'ล็อกอิน portal ผู้ผลิตเครื่องสแกน เพื่อดาวน์โหลด SDK (มี OTP)', detail: 'ล็อกอินและดาวน์โหลดไฟล์ไว้ที่ ~/Downloads แล้วติ๊ก Claude Code จะติดตั้งต่อเอง', where: { url: 'https://partner.scanner-vendor.example/sdk' }, blocking: false, ts: NOW - 6 * MIN },
+      { id: 4, type: 'approve', agent: 'a1', project: 'p4', card: 't18b', title: 'รีวิวและ merge PR #58 · CRM-LINE-5 hotfix แต้มสะสมเบิ้ล', detail: 'test ผ่าน 31 เคส · กระทบเฉพาะ endpoint /points/earn', where: { url: 'https://github.com/team/crm-line/pull/58' }, blocking: false, ts: NOW - 40 * MIN },
+      { id: 5, type: 'manual', agent: 'a5', project: 'p6', title: 'คัดลอก PDF ทดสอบไปไว้ในโฟลเดอร์ data', detail: 'Agent เข้า Shared Drive ของบริษัทไม่ได้', checklist: ['SOP ฝ่ายคลัง (20 ไฟล์)', 'HR Policy (30 ไฟล์)'], where: { file: '~/Sites/doc-ai/data/pdfs/' }, blocking: false, ts: NOW - 2 * HOUR }
+    ];
+    const INITIAL_RESOLVED = [
+      { id: 90, type: 'secret', agent: 'a1', project: 'p4', title: 'ใส่ LINE_CHANNEL_SECRET ใน .env.production', answer: 'กรอกแล้ว · Agent ตรวจว่ามีค่าแล้ว', ts: NOW - 3 * DAY }
+    ];
+    const REQ_POOL = [
+      { type: 'decision', project: 'p1', agent: 'a1', title: 'สแกนแล้วสินค้าไม่มีในระบบ ให้เด้งหน้าเพิ่มสินค้าหรือแค่แจ้งเตือน?', detail: 'มีผลกับ flow หน้าคิดเงิน', options: ['เด้งหน้าเพิ่มสินค้า', 'แจ้งเตือนอย่างเดียว'], blocking: true },
+      { type: 'secret', project: 'p5', agent: 'a2', title: 'ใส่ CLICKHOUSE_URL (read-only) ใน .env.local', detail: 'ใช้ทดสอบ query จริงกับ schema ใหม่', where: { file: '~/Sites/bi-dash/.env.local', line: 'CLICKHOUSE_URL=' }, blocking: true },
+      { type: 'approve', project: 'p1', agent: 'a1', title: 'อนุมัติติดตั้ง package node-hid', detail: 'ใช้คุยกับเครื่องสแกน USB · MIT license', blocking: false }
+    ];
+    const NOTES = {
+      p1: ['อ่านค่าเครื่องสแกนผ่าน HID ได้แล้ว ทดสอบ 3 รุ่น', 'ตัดสต็อกแบบ real-time ผ่าน test 12 เคส', 'แก้ bug สแกนซ้ำเร็วเกินแล้วนับเบิ้ล'],
+      p5: ['ร่าง fact_sales + dim_branch เสร็จ', 'เพิ่ม dim_member จาก CRM', 'เขียน dbt model รอบแรกผ่าน'],
+      p3: ['ตรวจ signature ของ webhook ผ่าน', 'เพิ่ม retry 3 ครั้งเมื่อ callback ล้ม'],
+      p2: ['เขียน test เคสกะดึกเพิ่ม 6 เคส']
+    };
+
+    const INITIAL_PROJECTS = [
+      {
+        id: 'p1',
+        code: 'INV-POS',
+        name: 'ระบบจัดการคลังสินค้า & POS v2',
+        category: 'Core Operations',
+        phase: 'In Development',
+        health: 'On Track',
+        nextMilestone: 'เชื่อมเครื่องสแกนบาร์โค้ดและตัดสต็อก Real-time',
+        blocker: '',
+        startDate: '2026-11-15',
+        targetDate: '2027-01-20',
+        daysSinceUpdate: 1,
+        stack: ['Next.js', 'Go', 'PostgreSQL'],
+        links: { repo: 'github.com/team/inv-pos', staging: 'staging-pos.internal', prod: '' },
+        tasks: [
+          { id: 't1', title: 'ออกแบบ Database Schema สินค้าและล็อต', done: true },
+          { id: 't2', title: 'API รับเข้า-เบิกออกสินค้าแบบ Multi-branch', done: true },
+          { id: 't3', title: 'หน้าจอคิดเงิน POS รองรับ Offline Queue', done: true, by: 'claude-code' },
+          { id: 't4', title: 'เชื่อมเครื่องสแกนบาร์โค้ด USB / Bluetooth', done: false },
+          { id: 't5', title: 'ทำรายงานยอดขายรายวันและ Export PDF', done: false }
+        ],
+        logs: ['อัปเดตเมื่อ 1 วันก่อน: ปิดงานหน้าจอคิดเงิน POS Offline Queue']
+      },
+      {
+        id: 'p2',
+        code: 'HR-TIME',
+        name: 'ระบบลงเวลาและคำนวณ OT อัตโนมัติ',
+        category: 'Internal HR',
+        phase: 'Testing / UAT',
+        health: 'At Risk',
+        nextMilestone: 'ส่งทีม HR ตรวจสูตรคำนวณ OT วันหยุดนักขัตฤกษ์รอบสุดท้าย',
+        blocker: 'รอฝ่าย HR ยืนยันเคสกะดึกข้ามวัน (ยังไม่ได้ข้อสรุป)',
+        startDate: '2026-10-25',
+        targetDate: '2026-12-28',
+        daysSinceUpdate: 5,
+        stack: ['Vue 3', 'Node.js', 'MySQL'],
+        links: { repo: 'github.com/team/hr-time', staging: 'uat-hr.internal', prod: '' },
+        tasks: [
+          { id: 't6', title: 'เชื่อมต่อเครื่องสแกนนิ้วผ่าน Webhook', done: true },
+          { id: 't7', title: 'หน้าจออนุมัติใบลาและขอทำ OT', done: true },
+          { id: 't8', title: 'Engine คำนวณ OT วันหยุดนักขัตฤกษ์', done: true },
+          { id: 't9', title: 'ทดสอบเคสกะดึกข้ามเที่ยงคืนกับ HR', done: false }
+        ],
+        logs: ['อัปเดตเมื่อ 5 วันก่อน: เปิดให้ฝ่าย HR ทดสอบบน Staging']
+      },
+      {
+        id: 'p3',
+        code: 'PAY-GW',
+        name: 'Central Payment Gateway Service',
+        category: 'Platform / API',
+        phase: 'In Development',
+        health: 'Blocked',
+        nextMilestone: 'ทดสอบตัดบัตรและ Webhook Callback บน Sandbox ธนาคาร',
+        blocker: 'รอ Sandbox API Key จากธนาคารคู่ค้า (ส่งคำขอไป 9 วันแล้ว)',
+        startDate: '2026-11-10',
+        targetDate: '2027-01-12',
+        daysSinceUpdate: 9,
+        stack: ['TypeScript', 'NestJS', 'Redis'],
+        links: { repo: 'github.com/team/pay-gw', staging: 'dev-pay.internal', prod: '' },
+        tasks: [
+          { id: 't10', title: 'วางโครง Idempotency Key ป้องกันตัดเงินซ้ำ', done: true },
+          { id: 't11', title: 'ระบบ Log & Audit Trail ธุรกรรมทั้งหมด', done: true, by: 'openbot' },
+          { id: 't12', title: 'เชื่อม PromptPay QR Adapter', done: false },
+          { id: 't13', title: 'เชื่อม Credit Card Sandbox & Webhook Verify', done: false },
+          { id: 't14', title: 'Load Test 500 req/sec', done: false }
+        ],
+        logs: ['อัปเดตเมื่อ 9 วันก่อน: ติดสถานะรอ Credential จากธนาคาร']
+      },
+      {
+        id: 'p4',
+        code: 'CRM-LINE',
+        name: 'LINE OA CRM & ระบบสะสมแต้มสมาชิก',
+        category: 'Customer Facing',
+        phase: 'Deployed / Live',
+        health: 'On Track',
+        nextMilestone: 'ติดตามเสถียรภาพหลัง Go-Live สัปดาห์แรก & เก็บ Feedback',
+        blocker: '',
+        startDate: '2026-10-01',
+        targetDate: '2026-12-10',
+        daysSinceUpdate: 2,
+        stack: ['React', 'LINE LIFF', 'Supabase'],
+        links: { repo: 'github.com/team/crm-line', staging: 'stg-crm.internal', prod: 'crm.company.co.th' },
+        tasks: [
+          { id: 't15', title: 'ระบบสมัครสมาชิกผ่าน LINE LIFF', done: true },
+          { id: 't16', title: 'สะสมแต้มและแลกคูปองหน้าร้าน', done: true },
+          { id: 't17', title: 'แจ้งเตือนแต้มเข้าทาง LINE Messaging API', done: true },
+          { id: 't18', title: 'Deploy Production & ตั้ง Monitoring Alert', done: true }
+        ],
+        logs: ['อัปเดตเมื่อ 2 วันก่อน: ขึ้น Production เรียบร้อย ยอดผู้ใช้ 1,200+ คน']
+      },
+      {
+        id: 'p5',
+        code: 'BI-DASH',
+        name: 'Executive Analytics & Revenue Hub',
+        category: 'Data & BI',
+        phase: 'Design / Architecture',
+        health: 'On Track',
+        nextMilestone: 'สรุป Data Warehouse Schema และรอบ Sync ข้อมูลรายชั่วโมง',
+        blocker: '',
+        startDate: '2026-12-05',
+        targetDate: '2027-02-15',
+        daysSinceUpdate: 2,
+        stack: ['Python', 'dbt', 'ClickHouse'],
+        links: { repo: 'github.com/team/bi-dash', staging: '', prod: '' },
+        tasks: [
+          { id: 't19', title: 'รวบรวม KPI ที่ผู้บริหารต้องการดูรายวัน', done: true },
+          { id: 't20', title: 'ออกแบบ Star Schema จาก POS + CRM', done: false },
+          { id: 't21', title: 'สร้าง Pipeline Sync ข้อมูลอัตโนมัติ', done: false },
+          { id: 't22', title: 'พัฒนาหน้า Dashboard กราฟเปรียบเทียบสาขา', done: false }
+        ],
+        logs: ['อัปเดตเมื่อ 2 วันก่อน: สรุป Requirement รอบแรกกับผู้บริหารแล้ว']
+      },
+      {
+        id: 'p6',
+        code: 'DOC-AI',
+        name: 'ระบบค้นหาคู่มือและเอกสารภายในด้วย AI',
+        category: 'AI / R&D',
+        phase: 'Idea / Scoping',
+        health: 'On Track',
+        nextMilestone: 'ทำ Proof of Concept กับเอกสาร PDF ภาษาไทย 50 ฉบับ',
+        blocker: '',
+        startDate: '2026-12-12',
+        targetDate: '2027-02-28',
+        daysSinceUpdate: 4,
+        stack: ['Python', 'FastAPI', 'pgvector'],
+        links: { repo: '', staging: '', prod: '' },
+        tasks: [
+          { id: 't23', title: 'คัดเลือกชุดเอกสาร PDF ทดสอบ (SOP & HR Policy)', done: true },
+          { id: 't24', title: 'ทดสอบ Chunking & Embedding ภาษาไทย', done: false },
+          { id: 't25', title: 'ประเมินความแม่นยำการตอบพร้อมอ้างอิงหน้าเอกสาร', done: false }
+        ],
+        logs: ['อัปเดตเมื่อ 4 วันก่อน: เปิดโปรเจกต์และรวบรวมเอกสารทดสอบแล้ว']
+      }
+    ];
+
+    // ===== Cards / plans (pick-task compatible) =====
+    const CSTATUS = {
+      'draft': { label: 'Draft · รอตรวจ', color: '#b18164' },
+      'queued': { label: 'ในคิว', color: '#757575' },
+      'in-progress': { label: 'กำลังทำ', color: '#097fe8' },
+      'in-review': { label: 'รอรีวิว PR', color: '#e89d01' },
+      'unclear': { label: 'รอคุณตัดสิน', color: '#f64932' },
+      'done': { label: 'เสร็จ', color: '#448361' }
+    };
+    const CARD_ORDER = ['unclear', 'in-progress', 'in-review', 'queued', 'draft', 'done'];
+    const PR_STATE = {
+      OPEN: { label: 'PR เปิดอยู่', color: '#448361' },
+      DIRTY: { label: 'Conflict', color: '#e32d14' },
+      CHANGES_REQUESTED: { label: 'ขอแก้', color: '#e89d01' },
+      MERGED: { label: 'Merged', color: '#615d59' }
+    };
+    const STEPS = ['เข้า worktree', 'เขียน test (TDD)', 'แก้โค้ดให้ผ่าน', 'verify', 'เปิด PR', 'self-review', 'CI เขียว'];
+    const ac = (...items) => items.map(x => typeof x === 'string' ? { t: x, done: false } : { t: x[0], done: true });
+
+    const INITIAL_PLANS = [
+      { id: 'plan1', project: 'p3', agent: 'a5', title: 'แผนต่อ PAY-GW: Webhook, บัตรเครดิต และงานหลังบ้าน', note: 'แตกจากที่คุยใน OpenBot เมื่อ 10 นาทีก่อน · อิงจาก Blocker เรื่อง Sandbox key', ts: NOW - 10 * MIN }
+    ];
+    const PLAN_POOL = [
+      {
+        id: 'plan2', agent: 'a5', title: 'Notification Hub กลาง (LINE / Email / SMS)', note: 'คุณเล่าไอเดียใน OpenBot — แตกเป็น 4 การ์ดแรกของ MVP',
+        newProject: { id: 'p_noti', code: 'NOTI-HUB', name: 'Notification Hub กลาง', category: 'Platform / API', stack: ['Go', 'NATS', 'PostgreSQL'], nextMilestone: 'ออกแบบ schema template และ channel adapter', targetDate: '2027-02-20' },
+        cards: [
+          { title: 'ออกแบบ schema: template, channel, log การส่ง', priority: 'P1', ac: ac('มี migration + seed ตัวอย่าง', 'template รองรับตัวแปร {{name}}') },
+          { title: 'Channel adapter: LINE Messaging API', priority: 'P1', ac: ac('ส่งข้อความ push ได้', 'retry เมื่อ 429'), blockedBy: ['NOTI-HUB-1'] },
+          { title: 'Channel adapter: Email (SMTP)', priority: 'P2', ac: ac('ส่ง HTML email ได้', 'bounce เก็บลง log'), blockedBy: ['NOTI-HUB-1'] },
+          { title: 'API กลาง POST /notify ให้ระบบอื่นเรียก', priority: 'P2', ac: ac('idempotency key', 'ตอบ 202 + id ติดตามสถานะ'), blockedBy: ['NOTI-HUB-2'] }
+        ]
+      }
+    ];
+
+    function normalizeCards(p) {
+      p.tasks.forEach((t, i) => {
+        if (!t.status) t.status = t.done ? 'done' : 'queued';
+        t.done = t.status === 'done';
+        if (!t.ref) t.ref = `${p.code}-${i + 1}`;
+        t.ac = t.ac || [];
+        t.plannedBy = t.plannedBy || 'me';
+        t.priority = t.priority || 'P2';
+        t.blockedBy = t.blockedBy || [];
+      });
+    }
+    function buildProjects() {
+      const ps = structuredClone(INITIAL_PROJECTS);
+      const get = id => ps.find(p => p.id === id);
+      const task = (p, id) => p.tasks.find(t => t.id === id);
+      const p1 = get('p1'), p2 = get('p2'), p3 = get('p3'), p4 = get('p4'), p5 = get('p5');
+      // INV-POS
+      Object.assign(task(p1, 't1'), { by: 'claude-code', pr: { n: 31, state: 'MERGED' } });
+      Object.assign(task(p1, 't2'), { by: 'claude-code', pr: { n: 33, state: 'MERGED' } });
+      Object.assign(task(p1, 't3'), { pr: { n: 36, state: 'MERGED' } });
+      Object.assign(task(p1, 't4'), { status: 'in-progress', by: 'claude-code', priority: 'P1', plannedBy: 'openbot', step: 1,
+        detail: 'รองรับเครื่องสแกน 3 รุ่นที่สาขาใช้อยู่', ac: ac(['อ่านบาร์โค้ดจากเครื่อง USB HID ได้'], 'รองรับ Bluetooth SPP', 'สแกนซ้ำภายใน 300ms ไม่นับเบิ้ล'),
+        branch: 'feat/inv-pos-4-scanner', worktree: '.claude/worktrees/task-4', tab: 'herdr w2 · task-4', model: 'opus · gun-7sol' });
+      Object.assign(task(p1, 't5'), { plannedBy: 'openbot', priority: 'P2', blockedBy: ['INV-POS-4'], ac: ac('ยอดขายแยกตามสาขาและวัน', 'Export PDF ภาษาไทยไม่เพี้ยน') });
+      p1.tasks.push(
+        { id: 't5b', ref: 'INV-POS-6', title: 'ตัดสต็อก Real-time ผ่าน WebSocket', status: 'in-review', by: 'opencode', plannedBy: 'openbot', priority: 'P1', pr: { n: 41, state: 'DIRTY' }, branch: 'feat/inv-pos-6-stock-ws', worktree: '.claude/worktrees/task-6', ac: ac(['ขายแล้วสต็อกทุกเครื่องอัปเดตใน 1 วิ'], ['reconnect อัตโนมัติ']), detail: 'PR ชนกับ main หลัง merge #36 — /run-task-queue รอบหน้าจะเปิด tab แก้ conflict ให้' },
+        { id: 't5c', ref: 'INV-POS-7', title: 'รูปแบบใบเสร็จเครื่องพิมพ์ความร้อน', status: 'unclear', by: 'claude-code', plannedBy: 'openbot', priority: 'P2', ac: ac('ใบเสร็จมีโลโก้ร้าน + QR ใบกำกับ', 'พิมพ์ภาษาไทยไม่ตัดคำ'), detail: 'pick-task หยุดถามขนาดกระดาษ (ดูใน “รอคุณ”)' },
+        { id: 't5d', ref: 'INV-POS-8', title: 'Export รายงานสต็อกคงเหลือเป็น Excel', status: 'queued', plannedBy: 'openbot', priority: 'P3', ac: ac('เลือกช่วงวันที่ได้', 'แยก sheet ตามสาขา') }
+      );
+      // HR-TIME
+      Object.assign(task(p2, 't9'), { status: 'unclear', by: 'codex', priority: 'P1', ac: ac('เคสกะ 22:00–06:00 คำนวณถูก', 'มี test ครอบวันหยุดนักขัตฤกษ์'), detail: 'pick-task หยุดรอคุณตัดสิน (ดูใน “รอคุณ”)' });
+      // PAY-GW
+      Object.assign(task(p3, 't10'), { by: 'claude-code', pr: { n: 12, state: 'MERGED' } });
+      Object.assign(task(p3, 't11'), { pr: { n: 15, state: 'MERGED' } });
+      Object.assign(task(p3, 't12'), { priority: 'P1', ac: ac('สร้าง QR ตามมาตรฐาน EMVCo', 'ตรวจยอดจาก callback') });
+      Object.assign(task(p3, 't13'), { priority: 'P1', blockedBy: ['PAY-GW-3'] });
+      Object.assign(task(p3, 't14'), { priority: 'P3' });
+      const draft = (id, title, priority, acs, extra = {}) => ({ id, title, status: 'draft', plannedBy: 'openbot', planId: 'plan1', priority, ac: ac(...acs), ...extra });
+      p3.tasks.push(
+        draft('d1', 'ตรวจ signature ของ Webhook ธนาคาร (HMAC-SHA256)', 'P1', ['ปฏิเสธ callback ที่ signature ไม่ตรง', 'มี test ทั้งเคสถูกและปลอม']),
+        draft('d2', 'Retry + Dead-letter queue เมื่อ callback ล้ม', 'P1', ['retry 3 ครั้งแบบ backoff', 'ล้มครบส่งเข้า DLQ พร้อม alert'], { blockedBy: ['PAY-GW-6'] }),
+        draft('d3', 'Credit card: tokenization ผ่าน Sandbox', 'P2', ['ไม่เก็บเลขบัตรในระบบเรา', 'ทดสอบบัตร sandbox 3 ใบ']),
+        draft('d4', 'หน้า Admin ดูธุรกรรม + สั่ง refund', 'P2', ['ค้นตาม order id / วันที่', 'refund ต้องยืนยัน 2 ขั้น']),
+        draft('d5', 'Reconcile รายวันกับไฟล์ settlement ธนาคาร', 'P2', ['แจ้งรายการที่ยอดไม่ตรง', 'รันอัตโนมัติ 06:00']),
+        draft('d6', 'Alert เมื่อ error rate เกิน 1% ใน 5 นาที', 'P3', ['แจ้งเข้า LINE กลุ่ม dev'])
+      );
+      // CRM-LINE
+      p4.tasks.push({ id: 't18b', ref: 'CRM-LINE-5', title: 'Hotfix แต้มสะสมเบิ้ลเมื่อกดซ้ำเร็ว', status: 'in-review', by: 'claude-code', plannedBy: 'me', priority: 'P1', pr: { n: 58, state: 'OPEN' }, branch: 'fix/crm-line-5-double-points', worktree: '.claude/worktrees/task-5', ac: ac(['กดซ้ำใน 1 วิได้แต้มครั้งเดียว'], ['test 31 เคสผ่าน']) });
+      // BI-DASH
+      Object.assign(task(p5, 't20'), { status: 'in-progress', by: 'opencode', plannedBy: 'openbot', priority: 'P1', step: 2, ac: ac(['fact_sales + dim_branch'], ['dim_product + dim_date'], 'dim_member จาก CRM'), branch: 'feat/bi-dash-2-star-schema', worktree: '.claude/worktrees/task-2', tab: 'herdr w3 · task-2', model: 'sonnet · gun-work' });
+      Object.assign(task(p5, 't21'), { status: 'in-progress', by: 'claude-code', plannedBy: 'openbot', priority: 'P2', step: 3, quotaStop: true, ac: ac(['dbt model staging'], 'schedule ทุกชั่วโมง'), branch: 'feat/bi-dash-3-sync', worktree: '.claude/worktrees/task-3', detail: '## หยุดเพราะโควตา — หยุดก่อนข้อ 7 (verify) · .tasks/bi-dash-3/task.md' });
+      Object.assign(task(p5, 't22'), { blockedBy: ['BI-DASH-2'], plannedBy: 'openbot' });
+      ps.forEach(normalizeCards);
+      return ps;
+    }
+
+    const state = {
+      projects: buildProjects(),
+      plans: structuredClone(INITIAL_PLANS),
+      planPoolUsed: new Set(),
+      expandedCard: null,
+      ticketFilter: 'all',
+      projectTab: 'tickets',
+      openTicket: null,
+      activeView: 'overview',
+      overviewLayout: 'cards',
+      search: '',
+      phaseFilter: 'ALL',
+      healthFilter: 'ALL',
+      staleOnly: false,
+      selectedProjectId: null,
+      dragProjectId: null,
+      agents: structuredClone(INITIAL_AGENTS),
+      requests: structuredClone(INITIAL_REQUESTS),
+      resolved: structuredClone(INITIAL_RESOLVED),
+      activity: [],
+      activityFilter: 'all',
+      live: true,
+      newKeys: new Set()
+    };
+    let rid = 100;
+
+    function seedActivity() {
+      const list = [];
+      state.projects.forEach(p => (p.logs || []).forEach(l => list.push({ ts: NOW - p.daysSinceUpdate * DAY, project: p.id, actor: 'me', text: l.replace(/^อัปเดตเมื่อ \d+ วันก่อน: /, '') })));
+      list.push(
+        { ts: NOW - 2 * MIN, project: 'p5', actor: 'a2', text: 'สร้าง dim_product และ dim_date แล้ว รอเชื่อมกับ fact_sales' },
+        { ts: NOW - 6 * MIN, project: 'p1', actor: 'a1', text: '🙋 ฝาก todo: ล็อกอิน portal ผู้ผลิตเครื่องสแกน' },
+        { ts: NOW - 12 * MIN, project: 'p2', actor: 'a3', text: '🙋 ฝาก todo: กะดึกข้ามเที่ยงคืน นับ OT เป็นของวันไหน?' },
+        { ts: NOW - 25 * MIN, project: 'p3', actor: 'a5', text: '🙋 ฝาก todo: ใส่ BANK_SANDBOX_API_KEY ใน .env' },
+        { ts: NOW - 40 * MIN, project: 'p4', actor: 'a1', text: 'เปิด PR #58 แก้แต้มสะสมเบิ้ล รอรีวิว' },
+        { ts: NOW - 3 * HOUR, project: 'p1', actor: 'git', text: 'push 4 commits ไป feat/barcode-scanner' }
+      );
+      state.activity = list.sort((a, b) => b.ts - a.ts);
+    }
+
+    // Helpers
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    const A = id => state.agents.find(a => a.id === id);
+    const P = id => state.projects.find(p => p.id === id);
+    function ago(ts) {
+      const d = Date.now() - ts;
+      if (d < MIN) return 'เมื่อกี้';
+      if (d < HOUR) return Math.floor(d / MIN) + ' นาทีที่แล้ว';
+      if (d < DAY) return Math.floor(d / HOUR) + ' ชม.ที่แล้ว';
+      return Math.floor(d / DAY) + ' วันที่แล้ว';
+    }
+    function av(kind, status, big) {
+      const k = KINDS[kind];
+      if (!k) return `<span class="av${big ? ' lg' : ''}" style="background:#52525b" title="คุณ">ก</span>`;
+      return `<span class="av${big ? ' lg' : ''}" style="background:${k.color}" title="${k.label}">${k.icon}${status ? `<span class="st" style="background:${ASTATUS[status].color}"></span>` : ''}</span>`;
+    }
+    function actorInfo(actor) {
+      if (actor === 'me') return { name: 'คุณ', icon: '<span class="av lg" style="background:var(--background);color:var(--foreground);border:1px solid var(--border)">👤</span>' };
+      if (actor === 'git') return { name: 'Git', icon: '<span class="av lg" style="background:var(--background);color:var(--foreground);border:1px solid var(--border)">⎇</span>' };
+      const a = A(actor);
+      return { name: a ? a.name : 'Agent', icon: a ? av(a.kind, null, true) : '', agent: true };
+    }
+    const projReqs = p => state.requests.filter(r => r.project === p.id);
+    const projAgents = p => state.agents.filter(a => a.project === p.id && a.status !== 'offline');
+    const hasBlockingReq = p => projReqs(p).some(r => r.blocking);
+    function needsAttention(p) { return p.health !== 'On Track' || isStale(p) || hasBlockingReq(p) || p.tasks.some(t => t.quotaStop); }
+    const cardsOf = p => p.tasks.filter(t => t.status !== 'draft');
+    function allCards() { return state.projects.flatMap(p => p.tasks.map(c => ({ p, c }))); }
+    function cardByRef(ref) { return allCards().find(x => x.c.ref === ref); }
+    function isBlocked(c) { return c.blockedBy.some(ref => { const x = cardByRef(ref); return x && x.c.status !== 'done'; }); }
+    function cpill(st) { const s = CSTATUS[st]; return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs font-medium shrink-0" style="color:${s.color};border-color:color-mix(in srgb, ${s.color} 35%, transparent);background:color-mix(in srgb, ${s.color} 10%, transparent)"><span class="w-1.5 h-1.5 rounded-full" style="background:${s.color}"></span>${s.label}</span>`; }
+    function prChip(pr) { const s = PR_STATE[pr.state]; return `<span class="px-1.5 py-0.5 rounded border text-xs font-mono shrink-0" style="color:${s.color};border-color:color-mix(in srgb, ${s.color} 35%, transparent)">#${pr.n} ${s.label}</span>`; }
+    function prioChip(pr) { const c = { P1: 'var(--error)', P2: 'var(--warning)', P3: 'var(--muted-foreground)' }[pr] || 'var(--muted-foreground)'; return `<span class="text-xs font-semibold font-mono shrink-0" style="color:${c}">${pr}</span>`; }
+    const BUCKETS = { active: ['in-progress', 'in-review', 'unclear'], queued: ['queued'], done: ['done'], draft: ['draft'] };
+    function bucketCount(p, b) { return p.tasks.filter(t => BUCKETS[b].includes(t.status)).length; }
+    function ticketChips(p, filterable) {
+      const total = cardsOf(p).length;
+      const chip = (key, label, cls) => {
+        const on = filterable && state.ticketFilter === key;
+        const tag = filterable ? 'button type="button" onclick="state.ticketFilter=\'' + key + '\';render()"' : 'span';
+        const close = filterable ? 'button' : 'span';
+        return `<${tag} class="px-2.5 py-0.5 rounded-full border text-xs font-medium tabular-nums ${cls} ${filterable ? 'cursor-pointer' : ''} ${on ? 'ring-2 ring-offset-0' : ''}" style="${on ? '--tw-ring-color:currentColor' : ''}">${label}</${close}>`;
+      };
+      const out = [];
+      if (filterable) out.push(chip('all', `ทั้งหมด ${p.tasks.length}`, 'badge-muted'));
+      out.push(chip('active', `ทำอยู่ ${bucketCount(p, 'active')}`, 'badge-info'));
+      out.push(chip('queued', `รอทำ ${bucketCount(p, 'queued')}`, 'badge-muted'));
+      out.push(chip('done', `เสร็จ ${bucketCount(p, 'done')}/${total}`, 'badge-success'));
+      if (bucketCount(p, 'draft')) out.push(chip('draft', `Draft ${bucketCount(p, 'draft')}`, 'badge-draft'));
+      if (!filterable && projReqs(p).length) out.push(`<span class="px-2.5 py-0.5 rounded-full border text-xs font-medium badge-waiting">🙋 รอคุณ ${projReqs(p).length}</span>`);
+      return `<div class="flex flex-wrap items-center gap-1.5">${out.join('')}</div>`;
+    }
+    function progressBlock(p) {
+      const pct = getProgress(p);
+      return `<div>
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span class="text-[var(--muted-foreground)]">ความคืบหน้า (${cardsOf(p).length} Tickets)</span>
+          <span class="font-semibold tabular-nums">${pct}%</span>
+        </div>
+        <div class="w-full h-2 rounded-full surface-subtle overflow-hidden">
+          <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${healthDotColor(p.health)}"></div>
+        </div>
+      </div>`;
+    }
+    const STACK_ORDER = ['done', 'in-review', 'in-progress', 'unclear', 'queued'];
+    function cardStack(p, h = 'h-2') {
+      const cards = cardsOf(p), total = cards.length || 1;
+      return `<div class="w-full ${h} rounded-full surface-subtle overflow-hidden flex">${STACK_ORDER.map(st => {
+        const n = cards.filter(t => t.status === st).length;
+        return n ? `<div title="${CSTATUS[st].label} ${n}" style="width:${n / total * 100}%;background:${CSTATUS[st].color}"></div>` : '';
+      }).join('')}</div>`;
+    }
+    function cardVolume(p) {
+      const cards = cardsOf(p);
+      const n = st => p.tasks.filter(t => t.status === st).length;
+      const items = [...STACK_ORDER, 'draft'].filter(st => n(st)).map(st =>
+        `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background:${CSTATUS[st].color}"></span><b class="tabular-nums text-[var(--foreground)]">${n(st)}</b> ${CSTATUS[st].label}</span>`);
+      return `<div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-[var(--muted-foreground)]">งานย่อย <b class="text-[var(--foreground)] tabular-nums">${cards.length}</b> การ์ด${n('draft') ? ` <span style="color:var(--draft)">+${n('draft')} draft</span>` : ''}</span>
+          <span class="font-semibold tabular-nums">${getProgress(p)}%</span>
+        </div>
+        ${cardStack(p)}
+        <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">${items.join('')}</div>
+      </div>`;
+    }
+    function cardStats(p) {
+      const n = st => p.tasks.filter(t => t.status === st).length;
+      const parts = ['in-progress', 'in-review', 'queued', 'unclear', 'draft'].filter(st => n(st)).map(st => `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background:${CSTATUS[st].color}"></span>${n(st)} ${CSTATUS[st].label}</span>`);
+      return parts.length ? `<div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">${parts.join('')}</div>` : '';
+    }
+    function setCard(p, c, st) {
+      c.status = st; c.done = st === 'done';
+      if (st !== 'in-progress') c.quotaStop = false;
+      p.daysSinceUpdate = 0;
+    }
+    function addLog(p, text, actor = 'me') {
+      const clean = String(text).replace(/^วันนี้: /, '');
+      if (p.logs) p.logs.unshift(text);
+      const e = { ts: Date.now(), project: p.id, actor, text: clean };
+      state.activity.unshift(e);
+      state.newKeys.add(e.ts + e.text);
+    }
+    function agentLine(p) {
+      const ag = projAgents(p);
+      const n = projReqs(p).length;
+      if (!ag.length && !n) return '';
+      return `<div class="space-y-1.5 text-xs">
+        ${ag.map(a => `<div class="flex items-center gap-1.5 min-w-0">${av(a.kind, a.status)}<span class="font-medium shrink-0">${escapeHtml(a.name)}</span>
+          <span class="truncate text-[var(--muted-foreground)]">${a.status === 'working' ? '<span class="spin"></span> ' + escapeHtml(a.task || '') : a.status === 'waiting' ? '⏸ รอคุณ' : 'ว่าง'}</span></div>`).join('')}
+        ${n ? `<div class="font-medium" style="color:var(--waiting)">🙋 รอคุณ ${n} เรื่อง</div>` : ''}
+      </div>`;
+    }
+
+    function getProgress(project) {
+      const cards = cardsOf(project);
+      if (cards.length === 0) return 0;
+      const done = cards.filter(t => t.done).length;
+      return Math.round((done / cards.length) * 100);
+    }
+
+    function isStale(project) {
+      return project.daysSinceUpdate >= 7 && project.phase !== 'Deployed / Live' && project.phase !== 'Maintenance / On Hold';
+    }
+
+    function healthBadgeClass(health) {
+      if (health === 'On Track') return 'badge-success';
+      if (health === 'At Risk') return 'badge-warning';
+      return 'badge-error';
+    }
+
+    function healthDotColor(health) {
+      if (health === 'On Track') return 'var(--success)';
+      if (health === 'At Risk') return 'var(--warning)';
+      return 'var(--error)';
+    }
+
+    function phaseBadgeClass(phase) {
+      if (phase === 'Deployed / Live') return 'badge-success';
+      if (phase === 'In Development' || phase === 'Testing / UAT') return 'badge-info';
+      return 'badge-muted';
+    }
+
+    function formatUpdatedLabel(days) {
+      if (days === 0) return 'อัปเดตวันนี้';
+      if (days === 1) return '1 วันที่แล้ว';
+      return `${days} วันที่แล้ว`;
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return '-';
+      const [y, m, d] = iso.split('-');
+      const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      return `${Number(d)} ${months[Number(m) - 1]} ${y.slice(2)}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function getFilteredProjects() {
+      const q = state.search.trim().toLowerCase();
+      return state.projects.filter(p => {
+        if (state.phaseFilter !== 'ALL' && p.phase !== state.phaseFilter) return false;
+        if (state.healthFilter !== 'ALL' && p.health !== state.healthFilter) return false;
+        if (state.staleOnly && !isStale(p)) return false;
+        if (q) {
+          const hay = `${p.code} ${p.name} ${p.category} ${p.nextMilestone} ${p.blocker} ${p.stack.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    // Render KPI Strip
+    function renderKPIs() {
+      const total = state.projects.length;
+      const active = state.projects.filter(p => p.phase === 'In Development' || p.phase === 'Testing / UAT').length;
+      const attention = state.projects.filter(needsAttention).length;
+      const nReq = state.requests.length;
+      const nBlk = state.requests.filter(r => r.blocking).length;
+      const live = state.projects.filter(p => p.phase === 'Deployed / Live').length;
+
+      const cards = [
+        {
+          id: 'all',
+          title: 'โปรเจกต์ทั้งหมด',
+          value: total,
+          sub: 'ระบบที่อยู่ในการดูแล',
+          accent: 'var(--primary)',
+          action: () => {
+            state.phaseFilter = 'ALL';
+            state.healthFilter = 'ALL';
+            state.staleOnly = false;
+            state.activeView = 'overview';
+          }
+        },
+        {
+          id: 'active',
+          title: 'กำลังพัฒนา / UAT',
+          value: active,
+          sub: `การ์ดทั้งหมด ${state.projects.reduce((n, p) => n + cardsOf(p).length, 0)} · กำลังทำ ${allCards().filter(x => x.c.status === 'in-progress').length} · คิว ${allCards().filter(x => x.c.status === 'queued').length}`,
+          accent: 'var(--accent)',
+          action: () => {
+            state.activeView = 'kanban';
+            state.phaseFilter = 'ALL';
+            state.healthFilter = 'ALL';
+            state.staleOnly = false;
+          }
+        },
+        {
+          id: 'attention',
+          title: 'ต้องโฟกัส / ติดปัญหา',
+          value: attention,
+          sub: 'Blocked, At Risk, นิ่ง > 7 วัน, Agent รอ',
+          accent: attention > 0 ? 'var(--error)' : 'var(--success)',
+          action: () => {
+            state.activeView = 'attention';
+            state.phaseFilter = 'ALL';
+            state.healthFilter = 'ALL';
+            state.staleOnly = false;
+          }
+        },
+        {
+          id: 'inbox',
+          title: 'รอคุณ (Todo จาก Agent)',
+          value: nReq,
+          sub: nBlk ? `Agent หยุดรออยู่ ${nBlk} เรื่อง` : 'ไม่มีเรื่องด่วน',
+          accent: nReq ? 'var(--waiting)' : 'var(--success)',
+          action: () => { state.activeView = 'inbox'; }
+        },
+        {
+          id: 'live',
+          title: 'ออนไลน์แล้ว (Live)',
+          value: live,
+          sub: 'ส่งมอบขึ้น Production แล้ว',
+          accent: 'var(--success)',
+          action: () => {
+            state.activeView = 'overview';
+            state.phaseFilter = 'Deployed / Live';
+            state.healthFilter = 'ALL';
+            state.staleOnly = false;
+          }
+        }
+      ];
+
+      const strip = document.getElementById('kpiStrip');
+      strip.innerHTML = cards.map(c => `
+        <button data-kpi="${c.id}" type="button" class="text-left bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 hover:border-[var(--primary)] transition cursor-pointer">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-[var(--muted-foreground)] font-medium">${escapeHtml(c.title)}</span>
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.accent}"></span>
+          </div>
+          <div class="text-2xl font-bold mt-1 tabular-nums">${c.value}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${escapeHtml(c.sub)}</div>
+        </button>
+      `).join('');
+
+      strip.querySelectorAll('[data-kpi]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const found = cards.find(c => c.id === btn.dataset.kpi);
+          if (found) {
+            found.action();
+            syncFilterInputs();
+            render();
+          }
+        });
+      });
+    }
+
+    // Render View Tabs & Controls
+    function renderTabs() {
+      const attentionCount = state.projects.filter(needsAttention).length;
+      const inboxCount = state.requests.length;
+      const working = state.agents.filter(a => a.status === 'working').length;
+      const container = document.getElementById('viewTabs');
+      container.innerHTML = VIEWS.map(v => {
+        const active = state.activeView === v.id;
+        let badge = '';
+        if (v.id === 'attention' && attentionCount > 0) badge = `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-xs border badge-error tabular-nums">${attentionCount}</span>`;
+        if (v.id === 'inbox' && inboxCount > 0) badge = `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-xs border badge-waiting tabular-nums">${inboxCount}</span>`;
+        if (v.id === 'queue') { const q = allCards().filter(x => x.c.status === 'queued').length; if (q) badge = `<span class="ml-1.5 px-1.5 py-0.5 rounded-full text-xs border tabular-nums badge-info">${q}</span>`; }
+        if (v.id === 'agents') badge = `<span class="ml-1.5 inline-flex items-center gap-1 text-xs opacity-80"><span class="w-1.5 h-1.5 rounded-full" style="background:var(--success)"></span>${working}</span>`;
+        return `
+          <button data-view="${v.id}" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center shrink-0 cursor-pointer ${
+            active
+              ? 'ghost-active'
+              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] surface-subtle'
+          }">
+            <span>${escapeHtml(v.label)}</span>${badge}
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-view]').forEach(btn => {
+        btn.addEventListener('click', () => setView(btn.dataset.view));
+      });
+
+      const filterRow = document.getElementById('filterRow');
+      filterRow.style.display = PROJECT_VIEWS.includes(state.activeView) ? '' : 'none';
+      const layoutWrap = document.getElementById('layoutToggleWrap');
+      layoutWrap.style.display = state.activeView === 'overview' ? 'flex' : 'none';
+      layoutWrap.querySelectorAll('.layout-btn').forEach(btn => {
+        const active = state.overviewLayout === btn.dataset.layout;
+        btn.className = `layout-btn px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
+          active
+            ? 'ghost-active'
+            : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+        }`;
+      });
+    }
+
+    // View 1: Command Center (Cards or Table)
+    function renderOverview(projects) {
+      if (projects.length === 0) {
+        return renderEmptyState();
+      }
+
+      if (state.overviewLayout === 'table') {
+        return `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs min-w-[780px]">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] surface-subtle">
+                    <th class="py-3 px-4 font-medium">ระบบ / โปรเจกต์</th>
+                    <th class="py-3 px-3 font-medium">เฟส</th>
+                    <th class="py-3 px-3 font-medium">สุขภาพ</th>
+                    <th class="py-3 px-3 font-medium w-40">งานย่อย / ความคืบหน้า</th>
+                    <th class="py-3 px-3 font-medium">Next Milestone / Blocker</th>
+                    <th class="py-3 px-3 font-medium">กำหนดส่ง</th>
+                    <th class="py-3 px-4 font-medium text-right">อัปเดตล่าสุด</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--card-border)]">
+                  ${projects.map(p => {
+                    const pct = getProgress(p);
+                    const doneCount = p.tasks.filter(t => t.done).length;
+                    const stale = isStale(p);
+                    return `
+                      <tr data-open-project="${p.id}" class="row-hover cursor-pointer transition">
+                        <td class="py-3 px-4">
+                          <div class="flex items-center gap-2">
+                            <span class="px-1.5 py-0.5 rounded border border-[var(--border)] surface-subtle font-mono font-semibold text-xs">${escapeHtml(p.code)}</span>
+                            <span class="font-semibold text-[var(--foreground)]">${escapeHtml(p.name)}</span>
+                          </div>
+                          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(p.category)} · ${p.stack.slice(0, 3).map(escapeHtml).join(', ')}</div>
+                          <div class="flex items-center gap-1 mt-1">${projAgents(p).map(a => av(a.kind, a.status)).join('')}${projReqs(p).length ? `<span class="text-xs font-medium ml-1" style="color:var(--waiting)">🙋 ${projReqs(p).length}</span>` : ''}</div>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                          <span class="px-2 py-0.5 rounded-full border text-xs font-medium ${phaseBadgeClass(p.phase)}">${escapeHtml(p.phase)}</span>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-xs font-medium ${healthBadgeClass(p.health)}">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:${healthDotColor(p.health)}"></span>
+                            ${escapeHtml(p.health)}
+                          </span>
+                        </td>
+                        <td class="py-3 px-3">
+                          <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="font-semibold tabular-nums">${pct}%</span>
+                            <span class="text-[var(--muted-foreground)] tabular-nums">${doneCount}/${cardsOf(p).length} การ์ด</span>
+                          </div>
+                          ${cardStack(p, 'h-1.5')}
+                          <div class="text-[var(--muted-foreground)] mt-1 tabular-nums whitespace-nowrap">${['in-progress', 'in-review', 'queued', 'unclear', 'draft'].map(st => [st, p.tasks.filter(t => t.status === st).length]).filter(x => x[1]).map(([st, n]) => `<span style="color:${CSTATUS[st].color}">●</span>${n}`).join(' ')}</div>
+                        </td>
+                        <td class="py-3 px-3 max-w-xs">
+                          <div class="truncate text-[var(--foreground)]">${escapeHtml(p.nextMilestone)}</div>
+                          ${p.blocker ? `<div class="truncate text-xs mt-0.5" style="color:var(--error)">ติดขัด: ${escapeHtml(p.blocker)}</div>` : ''}
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap tabular-nums">${formatShortDate(p.targetDate)}</td>
+                        <td class="py-3 px-4 whitespace-nowrap text-right">
+                          <span class="${stale ? 'font-semibold' : 'text-[var(--muted-foreground)]'}" style="${stale ? 'color:var(--warning)' : ''}">
+                            ${formatUpdatedLabel(p.daysSinceUpdate)}
+                          </span>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          ${projects.map(p => renderProjectCard(p)).join('')}
+        </div>
+      `;
+    }
+
+    function renderProjectCard(p) {
+      const stale = isStale(p);
+      return `
+        <article data-open-project="${p.id}" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col gap-3.5 hover:border-[var(--muted-foreground)] transition cursor-pointer">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap min-w-0">
+              <span class="px-2 py-0.5 rounded-md border border-[var(--border)] surface-subtle font-mono text-xs font-semibold">${escapeHtml(p.code)}</span>
+              <span class="text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(p.category)}</span>
+            </div>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-xs font-medium shrink-0 ${healthBadgeClass(p.health)}">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:${healthDotColor(p.health)}"></span>${escapeHtml(p.health)}
+            </span>
+          </div>
+          <h3 class="text-base font-semibold leading-snug">${escapeHtml(p.name)}</h3>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-full border text-xs font-medium ${phaseBadgeClass(p.phase)}">${escapeHtml(p.phase)}</span>
+            ${stale ? `<span class="px-2.5 py-0.5 rounded-full border text-xs font-medium badge-warning">นิ่ง ${p.daysSinceUpdate} วัน</span>` : ''}
+          </div>
+          ${progressBlock(p)}
+          ${ticketChips(p, false)}
+          <div class="rounded-lg p-3 surface-subtle border border-[var(--card-border)] space-y-1.5 text-xs">
+            <div><span class="text-[var(--muted-foreground)]">Next Focus: </span><span class="font-medium">${escapeHtml(p.nextMilestone)}</span></div>
+            ${p.blocker ? `<div class="pt-1.5 border-t border-[var(--card-border)]" style="color:var(--error)"><span class="font-semibold">Blocker: </span>${escapeHtml(p.blocker)}</div>` : ''}
+          </div>
+          <div class="mt-auto pt-3 border-t border-[var(--card-border)] flex items-center justify-between gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)] tabular-nums">ส่ง ${formatShortDate(p.targetDate)} · ${formatUpdatedLabel(p.daysSinceUpdate)}</span>
+            <a href="#/p/${encodeURIComponent(p.code)}" class="font-medium shrink-0 hover:underline" style="color:var(--info)">เปิดดู Tickets ›</a>
+          </div>
+        </article>
+      `;
+    }
+
+    // View 2: Phase Pipeline (Kanban)
+    function renderKanban(projects) {
+      return `
+        <div class="space-y-2">
+          <p class="text-xs text-[var(--muted-foreground)]">ลากวางการ์ดข้ามคอลัมน์ (หรือใช้ปุ่ม ◀ ▶ บนการ์ด) เพื่อเปลี่ยนเฟสของโปรเจกต์ได้ทันที</p>
+          <div class="flex gap-3 overflow-x-auto pb-3 items-start">
+            ${PHASES.map((phase, idx) => {
+              const colProjects = projects.filter(p => p.phase === phase.id);
+              return `
+                <div data-drop-phase="${phase.id}" class="w-72 shrink-0 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-3 transition">
+                  <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+                    <span class="text-xs font-semibold truncate">${escapeHtml(phase.label)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold surface-subtle border border-[var(--card-border)] tabular-nums">${colProjects.length}</span>
+                  </div>
+                  <div class="space-y-2.5 min-h-[120px]">
+                    ${colProjects.length === 0 ? `
+                      <div class="text-xs text-[var(--muted-foreground)] text-center py-6 border border-dashed border-[var(--card-border)] rounded-lg">
+                        ยังไม่มีระบบในเฟสนี้
+                      </div>
+                    ` : colProjects.map(p => {
+                      const pct = getProgress(p);
+                      return `
+                        <div draggable="true" data-drag-id="${p.id}" data-open-project="${p.id}" class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer space-y-2 transition">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="font-mono text-xs font-semibold px-1.5 py-0.5 rounded surface-subtle border border-[var(--card-border)]">${escapeHtml(p.code)}</span>
+                            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs font-medium ${healthBadgeClass(p.health)}">
+                              <span class="w-1.5 h-1.5 rounded-full" style="background:${healthDotColor(p.health)}"></span>
+                              ${escapeHtml(p.health)}
+                            </span>
+                          </div>
+                          <div class="text-xs font-semibold leading-snug">${escapeHtml(p.name)}</div>
+                          <div class="flex items-center gap-2 text-xs">
+                            <div class="flex-1">${cardStack(p, 'h-1.5')}</div>
+                            <span class="tabular-nums font-medium">${cardsOf(p).filter(t => t.done).length}/${cardsOf(p).length}</span>
+                          </div>
+                          ${p.blocker ? `<div class="text-xs truncate" style="color:var(--error)">ติด: ${escapeHtml(p.blocker)}</div>` : ''}
+                          <div class="flex items-center justify-between pt-1.5 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">
+                            <span class="flex items-center gap-1">${projAgents(p).map(a => av(a.kind, a.status)).join('')}${projReqs(p).length ? `<span style="color:var(--waiting)">🙋${projReqs(p).length}</span>` : ''} ${formatUpdatedLabel(p.daysSinceUpdate)}</span>
+                            <div class="flex items-center gap-1">
+                              <button type="button" data-move-phase="${p.id}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="ย้ายไปเฟสก่อนหน้า" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:text-[var(--foreground)] disabled:opacity-30 cursor-pointer">◀</button>
+                              <button type="button" data-move-phase="${p.id}" data-dir="1" ${idx === PHASES.length - 1 ? 'disabled' : ''} title="ย้ายไปเฟสถัดไป" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:text-[var(--foreground)] disabled:opacity-30 cursor-pointer">▶</button>
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // View 3: Attention Needed
+    function renderAttention(projects) {
+      const flagged = projects.filter(needsAttention);
+      if (flagged.length === 0) {
+        return `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center space-y-2">
+            <div class="text-base font-semibold" style="color:var(--success)">เยี่ยม! ไม่มีโปรเจกต์ที่ติดปัญหาหรือนิ่งเกินกำหนด</div>
+            <p class="text-xs text-[var(--muted-foreground)]">ทุกระบบเดินหน้าตามแผน (On Track)</p>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-3">
+          <p class="text-xs text-[var(--muted-foreground)]">รวมเฉพาะระบบที่ติด Blocker, เสี่ยงล่าช้า (At Risk) หรือไม่มีความเคลื่อนไหวเกิน 7 วัน</p>
+          <div class="space-y-3">
+            ${flagged.map(p => {
+              const pct = getProgress(p);
+              const reasons = [];
+              if (p.health === 'Blocked') reasons.push('ติดปัญหา (Blocked)');
+              if (p.health === 'At Risk') reasons.push('เสี่ยงล่าช้า (At Risk)');
+              if (isStale(p)) reasons.push(`นิ่งมาแล้ว ${p.daysSinceUpdate} วัน`);
+              if (hasBlockingReq(p)) reasons.push('⏸ Agent รอคุณ');
+              if (p.tasks.some(t => t.quotaStop)) reasons.push('⛽ หยุดเพราะโควตา');
+
+              return `
+                <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div data-open-project="${p.id}" class="space-y-2 flex-1 min-w-0 cursor-pointer">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="px-2 py-0.5 rounded border border-[var(--border)] surface-subtle font-mono text-xs font-semibold">${escapeHtml(p.code)}</span>
+                      <h3 class="text-sm font-semibold">${escapeHtml(p.name)}</h3>
+                      ${reasons.map(r => `<span class="px-2 py-0.5 rounded-full border text-xs font-medium ${p.health === 'Blocked' ? 'badge-error' : 'badge-warning'}">${escapeHtml(r)}</span>`).join('')}
+                    </div>
+                    <div class="text-xs text-[var(--foreground)]">
+                      <span class="text-[var(--muted-foreground)]">สาเหตุ / Blocker: </span>
+                      ${p.blocker ? `<span class="font-medium" style="color:var(--error)">${escapeHtml(p.blocker)}</span>` : hasBlockingReq(p) ? `<span class="font-medium" style="color:var(--waiting)">${escapeHtml(projReqs(p).find(r => r.blocking).title)}</span>` : '<span>ยังไม่มีบันทึก Blocker — ควรอัปเดตสถานะล่าสุด</span>'}
+                    </div>
+                    <div class="flex items-center gap-4 text-xs text-[var(--muted-foreground)] flex-wrap">
+                      <span>เฟส: <strong class="text-[var(--foreground)]">${escapeHtml(p.phase)}</strong></span>
+                      <span>คืบหน้า: <strong class="text-[var(--foreground)] tabular-nums">${pct}%</strong></span>
+                      <span>กำหนดส่ง: <strong class="text-[var(--foreground)]">${formatShortDate(p.targetDate)}</strong></span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    ${p.tasks.some(t => t.quotaStop) ? `<button type="button" onclick="requeueQuota('${p.id}')" class="px-3 py-1.5 rounded-lg border text-xs font-medium badge-warning cursor-pointer">⛽ ใส่กลับเข้าคิว</button>` : ''}
+                    ${projReqs(p).length ? `<button type="button" onclick="setView('inbox')" class="px-3 py-1.5 rounded-lg border text-xs font-medium badge-waiting cursor-pointer">🙋 ดู todo ${projReqs(p).length}</button>` : ''}
+                    <button type="button" data-quick-checkin="${p.id}" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium hover:border-[var(--primary)] cursor-pointer">
+                      บันทึก Check-in วันนี้
+                    </button>
+                    <button type="button" data-quick-resolve="${p.id}" class="px-3 py-1.5 rounded-lg ghost-active text-xs font-medium hover:opacity-90 cursor-pointer">
+                      ปลดล็อกเป็น On Track
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // View 4: Roadmap Timeline
+    function renderRoadmap(projects) {
+      if (projects.length === 0) return renderEmptyState();
+
+      // Timeline span: 2026-10-01 to 2027-03-01 (5 months = Oct, Nov, Dec, Jan, Feb)
+      const minTs = new Date('2026-10-01').getTime();
+      const maxTs = new Date('2027-03-05').getTime();
+      const totalMs = maxTs - minTs;
+      const todayTs = new Date('2026-12-16').getTime();
+      const todayPct = Math.max(0, Math.min(100, ((todayTs - minTs) / totalMs) * 100));
+
+      const months = [
+        { label: 'ต.ค. 26', pct: 0 },
+        { label: 'พ.ย. 26', pct: 20 },
+        { label: 'ธ.ค. 26', pct: 40 },
+        { label: 'ม.ค. 27', pct: 60 },
+        { label: 'ก.พ. 27', pct: 80 }
+      ];
+
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="p-4 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">แผนส่งมอบระบบ (Roadmap Timeline)</h3>
+              <p class="text-xs text-[var(--muted-foreground)]">เส้นประแนวตั้งคือวันที่ปัจจุบัน (16 ธ.ค. 26) — คลิกแถบงานเพื่อดูรายละเอียด</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:var(--success)"></span> On Track</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:var(--warning)"></span> At Risk</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:var(--error)"></span> Blocked</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <div class="min-w-[760px] p-4 space-y-3">
+              <!-- Month Header -->
+              <div class="grid grid-cols-12 gap-3 items-center text-xs text-[var(--muted-foreground)] pb-2 border-b border-[var(--card-border)]">
+                <div class="col-span-4 font-medium">ระบบ</div>
+                <div class="col-span-8 relative h-5">
+                  ${months.map(m => `<span class="absolute top-0 font-medium" style="left:${m.pct}%">${m.label}</span>`).join('')}
+                </div>
+              </div>
+
+              <!-- Rows -->
+              <div class="space-y-2.5 relative">
+                ${projects.map(p => {
+                  const s = Math.max(minTs, new Date(p.startDate || '2026-11-01').getTime());
+                  const e = Math.min(maxTs, Math.max(s + 7 * 86400000, new Date(p.targetDate || '2027-01-30').getTime()));
+                  const left = ((s - minTs) / totalMs) * 100;
+                  const width = Math.max(8, ((e - s) / totalMs) * 100);
+                  const pct = getProgress(p);
+                  return `
+                    <div data-open-project="${p.id}" class="grid grid-cols-12 gap-3 items-center py-1.5 px-2 rounded-lg row-hover cursor-pointer">
+                      <div class="col-span-4 min-w-0">
+                        <div class="flex items-center gap-2">
+                          <span class="font-mono text-xs font-semibold px-1.5 py-0.5 rounded surface-subtle border border-[var(--card-border)] shrink-0">${escapeHtml(p.code)}</span>
+                          <span class="text-xs font-medium truncate">${escapeHtml(p.name)}</span>
+                        </div>
+                        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(p.phase)} · ส่ง ${formatShortDate(p.targetDate)}</div>
+                      </div>
+                      <div class="col-span-8 relative h-8 rounded-lg surface-subtle border border-[var(--card-border)] flex items-center">
+                        <div class="absolute top-0 bottom-0 border-l border-dashed z-10 pointer-events-none" style="left:${todayPct}%; border-color:var(--primary)"></div>
+                        <div class="absolute h-6 rounded-md flex items-center justify-between px-2 text-xs font-medium border overflow-hidden"
+                             style="left:${left}%; width:${width}%; background:color-mix(in srgb, ${healthDotColor(p.health)} 20%, transparent); border-color:color-mix(in srgb, ${healthDotColor(p.health)} 50%, transparent); color:var(--foreground);">
+                          <span class="truncate">${pct}%</span>
+                          <span class="truncate ml-1 text-[var(--muted-foreground)] hidden sm:inline">${formatShortDate(p.targetDate)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ===== Agent features =====
+    function whereHint(r) {
+      const w = r.where || {};
+      if (w.file && w.line) return `<div class="where"><span class="text-[var(--muted-foreground)]">ไปกรอกที่</span> <code>${escapeHtml(w.file)}</code>
+        <div class="flex flex-wrap items-center gap-1.5 mt-1.5"><code class="line">${escapeHtml(w.line)}<span class="text-[var(--muted-foreground)]">ค่าของคุณ</span></code>
+        <button type="button" class="btn-xs" onclick="copyText('${escapeHtml(w.line)}')">คัดลอก</button>
+        <button type="button" class="btn-xs" onclick="showToast('เปิด ${escapeHtml(w.file)} ใน editor (จำลอง)')">เปิดไฟล์</button></div></div>`;
+      if (w.file) return `<div class="where"><span class="text-[var(--muted-foreground)]">ไปวางไฟล์ที่</span> <code>${escapeHtml(w.file)}</code> <button type="button" class="btn-xs ml-1" onclick="showToast('เปิดโฟลเดอร์ใน Finder (จำลอง)')">เปิดโฟลเดอร์</button></div>`;
+      if (w.url) return `<div class="where"><span class="text-[var(--muted-foreground)]">ไปทำที่</span> <a href="#" class="underline" onclick="event.preventDefault();showToast('เปิดลิงก์ในเบราว์เซอร์ (จำลอง)')">${escapeHtml(w.url)} ↗</a></div>`;
+      return '';
+    }
+    function todoRow(r) {
+      const a = A(r.agent), p = P(r.project), t = RTYPE[r.type];
+      let extra = '';
+      if (r.type === 'decision') extra = `<div class="flex flex-wrap gap-1.5">${r.options.map(o => `<button type="button" class="btn-xs" onclick="resolveReq(${r.id},'เลือก: ${escapeHtml(o)}')">${escapeHtml(o)}</button>`).join('')}</div>`;
+      if (r.type === 'manual' && r.checklist) extra = `<div class="space-y-1">${r.checklist.map(c => `<label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" class="accent-[var(--primary)]" data-req="${r.id}" onchange="checkManual(${r.id})"> ${escapeHtml(c)}</label>`).join('')}</div>`;
+      if (r.type === 'approve') extra = `<div><button type="button" class="btn-xs" onclick="const c=prompt('ต้องแก้อะไร?');if(c)resolveReq(${r.id},'ขอแก้: '+c)">ขอแก้แทนการอนุมัติ</button></div>`;
+      const doneLabel = { secret: 'กรอกแล้ว', login: 'ทำแล้ว', approve: 'อนุมัติแล้ว', manual: 'ทำครบแล้ว', decision: '' }[r.type];
+      return `<div class="todo ${r.blocking ? 'blocking' : ''}" id="todo${r.id}">
+        ${r.type === 'decision' ? '<span class="tbox dim" title="เลือกคำตอบด้านล่าง">?</span>' : `<button type="button" class="tbox" title="ติ๊กเมื่อทำเสร็จ" onclick="tickTodo(${r.id},'${doneLabel}')"></button>`}
+        <div class="flex-1 min-w-0 space-y-1.5 text-xs">
+          <div class="ttitle text-sm font-semibold">${escapeHtml(r.title)}</div>
+          ${r.detail ? `<div class="text-[var(--muted-foreground)]">${escapeHtml(r.detail)}</div>` : ''}
+          ${whereHint(r)}${extra}
+          <div class="flex flex-wrap items-center gap-1.5 text-[var(--muted-foreground)]">
+            <span>${t.icon} ${t.label}</span>·
+            ${a ? `${av(a.kind)}<span>${escapeHtml(a.name)}</span>` : '<span>คุณเพิ่มเอง</span>'}
+            ${p ? `· <button type="button" class="font-mono font-semibold underline-offset-2 hover:underline cursor-pointer" onclick="openProject('${p.id}')">${escapeHtml(p.code)}</button>` : ''}
+            · <span>${ago(r.ts)}</span>
+            ${r.source ? `· <span class="font-mono">pick-task ${escapeHtml(r.source)}</span>` : ''}
+            ${r.blocking ? '<span class="px-1.5 py-0.5 rounded-full border badge-waiting font-medium">⏸ Agent รออยู่</span>' : ''}
+          </div>
+        </div>
+      </div>`;
+    }
+    function renderInbox() {
+      const blk = state.requests.filter(r => r.blocking), rest = state.requests.filter(r => !r.blocking);
+      const box = list => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">${list.map(todoRow).join('')}</div>`;
+      return `<div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-[var(--muted-foreground)]">Todo ที่ Agent ฝากไว้ ไปกรอก key / ล็อกอิน / อนุมัติเองที่ปลายทาง แล้วกลับมาติ๊ก — บอร์ดไม่รับรหัสหรือ key เลย</p>
+          <button type="button" onclick="addMyTodo()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">+ เพิ่ม todo เอง</button>
+        </div>
+        ${!state.requests.length ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center text-sm font-semibold" style="color:var(--success)">ไม่มีอะไรรอคุณ — Agent ทำงานต่อได้หมดแล้ว</div>` : ''}
+        ${blk.length ? `<div class="space-y-2"><h3 class="text-xs font-semibold" style="color:var(--waiting)">⏸ AGENT หยุดรออยู่ · ${blk.length}</h3>${box(blk)}</div>` : ''}
+        ${rest.length ? `<div class="space-y-2"><h3 class="text-xs font-semibold text-[var(--muted-foreground)]">ทำเมื่อสะดวก · ${rest.length}</h3>${box(rest)}</div>` : ''}
+        <div class="space-y-2"><h3 class="text-xs font-semibold text-[var(--muted-foreground)]">ทำแล้ว</h3>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl divide-y divide-[var(--card-border)]">
+            ${state.resolved.map(r => { const a = A(r.agent), p = P(r.project); return `<div class="px-4 py-2.5 text-xs flex items-center gap-2"><span style="color:var(--success)">✓</span><span class="line-through text-[var(--muted-foreground)]">${escapeHtml(r.title)}</span><span class="text-[var(--muted-foreground)]">→ ${escapeHtml(r.answer)}</span><span class="ml-auto text-[var(--muted-foreground)] shrink-0">${a ? escapeHtml(a.name) : 'คุณ'}${p ? ' · ' + escapeHtml(p.code) : ''} · ${ago(r.ts)}</span></div>`; }).join('')}
+          </div></div>
+      </div>`;
+    }
+    function renderActivity() {
+      const f = state.activityFilter;
+      const list = state.activity.filter(e => f === 'all' || (f === 'agent' && A(e.actor)) || (f === 'me' && e.actor === 'me') || (f === 'git' && e.actor === 'git'));
+      return `<div class="space-y-3">
+        <div class="flex items-center gap-1.5">${[['all', 'ทั้งหมด'], ['agent', 'Agent'], ['me', 'คุณ'], ['git', 'Git']].map(([k, l]) => `<button type="button" onclick="state.activityFilter='${k}';render()" class="px-3 py-1 rounded-lg text-xs font-medium cursor-pointer ${f === k ? 'ghost-active' : 'surface-subtle text-[var(--muted-foreground)]'}">${l}</button>`).join('')}</div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl divide-y divide-[var(--card-border)]">
+          ${list.map(e => { const ai = actorInfo(e.actor), p = P(e.project); return `<div class="px-4 py-3 flex gap-3 text-xs ${state.newKeys.has(e.ts + e.text) ? 'feed-new' : ''}">${ai.icon}<div class="min-w-0"><div class="text-sm">${escapeHtml(e.text)}</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">${escapeHtml(ai.name)}${ai.agent ? ' <span class="px-1 rounded border border-[var(--border)]">agent</span>' : ''}${p ? ` · <button type="button" class="font-mono font-semibold hover:underline cursor-pointer" onclick="openProject('${p.id}')">${escapeHtml(p.code)}</button>` : ''} · ${ago(e.ts)}</div></div></div>`; }).join('') || '<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">ไม่มีรายการ</div>'}
+        </div></div>`;
+    }
+    function renderAgents() {
+      const tools = [
+        ['create_plan', 'วางแผน', 'ส่งระบบ (หรือระบบใหม่) + การ์ดพร้อม AC เข้ามาเป็น draft'], ['revise_plan', 'วางแผน', 'ส่งแผนฉบับแก้ตามความเห็นของคุณ'],
+        ['list_cards', 'tracker', 'อ่านคิว: การ์ดตามสถานะ เรียง priority'], ['get_card', 'tracker', 'อ่านการ์ด: AC, รายละเอียด, Blocked by'],
+        ['set_card_status', 'tracker', 'queued → in-progress → in-review → done / unclear'], ['append_card_section', 'tracker', 'เขียนกลับ ## คำถาม / ## รอเจ้าของตัดสิน / ## หยุดเพราะโควตา'],
+        ['get_card_pr', 'tracker', 'หา PR ของการ์ด + สถานะ (DIRTY, CHANGES_REQUESTED)'], ['request_from_me', 'ทั่วไป', 'ฝาก todo: key ใน .env, OTP, อนุมัติ'],
+        ['log_progress', 'ทั่วไป', 'ส่งความคืบหน้าเข้า Activity'], ['heartbeat', 'ทั่วไป', 'บอกว่ายังทำงานอยู่']
+      ];
+      return `<div class="space-y-5">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          ${state.agents.map(a => { const p = P(a.project); return `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 text-xs">
+            <div class="flex items-center gap-2.5">${av(a.kind, a.status, true)}<div class="flex-1 min-w-0"><div class="text-sm font-semibold">${escapeHtml(a.name)} ${a.role ? `<span class="ml-1 px-1.5 py-0.5 rounded border border-[var(--border)] text-xs font-normal text-[var(--muted-foreground)]">${escapeHtml(a.role)}</span>` : ''}</div><div class="text-[var(--muted-foreground)] truncate">${escapeHtml(a.host)}</div></div>
+              <span class="px-2 py-0.5 rounded-full border font-medium ${ASTATUS[a.status].cls}">${ASTATUS[a.status].label}</span></div>
+            <div class="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
+              <span class="text-[var(--muted-foreground)]">ระบบ</span><span>${p ? `<button type="button" class="font-mono font-semibold hover:underline cursor-pointer" onclick="openProject('${p.id}')">${escapeHtml(p.code)}</button> ${escapeHtml(p.name)}` : '—'}</span>
+              <span class="text-[var(--muted-foreground)]">งานปัจจุบัน</span><span>${escapeHtml(a.task || '—')}</span>
+              <span class="text-[var(--muted-foreground)]">Heartbeat</span><span>${ago(a.beat)}</span>
+              <span class="text-[var(--muted-foreground)]">สิทธิ์</span><span>${a.scope}</span>
+              <span class="text-[var(--muted-foreground)]">อัปเดตที่ส่งมา</span><span>${a.events} ครั้ง</span>
+            </div>
+            ${a.dispatch ? '<div class="text-[var(--muted-foreground)]">↔ สองทาง: บอร์ดส่งความเห็นเรื่องแผนกลับให้ OpenBot ผ่าน <code>openbot-cli</code></div>' : ''}
+            <div class="flex items-center gap-1.5 pt-2 border-t border-[var(--card-border)]">
+              <button type="button" class="btn-xs" onclick="state.activityFilter='agent';setView('activity')">ดูประวัติ</button>
+              <button type="button" class="btn-xs" onclick="showToast('สร้าง token ใหม่ให้ ${escapeHtml(a.name)} แล้ว (จำลอง)')">Rotate token</button>
+              <button type="button" class="btn-xs ml-auto" style="color:var(--error)" onclick="revokeAgent('${a.id}')">ยกเลิก</button>
+            </div></div>`; }).join('')}
+          <button type="button" onclick="openConnect()" class="rounded-xl border border-dashed border-[var(--border)] p-4 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer min-h-[160px]">⚡ เชื่อมต่อ Agent ใหม่</button>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          <div class="lg:col-span-3 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h3 class="text-sm font-semibold">MCP Tools ที่ Agent ใช้ได้</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${tools.map(([n, g, d]) => `<div class="p-2.5 rounded-lg border border-[var(--card-border)] surface-subtle text-xs"><div class="flex items-center justify-between gap-2"><code class="font-semibold" style="color:var(--accent)">${n}</code><span class="text-[var(--muted-foreground)]">${g}</span></div><div class="text-[var(--muted-foreground)] mt-0.5">${d}</div></div>`).join('')}</div>
+          </div>
+          <div class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 text-xs">
+            <h3 class="text-sm font-semibold">การทำงาน</h3>
+            <div class="flex items-center gap-2 text-center">
+              <div class="flex-1 p-2 rounded-lg border border-[var(--border)] surface-subtle">◉ OpenBot<div class="text-[var(--muted-foreground)]">วางแผน</div></div><span class="text-[var(--muted-foreground)]">→</span>
+              <div class="flex-1 p-2 rounded-lg border border-[var(--border)] surface-subtle">◆ Board<div class="text-[var(--muted-foreground)]">draft → คิว</div></div><span class="text-[var(--muted-foreground)]">→</span>
+              <div class="flex-1 p-2 rounded-lg border border-[var(--border)] surface-subtle">✳ Claude / OpenCode<div class="text-[var(--muted-foreground)]">pick-task</div></div>
+            </div>
+            <ol class="list-decimal pl-4 space-y-1 text-[var(--muted-foreground)]">
+              <li>คุยแผนกับ OpenBot จนนิ่ง → OpenBot เรียก <code>create_plan</code> → การ์ดขึ้นเป็น <b>draft</b> ให้คุณตรวจ</li>
+              <li>คุณอนุมัติ → การ์ดเป็น <code>queued</code> · <code>/run-task-queue</code> เปิด herdr tab ให้ <code>/pick-task</code> ทีละใบ (tracker kind <code>devboard</code>)</li>
+              <li>pick-task เขียน <code>## คำถาม</code> / <code>## รอเจ้าของตัดสิน</code> → ขึ้นใน “รอคุณ” · PR ที่ <code>in-review</code> → todo รีวิว · <code>## หยุดเพราะโควตา</code> → Attention Needed</li>
+              <li>ต้องใช้ key / OTP / การตัดสินใจ เรียก <code>request_from_me</code> → กลายเป็น todo ใน “รอคุณ” คุณไปทำเองแล้วติ๊ก บอร์ดปลุก Agent ให้ทำต่อ (OpenBot ปลุกผ่าน <code>openbot-cli run</code>)</li>
+            </ol>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    // ===== cards in drawer =====
+    function stepBar(c) {
+      const st = Math.min(c.step || 0, STEPS.length);
+      return `<div class="flex gap-0.5">${STEPS.map((x, i) => `<div title="${x}" class="flex-1 h-1.5 rounded-full" style="background:${i < st ? 'var(--color-signal-blue, #097fe8)' : i === st && !c.quotaStop ? 'color-mix(in srgb, #097fe8 40%, transparent)' : 'var(--border)'}"></div>`).join('')}</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-1">${c.quotaStop ? '⛽ หยุดเพราะโควตา ก่อน' : 'ขั้นตอน'} ${Math.min(st + 1, STEPS.length)}/${STEPS.length}: <span class="text-[var(--foreground)]">${STEPS[Math.min(st, STEPS.length - 1)]}</span></div>`;
+    }
+    function ticketBody(p, c) {
+      const blocked = c.status === 'queued' && isBlocked(c);
+      const meta = [
+        ['วางแผนโดย', c.plannedBy === 'me' ? 'คุณ' : (KINDS[c.plannedBy] || {}).label],
+        ['ทำโดย', c.by ? (KINDS[c.by] || {}).label : '—'],
+        ['Branch', c.branch ? `<code>${escapeHtml(c.branch)}</code>` : '—'],
+        ['Worktree', c.worktree ? `<code>${escapeHtml(c.worktree)}</code>` : '—'],
+        ['herdr tab', c.tab ? escapeHtml(c.tab) : '—'],
+        ['Blocked by', c.blockedBy.length ? c.blockedBy.map(r => { const x = cardByRef(r); return `<span class="font-mono ${x && x.c.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${r}</span>`; }).join(', ') : '—']
+      ];
+      let actions = '';
+      if (c.status === 'draft') actions = `<button type="button" class="btn-xs primary" onclick="approveCard('${p.id}','${c.id}')">อนุมัติเข้าคิว</button>`;
+      if (c.status === 'queued') actions = blocked ? `<span class="text-[var(--muted-foreground)]">⛓ ยังหยิบไม่ได้ — รอการ์ดที่บล็อกเสร็จก่อน</span>` : `<button type="button" class="btn-xs primary" onclick="pickCard('${p.id}','${c.id}')">▶ หยิบการ์ดนี้ <code>/pick-task ${c.ref}</code></button>`;
+      if (c.status === 'in-progress' && c.quotaStop) actions = `<button type="button" class="btn-xs primary" onclick="requeueCard('${p.id}','${c.id}')">⛽ ใส่กลับเข้าคิว</button>`;
+      if (c.status === 'in-review' && c.pr) actions = `<button type="button" class="btn-xs" onclick="showToast('เปิด PR #${c.pr.n} ใน GitHub (จำลอง)')">เปิด PR #${c.pr.n} ↗</button>${c.pr.state === 'DIRTY' ? '<span class="text-[var(--muted-foreground)]">รอบหน้า /run-task-queue จะเปิด tab แก้ conflict ให้</span>' : ''}`;
+      if (c.status === 'unclear') actions = `<button type="button" class="btn-xs primary" onclick="closeModal();setView('inbox')">🙋 ไปตอบใน “รอคุณ”</button>`;
+      return `
+          ${c.detail ? `<div class="text-[var(--muted-foreground)]">${escapeHtml(c.detail)}</div>` : ''}
+          ${c.status === 'in-progress' ? `<div>${stepBar(c)}</div>` : ''}
+          <div><div class="font-semibold mb-1">Acceptance Criteria</div>${c.ac.length ? c.ac.map((x, i) => `<label class="flex items-start gap-2 py-0.5 cursor-pointer"><input type="checkbox" class="mt-0.5 accent-[var(--primary)]" ${x.done ? 'checked' : ''} onchange="toggleAc('${p.id}','${c.id}',${i},this.checked)"><span class="${x.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(x.t)}</span></label>`).join('') : '<span class="text-[var(--muted-foreground)]">ยังไม่มี AC</span>'}</div>
+          <div class="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">${meta.map(([k, v]) => `<span class="text-[var(--muted-foreground)]">${k}</span><span class="min-w-0 truncate">${v}</span>`).join('')}</div>
+          <div class="flex flex-wrap items-center gap-2 pt-1">${actions}
+            <select class="ml-auto px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs" onchange="manualStatus('${p.id}','${c.id}',this.value)" title="เปลี่ยนสถานะเอง">${Object.entries(CSTATUS).map(([k, v]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+          </div>
+      `;
+    }
+    function cardRow(p, c) {
+      const open = state.expandedCard === c.id;
+      const blocked = c.status === 'queued' && isBlocked(c);
+      return `<div class="rounded-lg border ${open ? 'border-[var(--primary)]' : 'border-[var(--card-border)]'} bg-[var(--background)] text-xs ${blocked ? 'opacity-60' : ''}">
+        <button type="button" onclick="toggleCard('${c.id}')" class="w-full flex items-center gap-2 p-2.5 text-left cursor-pointer">
+          ${cpill(c.status)}${prioChip(c.priority)}
+          <span class="font-mono font-semibold shrink-0">${c.ref}</span>
+          <span class="flex-1 min-w-0 truncate ${c.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(c.title)}</span>
+          ${blocked ? '<span class="shrink-0 text-[var(--muted-foreground)]">⛓</span>' : ''}
+          ${c.quotaStop ? '<span class="shrink-0">⛽</span>' : ''}
+          ${c.pr ? prChip(c.pr) : ''}
+          ${c.by ? av(c.by, c.status === 'in-progress' && !c.quotaStop ? 'working' : null) : ''}
+          <span class="text-[var(--muted-foreground)] shrink-0">${open ? '▾' : '▸'}</span>
+        </button>
+        ${open ? `<div class="px-3 pb-3 pt-1 space-y-2.5 border-t border-[var(--card-border)]">
+          ${ticketBody(p, c)}
+        </div>` : ''}
+      </div>`;
+    }
+    function toggleCard(id) { state.expandedCard = state.expandedCard === id ? null : id; renderDetailDrawer(); }
+    function toggleAc(pid, cid, i, v) { const c = P(pid).tasks.find(t => t.id === cid); c.ac[i].done = v; renderDetailDrawer(); }
+    function manualStatus(pid, cid, st) { const p = P(pid), c = p.tasks.find(t => t.id === cid); setCard(p, c, st); addLog(p, `เปลี่ยนสถานะ ${c.ref} เป็น ${CSTATUS[st].label}`); render(); }
+    function approveCard(pid, cid) {
+      const p = P(pid), c = p.tasks.find(t => t.id === cid); setCard(p, c, 'queued');
+      addLog(p, `อนุมัติ ${c.ref} เข้าคิว`); cleanupPlans(); showToast(`${c.ref} เข้าคิวแล้ว`); render();
+    }
+    function requeueCard(pid, cid) {
+      const p = P(pid), c = p.tasks.find(t => t.id === cid); setCard(p, c, 'queued'); c.tab = null;
+      addLog(p, `${c.ref} ใส่กลับเข้าคิว — รอบหน้าจะทำต่อจาก task.md`); showToast(`${c.ref} กลับเข้าคิวแล้ว`); render();
+    }
+    function requeueQuota(pid) { const p = P(pid); p.tasks.filter(t => t.quotaStop).forEach(c => requeueCard(pid, c.id)); }
+
+    // ===== queue =====
+    function nextEligible() {
+      const prio = { P1: 1, P2: 2, P3: 3 };
+      return allCards().filter(x => x.c.status === 'queued' && !isBlocked(x.c))
+        .sort((a, b) => (prio[a.c.priority] || 9) - (prio[b.c.priority] || 9))[0];
+    }
+    let tabSeq = 4;
+    function startCard(p, c, kind, auto) {
+      const num = c.ref.split('-').pop();
+      setCard(p, c, 'in-progress');
+      c.by = kind; c.step = 0; c.tab = `herdr w${tabSeq++} · task-${num}`;
+      c.branch = c.branch || `feat/${c.ref.toLowerCase()}`; c.worktree = c.worktree || `.claude/worktrees/task-${num}`;
+      c.model = kind === 'claude-code' ? 'opus · gun-7sol' : 'sonnet · gun-work';
+      const a = state.agents.find(x => x.kind === kind);
+      if (a) { a.status = 'working'; a.project = p.id; a.task = `${c.ref} ${c.title}`; a.beat = Date.now(); }
+      addLog(p, `${auto ? '/run-task-queue' : 'คุณ'} เปิด tab ใหม่: /pick-task ${c.ref}`, a ? a.id : 'me');
+      showToast(`▶ /pick-task ${c.ref} — ${KINDS[kind].label} เริ่มทำใน ${c.tab}`);
+    }
+    function freeImplementer() {
+      const busy = new Set(allCards().filter(x => x.c.status === 'in-progress' && !x.c.quotaStop).map(x => x.c.by));
+      return ['claude-code', 'opencode'].find(k => !busy.has(k)) || 'claude-code';
+    }
+    function pickCard(pid, cid) {
+      const p = P(pid), c = p.tasks.find(t => t.id === cid);
+      if (isBlocked(c)) { showToast('การ์ดนี้ยังถูกบล็อกอยู่'); return; }
+      startCard(p, c, freeImplementer(), false); render();
+    }
+    function runQueue() {
+      const x = nextEligible();
+      if (!x) { showToast('ไม่มีการ์ดที่หยิบได้ — ทุกใบถูกบล็อกหรือคิวว่าง'); return; }
+      startCard(x.p, x.c, freeImplementer(), true); render();
+    }
+    function renderQueue() {
+      const cards = allCards();
+      const running = cards.filter(x => x.c.status === 'in-progress' && !x.c.quotaStop);
+      const stopped = cards.filter(x => x.c.quotaStop);
+      const prio = { P1: 1, P2: 2, P3: 3 };
+      const queued = cards.filter(x => x.c.status === 'queued').sort((a, b) => isBlocked(a.c) - isBlocked(b.c) || (prio[a.c.priority] || 9) - (prio[b.c.priority] || 9));
+      const review = cards.filter(x => x.c.status === 'in-review');
+      const drafts = cards.filter(x => x.c.status === 'draft').length;
+      const box = inner => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl divide-y divide-[var(--card-border)]">${inner}</div>`;
+      const refBtn = x => `<button type="button" class="font-mono font-semibold hover:underline cursor-pointer shrink-0" onclick="openProject('${x.p.id}');setTimeout(()=>openTicket('${x.p.id}','${x.c.id}'),0)">${x.c.ref}</button>`;
+      return `<div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-[var(--muted-foreground)]">การ์ดที่อนุมัติแล้วจากทุกระบบ · <code>/run-task-queue</code> หยิบใบบนสุดที่ไม่ถูกบล็อก แล้วเปิด herdr tab ใหม่ให้ <code>/pick-task</code> ทำทีละใบ</p>
+          <div class="flex items-center gap-2">
+            ${drafts ? `<button type="button" onclick="openPlanReview(state.plans[0] && state.plans[0].id)" class="px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer badge-draft">📋 Draft รอตรวจ ${drafts}</button>` : ''}
+            <button type="button" onclick="runQueue()" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer">▶ รัน /run-task-queue</button>
+          </div>
+        </div>
+
+        <div class="space-y-2"><h3 class="text-xs font-semibold text-[var(--muted-foreground)]">กำลังรันอยู่ · ${running.length}</h3>
+          ${running.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${running.map(x => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2 text-xs">
+            <div class="flex items-center gap-2">${av(x.c.by, 'working', true)}<div class="min-w-0 flex-1"><div class="flex items-center gap-1.5">${refBtn(x)}<span class="truncate font-medium">${escapeHtml(x.c.title)}</span></div>
+            <div class="text-[var(--muted-foreground)]">${KINDS[x.c.by].label} · ${escapeHtml(x.c.tab || '')} · ${escapeHtml(x.c.model || '')}</div></div></div>
+            ${stepBar(x.c)}
+            <div class="flex items-center justify-between text-[var(--muted-foreground)]"><code>${escapeHtml(x.c.branch || '')}</code><span>budget-check: OK</span></div>
+          </div>`).join('')}</div>` : box('<div class="p-5 text-center text-xs text-[var(--muted-foreground)]">ยังไม่มี session ที่รันอยู่ — กด “รัน /run-task-queue”</div>')}
+        </div>
+
+        ${stopped.length ? `<div class="space-y-2"><h3 class="text-xs font-semibold" style="color:var(--warning)">⛽ หยุดเพราะโควตา · ${stopped.length}</h3>${box(stopped.map(x => `<div class="px-4 py-2.5 flex items-center gap-2 text-xs">${refBtn(x)}<span class="flex-1 truncate">${escapeHtml(x.c.title)}</span><span class="text-[var(--muted-foreground)] hidden sm:inline">${escapeHtml(x.c.detail || '')}</span><button type="button" class="btn-xs primary" onclick="requeueCard('${x.p.id}','${x.c.id}')">ใส่กลับเข้าคิว</button></div>`).join(''))}</div>` : ''}
+
+        <div class="space-y-2"><h3 class="text-xs font-semibold text-[var(--muted-foreground)]">ในคิว · ${queued.length}</h3>
+          ${box(queued.map(x => { const bl = isBlocked(x.c); return `<div class="px-4 py-2.5 flex items-center gap-2 text-xs ${bl ? 'opacity-55' : ''}">
+            ${prioChip(x.c.priority)}${refBtn(x)}<span class="flex-1 min-w-0 truncate">${escapeHtml(x.c.title)}</span>
+            <span class="text-[var(--muted-foreground)] shrink-0 hidden sm:inline">วางแผนโดย</span>${x.c.plannedBy === 'me' ? '<span class="shrink-0">คุณ</span>' : av(x.c.plannedBy)}
+            ${bl ? `<span class="shrink-0 text-[var(--muted-foreground)]">⛓ รอ ${x.c.blockedBy.join(', ')}</span>` : `<button type="button" class="btn-xs shrink-0" onclick="pickCard('${x.p.id}','${x.c.id}')">▶ หยิบการ์ดนี้</button>`}
+          </div>`; }).join('') || '<div class="p-5 text-center text-xs text-[var(--muted-foreground)]">คิวว่าง</div>')}
+        </div>
+
+        <div class="space-y-2"><h3 class="text-xs font-semibold text-[var(--muted-foreground)]">รอรีวิว PR · ${review.length}</h3>
+          ${box(review.map(x => `<div class="px-4 py-2.5 flex items-center gap-2 text-xs">${refBtn(x)}<span class="flex-1 min-w-0 truncate">${escapeHtml(x.c.title)}</span>${x.c.pr ? prChip(x.c.pr) : ''}${x.c.by ? av(x.c.by) : ''}
+            <span class="text-[var(--muted-foreground)] shrink-0 hidden md:inline">${x.c.pr && x.c.pr.state === 'DIRTY' ? 'รอบหน้าเปิด tab แก้ conflict' : x.c.pr && x.c.pr.state === 'CHANGES_REQUESTED' ? 'รอบหน้าเปิด tab แก้ตามรีวิว' : 'รอคุณรีวิว'}</span></div>`).join('') || '<div class="p-5 text-center text-xs text-[var(--muted-foreground)]">ไม่มี PR ค้าง</div>')}
+        </div>
+      </div>`;
+    }
+
+    // ===== plans from OpenBot =====
+    const planCards = pl => { const p = P(pl.project); return p ? p.tasks.filter(t => t.planId === pl.id && t.status === 'draft') : []; };
+    function cleanupPlans() { state.plans = state.plans.filter(pl => planCards(pl).length > 0); }
+    function renderPlanBanner() {
+      const el = document.getElementById('planBanner');
+      cleanupPlans();
+      if (!state.plans.length) { el.innerHTML = ''; return; }
+      el.innerHTML = `<div class="space-y-2">${state.plans.map(pl => { const p = P(pl.project), a = A(pl.agent), n = planCards(pl).length; return `
+        <div class="accent-card flex flex-wrap items-center gap-3 px-6 py-5 rounded-xl text-xs">
+          ${a ? av(a.kind, null, true) : ''}
+          <div class="flex-1 min-w-0"><div class="text-sm font-semibold">📋 ${a ? escapeHtml(a.name) : 'Agent'} ส่งแผน${pl.isNew ? 'ระบบใหม่' : ''}: ${escapeHtml(pl.title)}</div>
+            <div class="muted-on-accent">${p ? `<span class="font-mono font-semibold">${escapeHtml(p.code)}</span> · ` : ''}${n} การ์ดรอตรวจ · ${escapeHtml(pl.note || '')} · ${ago(pl.ts)}${pl.revising ? ' · <span><span class="spin"></span> OpenBot กำลังแก้แผน</span>' : ''}</div></div>
+          <button type="button" onclick="openPlanReview('${pl.id}')" class="px-[15px] py-1.5 rounded-lg text-xs font-medium cursor-pointer bg-white text-black">ตรวจแผน →</button>
+        </div>`; }).join('')}</div>`;
+    }
+    let planSel = {};
+    function openPlanReview(planId) {
+      state.openTicket = null;
+      const pl = state.plans.find(x => x.id === planId); if (!pl) return;
+      const p = P(pl.project), a = A(pl.agent), cards = planCards(pl);
+      cards.forEach(c => { if (planSel[c.id] === undefined) planSel[c.id] = true; });
+      const box = document.getElementById('modalBox');
+      box.className = 'w-full max-w-3xl bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden';
+      box.innerHTML = `
+        <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-start justify-between gap-3">
+          <div><h2 class="text-base font-semibold">📋 ตรวจแผนจาก ${a ? escapeHtml(a.name) : 'Agent'}</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(pl.title)} · <span class="font-mono font-semibold">${escapeHtml(p.code)}</span> ${escapeHtml(p.name)} · แก้ชื่อ/AC/ลำดับได้ก่อนอนุมัติ</p></div>
+          <button type="button" onclick="closeModal()" class="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✕</button></div>
+        <div class="p-5 max-h-[60vh] overflow-y-auto space-y-2.5">
+          ${cards.map((c, i) => `<div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-2 text-xs">
+            <div class="flex items-center gap-2">
+              <input type="checkbox" class="accent-[var(--primary)]" ${planSel[c.id] ? 'checked' : ''} onchange="planSel['${c.id}']=this.checked">
+              <span class="font-mono font-semibold shrink-0">${c.ref}</span>
+              <input value="${escapeHtml(c.title)}" onchange="planEdit('${p.id}','${c.id}','title',this.value)" class="flex-1 min-w-0 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] font-medium" />
+              <select onchange="planEdit('${p.id}','${c.id}','priority',this.value)" class="px-1.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)]">${['P1', 'P2', 'P3'].map(x => `<option ${c.priority === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+              <button type="button" class="btn-xs" ${i === 0 ? 'disabled style="opacity:.3"' : ''} onclick="planMove('${pl.id}','${c.id}',-1)" title="เลื่อนขึ้น">↑</button>
+              <button type="button" class="btn-xs" ${i === cards.length - 1 ? 'disabled style="opacity:.3"' : ''} onclick="planMove('${pl.id}','${c.id}',1)" title="เลื่อนลง">↓</button>
+              <button type="button" class="btn-xs" style="color:var(--error)" onclick="planDelete('${pl.id}','${c.id}')" title="ลบการ์ด">✕</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr,180px] gap-2">
+              <label class="block"><span class="text-[var(--muted-foreground)]">Acceptance Criteria (บรรทัดละข้อ)</span>
+                <textarea rows="2" onchange="planEdit('${p.id}','${c.id}','ac',this.value)" class="w-full mt-0.5 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)]">${escapeHtml(c.ac.map(x => x.t).join('\n'))}</textarea></label>
+              <label class="block"><span class="text-[var(--muted-foreground)]">Blocked by</span>
+                <input value="${escapeHtml(c.blockedBy.join(', '))}" placeholder="เช่น ${p.code}-6" onchange="planEdit('${p.id}','${c.id}','blockedBy',this.value)" class="w-full mt-0.5 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] font-mono" /></label>
+            </div>
+          </div>`).join('')}
+        </div>
+        <div class="px-5 py-3 border-t border-[var(--border)] flex flex-wrap items-center gap-2 text-xs">
+          <input id="planComment" placeholder="ความเห็นถึง OpenBot (ถ้าจะส่งกลับให้แก้)" class="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+          <button type="button" onclick="revisePlan('${pl.id}')" class="px-3.5 py-2 rounded-lg border border-[var(--border)] cursor-pointer">↩ ส่งกลับให้ OpenBot แก้</button>
+          <button type="button" onclick="approvePlan('${pl.id}',true)" class="px-3.5 py-2 rounded-lg border border-[var(--primary)] font-medium cursor-pointer">อนุมัติที่เลือก</button>
+          <button type="button" onclick="approvePlan('${pl.id}',false)" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">อนุมัติทั้งหมดเข้าคิว</button>
+        </div>`;
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+    }
+    function planEdit(pid, cid, field, val) {
+      const c = P(pid).tasks.find(t => t.id === cid);
+      if (field === 'ac') c.ac = val.split('\n').map(x => x.trim()).filter(Boolean).map(t => ({ t, done: false }));
+      else if (field === 'blockedBy') c.blockedBy = val.split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+      else c[field] = val.trim();
+    }
+    function planMove(planId, cid, dir) {
+      const pl = state.plans.find(x => x.id === planId), p = P(pl.project), cards = planCards(pl);
+      const i = cards.findIndex(c => c.id === cid), j = i + dir; if (j < 0 || j >= cards.length) return;
+      const ia = p.tasks.indexOf(cards[i]), ib = p.tasks.indexOf(cards[j]);
+      [p.tasks[ia], p.tasks[ib]] = [p.tasks[ib], p.tasks[ia]];
+      openPlanReview(planId);
+    }
+    function planDelete(planId, cid) {
+      const pl = state.plans.find(x => x.id === planId), p = P(pl.project);
+      p.tasks = p.tasks.filter(t => t.id !== cid);
+      if (!planCards(pl).length) { cleanupPlans(); closeModal(); render(); return; }
+      openPlanReview(planId);
+    }
+    function approvePlan(planId, onlySelected) {
+      const pl = state.plans.find(x => x.id === planId), p = P(pl.project);
+      const cards = planCards(pl).filter(c => !onlySelected || planSel[c.id]);
+      if (!cards.length) { showToast('ยังไม่ได้เลือกการ์ด'); return; }
+      cards.forEach(c => setCard(p, c, 'queued'));
+      addLog(p, `อนุมัติแผน “${pl.title}” · ${cards.length} การ์ดเข้าคิว (${cards.map(c => c.ref).join(', ')})`);
+      cleanupPlans(); closeModal();
+      showToast(`${cards.length} การ์ดเข้าคิวแล้ว — /run-task-queue หยิบได้เลย`);
+      render();
+    }
+    function revisePlan(planId) {
+      const pl = state.plans.find(x => x.id === planId), p = P(pl.project), a = A(pl.agent);
+      const note = (document.getElementById('planComment').value || '').trim() || 'ช่วยแตกการ์ดให้เล็กลง';
+      pl.revising = true; closeModal();
+      addLog(p, `ส่งแผนกลับให้ OpenBot แก้: “${note}”`);
+      showToast(`ส่งความเห็นกลับแล้ว → openbot-cli run "Dev Ops" "แก้แผน ${p.code}: ${note}"`);
+      render();
+      setTimeout(() => {
+        pl.revising = false; pl.ts = Date.now(); pl.note = `ฉบับแก้ตามความเห็น: ${note}`;
+        p.tasks.push({ id: 'd' + Date.now(), title: 'Idempotency สำหรับ refund (ป้องกันคืนเงินซ้ำ)', status: 'draft', plannedBy: 'openbot', planId: pl.id, priority: 'P1', ac: [{ t: 'refund ซ้ำ request เดิมได้ผลครั้งเดียว', done: false }] });
+        normalizeCards(p);
+        addLog(p, 'ส่งแผนฉบับแก้กลับมาแล้ว', a ? a.id : 'me');
+        showToast('📋 OpenBot ส่งแผนฉบับแก้มาแล้ว');
+        render();
+      }, 6000);
+    }
+    function arrivePlan() {
+      const tpl = PLAN_POOL.find(x => !state.planPoolUsed.has(x.id)); if (!tpl) return false;
+      state.planPoolUsed.add(tpl.id);
+      const np = tpl.newProject;
+      const p = { ...structuredClone(np), phase: 'Idea / Scoping', health: 'On Track', blocker: '', startDate: '2026-12-16', daysSinceUpdate: 0, links: { repo: '', staging: '', prod: '' }, logs: [],
+        tasks: tpl.cards.map((c, i) => ({ ...structuredClone(c), id: `${np.id}_${i}`, status: 'draft', plannedBy: 'openbot', planId: tpl.id })) };
+      normalizeCards(p);
+      state.projects.push(p);
+      state.plans.push({ id: tpl.id, project: p.id, agent: tpl.agent, title: tpl.title, note: tpl.note, ts: Date.now(), isNew: true });
+      addLog(p, `สร้างระบบใหม่จากแผน · ${p.tasks.length} การ์ด draft`, tpl.agent);
+      showToast(`📋 OpenBot ส่งแผนระบบใหม่: ${np.code}`);
+      return true;
+    }
+
+    // ===== actions =====
+    function setView(v) {
+      const want = '#/' + v;
+      if (location.hash !== want) { location.hash = want; return; }
+      state.activeView = v; state.selectedProjectId = null; render(); window.scrollTo({ top: 0 });
+    }
+    function openProject(id) {
+      const p = P(id); if (!p) return;
+      const want = '#/p/' + encodeURIComponent(p.code);
+      if (location.hash !== want) location.hash = want; else render();
+    }
+    function copyText(t) { navigator.clipboard && navigator.clipboard.writeText(t); showToast(`คัดลอก ${t} แล้ว`); }
+    function resolveReq(id, answer) {
+      const r = state.requests.find(x => x.id === id); if (!r) return;
+      state.requests = state.requests.filter(x => x.id !== id);
+      state.resolved.unshift({ ...r, answer, ts: Date.now() });
+      const a = A(r.agent), p = P(r.project);
+      if (a && a.status === 'waiting' && !state.requests.some(x => x.agent === a.id && x.blocking)) { a.status = 'working'; a.task = 'ทำต่อหลัง: ' + r.title; a.beat = Date.now(); }
+      if (p) { p.daysSinceUpdate = 0; addLog(p, `✓ ${r.title} → ${answer}`); }
+      const c = p && r.card ? p.tasks.find(t => t.id === r.card) : null;
+      if (c) {
+        if (r.type === 'approve' && !answer.startsWith('ขอแก้')) { setCard(p, c, 'done'); if (c.pr) c.pr.state = 'MERGED'; }
+        else if (r.type === 'approve') { if (c.pr) c.pr.state = 'CHANGES_REQUESTED'; }
+        else if (c.status === 'unclear') { setCard(p, c, 'queued'); c.detail = `คำตอบเจ้าของ: ${answer}`; addLog(p, `${c.ref} กลับเข้าคิว (เขียนคำตอบกลับการ์ดแล้ว)`); }
+      }
+      showToast(a ? `แจ้ง ${a.name} แล้ว — ทำงานต่อได้${a.kind === 'openbot' ? ' (ปลุกผ่าน openbot-cli)' : ''}` : 'เสร็จแล้ว');
+      render();
+    }
+    function tickTodo(id, label) {
+      document.querySelectorAll('#todo' + id).forEach(el => el.classList.add('done'));
+      const r = state.requests.find(x => x.id === id);
+      const ans = r && r.type === 'secret' ? 'กรอกแล้ว · Agent ตรวจว่ามีค่า (ค่าไม่ผ่านบอร์ด)' : label;
+      setTimeout(() => resolveReq(id, ans), 450);
+    }
+    function checkManual(id) {
+      const box = event.target.closest('.todo');
+      const all = [...box.querySelectorAll(`[data-req="${id}"]`)];
+      if (all.every(c => c.checked)) tickTodo(id, 'ทำครบแล้ว');
+    }
+    function addMyTodo() {
+      const t = prompt('ต้องทำอะไร?'); if (!t) return;
+      state.requests.push({ id: rid++, type: 'manual', agent: null, project: null, title: t, detail: '', blocking: false, ts: Date.now() });
+      render();
+    }
+    function revokeAgent(id) {
+      const a = A(id); if (!confirm(`ยกเลิกการเชื่อมต่อ ${a.name}?`)) return;
+      state.agents = state.agents.filter(x => x.id !== id); showToast(`ยกเลิก ${a.name} แล้ว`); render();
+    }
+    function dispatchTask(pid, tid) {
+      const p = P(pid), t = p.tasks.find(x => x.id === tid), a = state.agents.find(x => x.dispatch);
+      if (!t || !a) return;
+      t.by = 'openbot'; a.status = 'working'; a.project = pid; a.task = t.title; a.beat = Date.now(); p.daysSinceUpdate = 0;
+      addLog(p, `สั่ง ${a.name} ทำ "${t.title}"`);
+      showToast(`ส่งงานให้ OpenBot แล้ว → openbot-cli run "Dev Ops" "${t.title}"`);
+      render();
+    }
+    function newRequest() {
+      const pool = REQ_POOL.filter(q => !state.requests.some(r => r.title === q.title) && !state.resolved.some(r => r.title === q.title) && A(q.agent));
+      if (!pool.length) return false;
+      const q = pool[Math.floor(Math.random() * pool.length)];
+      const r = { ...structuredClone(q), id: rid++, ts: Date.now() };
+      state.requests.push(r);
+      const a = A(r.agent);
+      if (r.blocking) { a.status = 'waiting'; a.task = 'รอคุณ: ' + r.title; }
+      addLog(P(r.project), `🙋 ฝาก todo: ${r.title}`, a.id);
+      showToast(`🙋 ${a.name} ฝาก todo: ${r.title}`);
+      return true;
+    }
+
+    // ===== connect modal =====
+    let CX = {};
+    function openConnect() {
+      CX = { step: 1, kind: 'openbot', name: '', project: '', token: 'mb_' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10) };
+      renderConnect();
+    }
+    function closeModal() { state.openTicket = null; document.getElementById('modalBackdrop').classList.add('hidden'); }
+    function snippets() {
+      const url = 'http://localhost:4545/mcp', tk = CX.token;
+      const TQ = `## tracker\nkind: devboard\nmcp: devboard\nproject: ${CX.project && P(CX.project) ? P(CX.project).code : '<รหัสระบบ เช่น INV-POS>'}\n\n## สถานะ\nqueued: queued\nin-progress: in-progress\nin-review: in-review\nunclear: unclear`;
+      return {
+        'openbot': [['1) ใน OpenBot: Marketplace → Apps → Add MCP server', `Name:    devboard\nURL:     ${url}\nHeader:  Authorization: Bearer ${tk}`],
+          ['2) (ไม่บังคับ) ให้บอร์ดส่งความเห็นเรื่องแผนกลับให้ OpenBot — เปิด “Local scripts” ใน agent', `/Applications/OpenBot.app/Contents/Resources/cli/openbot-cli.mjs \\\n  run "Dev Ops" "แก้แผน PAY-GW: ช่วยแตกการ์ดให้เล็กลง" --id devboard-plan1`]],
+        'claude-code': [['เพิ่ม MCP server', `claude mcp add --transport http devboard ${url} \\\n  --header "Authorization: Bearer ${tk}"`], ['<repo>/.claude/task-queue.md — ให้ /run-task-queue และ /pick-task อ่านคิวจากบอร์ด', TQ]],
+        'opencode': [['~/.config/opencode/opencode.json', `{\n  "mcp": {\n    "devboard": {\n      "type": "remote",\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${tk}" }\n    }\n  }\n}`], ['<repo>/.claude/task-queue.md — ให้ /run-task-queue และ /pick-task อ่านคิวจากบอร์ด', TQ]],
+        'codex': [['~/.codex/config.toml', `[mcp_servers.devboard]\nurl = "${url}"\nbearer_token = "${tk}"`]],
+        'cursor': [['.cursor/mcp.json', `{\n  "mcpServers": {\n    "devboard": {\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${tk}" }\n    }\n  }\n}`]],
+        'custom': [['REST — ส่งความคืบหน้า', `curl -X POST http://localhost:4545/api/activity \\\n  -H "Authorization: Bearer ${tk}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"project":"INV-POS","text":"เสร็จ 3/5 เคส"}'`]]
+      }[CX.kind];
+    }
+    function renderConnect() {
+      state.openTicket = null;
+      const s = CX.step;
+      let b = '';
+      if (s === 1) b = `
+        <div class="text-xs text-[var(--muted-foreground)] mb-1.5">ประเภท Agent</div>
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-3">${Object.entries(KINDS).map(([k, v]) => `<button type="button" onclick="CX.kind='${k}';CX.name='';renderConnect()" class="p-2 rounded-lg border text-xs flex flex-col items-center gap-1.5 cursor-pointer ${CX.kind === k ? 'border-[var(--primary)] surface-subtle' : 'border-[var(--border)]'}">${av(k, null, true)}${v.label}</button>`).join('')}</div>
+        <label class="block text-xs text-[var(--muted-foreground)] mb-1">ชื่อเรียก</label>
+        <input id="cxName" value="${escapeHtml(CX.name || KINDS[CX.kind].label)}" class="w-full px-3 py-2 mb-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs" />
+        <label class="block text-xs text-[var(--muted-foreground)] mb-1">ผูกกับระบบ (ไม่บังคับ)</label>
+        <select id="cxProj" class="w-full px-3 py-2 mb-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs"><option value="">— ทุกระบบ —</option>${state.projects.map(p => `<option value="${p.id}" ${CX.project === p.id ? 'selected' : ''}>${escapeHtml(p.code)} · ${escapeHtml(p.name)}</option>`).join('')}</select>
+        <label class="block text-xs text-[var(--muted-foreground)] mb-1">สิทธิ์</label>
+        <select class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs"><option>อ่าน + เขียน (แนะนำ)</option><option>อ่านอย่างเดียว</option><option>เขียนได้ แต่เปลี่ยนเฟส/ปิดงานต้องให้ฉันยืนยัน</option></select>`;
+      if (s === 2) b = `<p class="text-xs text-[var(--muted-foreground)] mb-3">วางค่านี้ในเครื่องที่ Agent รัน — token แสดงครั้งเดียว</p>
+        ${snippets().map(([t, c]) => `<div class="text-xs text-[var(--muted-foreground)] mb-1">${t}</div><pre class="snip"><button type="button" class="cp" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.parentElement.innerText.replace(/^คัดลอก(แล้ว ✓)?/,''));this.textContent='คัดลอกแล้ว ✓'">คัดลอก</button>${escapeHtml(c)}</pre>`).join('')}
+        <div class="text-xs text-[var(--muted-foreground)] mt-3 mb-1">แนะนำ: ใส่ใน ${CX.kind === 'openbot' ? 'Instructions ของ agent ใน OpenBot' : '<code>CLAUDE.md</code> / <code>AGENTS.md</code> ของโปรเจกต์'}</div>
+        <pre class="snip">${escapeHtml(CX.kind === 'openbot'
+          ? 'บทบาท: ผู้วางแผน ไม่ลงมือเขียนโค้ด\nคุยกับฉันจนแผนนิ่ง แล้วเรียก devboard.create_plan\n  ใส่รหัสระบบ (หรือ newProject ถ้าเป็นระบบใหม่) และการ์ดที่เล็กพอทำจบใน 1 PR\n  ทุกการ์ดต้องมี Acceptance Criteria ที่ทดสอบได้ และ priority P1–P3\n  การ์ดที่ต้องรอใบอื่นให้ใส่ blockedBy เป็น ref เช่น PAY-GW-6\nถ้าฉันส่งแผนกลับพร้อมความเห็น ให้แก้แล้วเรียก devboard.revise_plan\nห้ามขอ key/รหัสผ่าน/OTP ในแชต ใช้ request_from_me แทน'
+          : 'บอร์ดนี้คือ tracker kind devboard ของ /run-task-queue และ /pick-task\nใช้ list_cards / get_card / set_card_status / append_card_section / get_card_pr แทน 5 การกระทำใน trackers.md\nต้องใช้ key, รหัส, OTP: เรียก request_from_me บอกชื่อตัวแปรและไฟล์ที่ต้องกรอก\n  ห้ามขอค่า key/รหัสผ่าน/OTP มาในแชตหรือบอร์ด หลังฉันติ๊กเสร็จให้อ่านจากไฟล์เองและห้าม print')}</pre>`;
+      if (s === 3) b = CX.tested
+        ? `<div class="p-3 rounded-lg border badge-success text-xs font-medium">✓ เชื่อมต่อสำเร็จ — ${escapeHtml(CX.name)} ส่ง heartbeat มาแล้ว</div>`
+        : `<div class="py-6 flex items-center justify-center gap-2 text-xs text-[var(--muted-foreground)]"><span class="spin" style="width:14px;height:14px"></span> รอ Agent เรียก <code>heartbeat</code> ครั้งแรก…</div>`;
+      document.getElementById('modalBox').className = 'w-full max-w-xl bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden';
+      document.getElementById('modalBox').innerHTML = `
+        <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between"><h2 class="text-base font-semibold">⚡ เชื่อมต่อ Agent</h2>
+          <button type="button" onclick="closeModal()" class="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✕</button></div>
+        <div class="p-5 max-h-[65vh] overflow-y-auto">
+          <div class="flex gap-1.5 mb-4">${[1, 2, 3].map(i => `<div class="flex-1 h-1 rounded-full" style="background:${i <= s ? 'var(--primary)' : 'var(--border)'}"></div>`).join('')}</div>${b}</div>
+        <div class="px-5 py-3 border-t border-[var(--border)] flex justify-end gap-2 text-xs">
+          ${s > 1 && !(s === 3 && CX.tested) ? '<button type="button" onclick="CX.step--;renderConnect()" class="px-3.5 py-2 rounded-lg border border-[var(--border)] cursor-pointer">ย้อนกลับ</button>' : ''}
+          ${s === 1 ? `<button type="button" onclick="CX.name=document.getElementById('cxName').value;CX.project=document.getElementById('cxProj').value;CX.step=2;renderConnect()" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">สร้าง Token →</button>` : ''}
+          ${s === 2 ? `<button type="button" onclick="CX.step=3;CX.tested=false;renderConnect();setTimeout(finishConnect,1800)" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">ทดสอบการเชื่อมต่อ</button>` : ''}
+          ${s === 3 && CX.tested ? '<button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">เสร็จ</button>' : ''}
+        </div>`;
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+    }
+    function finishConnect() {
+      if (document.getElementById('modalBackdrop').classList.contains('hidden')) return;
+      CX.tested = true;
+      const a = { id: 'a' + Date.now(), name: CX.name, host: 'เครื่องนี้', kind: CX.kind, status: 'idle', project: CX.project || null, task: null, beat: Date.now(), events: 1, scope: 'read+write', dispatch: CX.kind === 'openbot' };
+      state.agents.push(a);
+      if (a.project) addLog(P(a.project), 'เชื่อมต่อกับบอร์ดครั้งแรก 👋', a.id);
+      renderConnect(); render(); showToast(`${a.name} เชื่อมต่อแล้ว`);
+    }
+
+    // ===== live simulation =====
+    function simulate() {
+      if (!state.live || state.dragProjectId) return;
+      if (!document.getElementById('modalBackdrop').classList.contains('hidden')) return;
+      if (!document.getElementById('addModalBackdrop').classList.contains('hidden')) return;
+      if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      const r = Math.random();
+      if (r < 0.08 && arrivePlan()) { render(); return; }
+      if (r < 0.14 && state.requests.length < 7 && newRequest()) { render(); return; }
+      const running = allCards().filter(x => x.c.status === 'in-progress' && !x.c.quotaStop && x.c.tab);
+      if (!running.length) return;
+      const { p, c } = running[Math.floor(Math.random() * running.length)];
+      const a = state.agents.find(x => x.kind === c.by);
+      if (a) { a.beat = Date.now(); a.events++; }
+      c.step = (c.step || 0) + 1;
+      const openAc = c.ac.find(x => !x.done);
+      if (openAc && c.step >= 2) openAc.done = true;
+      if (c.step >= STEPS.length) {
+        c.ac.forEach(x => x.done = true);
+        setCard(p, c, 'in-review');
+        c.pr = { n: 40 + Math.floor(Math.random() * 50), state: 'OPEN' }; c.tab = null;
+        addLog(p, `${c.ref} เปิด PR #${c.pr.n} · CI เขียว → in-review`, a ? a.id : 'me');
+        state.requests.push({ id: rid++, type: 'approve', agent: a ? a.id : null, project: p.id, card: c.id, title: `รีวิวและ merge PR #${c.pr.n} · ${c.ref}`, detail: c.title, where: { url: `https://github.com/team/${p.code.toLowerCase()}/pull/${c.pr.n}` }, blocking: false, ts: Date.now() });
+        showToast(`${a ? a.name : ''} · ${c.ref}: เปิด PR #${c.pr.n} แล้ว — รอคุณรีวิว`);
+        const next = nextEligible();
+        if (next) startCard(next.p, next.c, c.by, true);
+        else if (a) { a.status = 'idle'; a.task = null; }
+      } else {
+        addLog(p, `${c.ref}: ${STEPS[c.step - 1]} ✓ → ${STEPS[c.step]}`, a ? a.id : 'me');
+        if (STEPS[c.step - 1] === 'แก้โค้ดให้ผ่าน') addLog(p, `push ${2 + Math.floor(Math.random() * 4)} commits ไป ${c.branch}`, 'git');
+      }
+      p.daysSinceUpdate = 0;
+      render();
+    }
+
+    function renderEmptyState() {
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center space-y-2">
+          <div class="text-sm font-semibold">ไม่พบโปรเจกต์ที่ตรงกับเงื่อนไขที่กรอง</div>
+          <p class="text-xs text-[var(--muted-foreground)]">ลองล้างคำค้นหาหรือปรับตัวกรองเฟสและสุขภาพงานดูอีกครั้ง</p>
+        </div>
+      `;
+    }
+
+    // Detail Drawer (Level 1 + Level 2)
+    // Project page (#/p/CODE)
+    function renderDetailDrawer() { render(); }
+    const PCOLORS = ['#22c55e', '#f472b6', '#38bdf8', '#f97316', '#a78bfa', '#eab308', '#14b8a6', '#ef4444'];
+    function projColor(p) { let h = 0; for (const ch of p.code) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PCOLORS[h % PCOLORS.length]; }
+    const TCOLS = ['draft', 'queued', 'in-progress', 'unclear', 'in-review', 'done'];
+    const TCOL_LABEL = { 'draft': 'Draft · รอตรวจ', 'queued': 'ต้องทำ', 'in-progress': 'กำลังทำ', 'unclear': 'รอคุณตัดสิน', 'in-review': 'รอรีวิว PR', 'done': 'เสร็จ' };
+
+    function ticketCard(p, c) {
+      const blocked = c.status === 'queued' && isBlocked(c);
+      const acDone = c.ac.filter(x => x.done).length;
+      return `<div draggable="true" data-ticket-drag="${c.id}" onclick="openTicket('${p.id}','${c.id}')"
+        class="ticket bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 text-xs space-y-2 cursor-pointer hover:border-[var(--muted-foreground)] transition ${blocked ? 'opacity-60' : ''} ${c.flash ? 'feed-new' : ''}">
+        ${['unclear', 'draft'].includes(c.status) ? `<div>${cpill(c.status)}</div>` : ''}
+        <div class="text-[13px] leading-snug ${c.done ? 'line-through text-[var(--muted-foreground)]' : ''}">${escapeHtml(c.title)}</div>
+        ${c.status === 'in-progress' ? `<div>${stepBar(c)}</div>` : ''}
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="font-mono font-semibold">${c.ref}</span>${prioChip(c.priority)}
+          ${c.ac.length ? `<span class="text-[var(--muted-foreground)]">AC ${acDone}/${c.ac.length}</span>` : ''}
+          ${blocked ? `<span class="text-[var(--muted-foreground)]" title="รอ ${c.blockedBy.join(', ')}">⛓ ${c.blockedBy.join(', ')}</span>` : ''}
+          ${c.quotaStop ? '<span title="หยุดเพราะโควตา">⛽</span>' : ''}
+          <span class="flex-1"></span>
+          ${c.pr ? prChip(c.pr) : ''}
+          ${c.status === 'queued' && !blocked ? `<button type="button" class="btn-xs" onclick="event.stopPropagation();pickCard('${p.id}','${c.id}')" title="/pick-task ${c.ref}">▶ หยิบ</button>` : ''}
+          ${c.status === 'draft' ? `<button type="button" class="btn-xs" onclick="event.stopPropagation();approveCard('${p.id}','${c.id}')">อนุมัติ</button>` : ''}
+          ${c.by ? av(c.by, c.status === 'in-progress' && !c.quotaStop ? 'working' : null) : (c.plannedBy === 'me' ? '<span class="av" style="background:#52525b" title="คุณ">ก</span>' : '')}
+        </div>
+      </div>`;
+    }
+
+    function renderProjectPage(p) {
+      const pct = getProgress(p), color = projColor(p);
+      const ag = state.agents.filter(a => a.project === p.id);
+      const feed = state.activity.filter(e => e.project === p.id);
+      const plan = state.plans.find(pl => pl.project === p.id);
+      const tab = state.projectTab;
+      const phaseIdx = PHASES.findIndex(ph => ph.id === p.phase);
+      const running = p.tasks.filter(t => t.status === 'in-progress');
+      const selCls = 'px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs';
+      const side = (title, inner, style = '') => `<section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 text-xs space-y-2" style="${style}"><h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">${title}</h3>${inner}</section>`;
+
+      let body = '';
+      if (tab === 'tickets') {
+        const COLS = [['queued', ['queued']], ['in-progress', ['unclear', 'in-progress']], ['in-review', ['in-review']], ['done', ['done']]];
+        const drafts = p.tasks.filter(t => t.status === 'draft');
+        body = `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-start">${COLS.map(([st, sts]) => {
+          const list = sts.flatMap(x => p.tasks.filter(t => t.status === x));
+          return `<div data-ticket-drop="${st}" class="min-w-0 rounded-xl border border-[var(--border)] surface-subtle p-2.5 transition">
+            <div class="flex items-center gap-2 px-1 pb-2.5 text-[13px] font-semibold"><span class="w-2 h-2 rounded-full" style="background:${CSTATUS[st].color}"></span>${TCOL_LABEL[st]}<span class="font-normal text-[var(--muted-foreground)]">${list.length}</span></div>
+            <div class="space-y-2 min-h-[40px]">${list.map(c => ticketCard(p, c)).join('')}</div>
+            ${st === 'queued' ? `<form id="addTaskForm" class="mt-2"><input id="newTaskInput" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" class="w-full px-2.5 py-1.5 rounded-lg border border-dashed border-[var(--border)] bg-transparent text-xs focus:outline-none focus:border-[var(--primary)] focus:border-solid" /></form>` : ''}
+            ${st === 'queued' && drafts.length ? `<div class="mt-3 pt-2.5 border-t border-dashed border-[var(--border)] space-y-2">
+              <div class="flex items-center gap-2 px-1 text-xs font-semibold" style="color:var(--draft)">📋 Draft จาก OpenBot ${drafts.length}${plan ? `<button type="button" onclick="openPlanReview('${plan.id}')" class="ml-auto btn-xs">ตรวจแผน</button>` : ''}</div>
+              ${drafts.map(c => ticketCard(p, c)).join('')}</div>` : ''}
+          </div>`;
+        }).join('')}</div>`;
+      } else if (tab === 'timeline') {
+        body = `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl divide-y divide-[var(--card-border)]">
+          ${feed.map(e => { const ai = actorInfo(e.actor); return `<div class="px-4 py-3 flex gap-3 text-xs ${state.newKeys.has(e.ts + e.text) ? 'feed-new' : ''}">${ai.icon}<div class="min-w-0"><div class="text-sm">${escapeHtml(e.text)}</div><div class="text-[var(--muted-foreground)] mt-0.5">${escapeHtml(ai.name)}${ai.agent ? ' <span class="px-1 rounded border border-[var(--border)]">agent</span>' : ''} · ${ago(e.ts)}</div></div></div>`; }).join('') || '<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">ยังไม่มีความเคลื่อนไหว</div>'}
+          <form id="noteForm" class="p-3"><input id="noteInput" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" class="w-full px-3 py-2 rounded-lg border border-dashed border-[var(--border)] bg-transparent text-xs focus:outline-none focus:border-[var(--primary)] focus:border-solid" /></form>
+        </div>`;
+      } else {
+        body = ag.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${ag.map(a => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2 text-xs">
+            <div class="flex items-center gap-2.5">${av(a.kind, a.status, true)}<div class="flex-1 min-w-0"><div class="text-sm font-semibold">${escapeHtml(a.name)}</div><div class="text-[var(--muted-foreground)]">${escapeHtml(a.role || '')} · ${escapeHtml(a.host)}</div></div>
+            <span class="px-2 py-0.5 rounded-full border font-medium ${ASTATUS[a.status].cls}">${ASTATUS[a.status].label}</span></div>
+            <div>${escapeHtml(a.task || '—')}</div><div class="text-[var(--muted-foreground)]">heartbeat ${ago(a.beat)} · ส่งอัปเดตมา ${a.events} ครั้ง</div></div>`).join('')}</div>`
+          : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center text-xs text-[var(--muted-foreground)] space-y-3"><div>ยังไม่มี Agent ทำงานกับระบบนี้</div><button type="button" onclick="openConnect()" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">⚡ เชื่อมต่อ Agent</button></div>`;
+      }
+
+      return `<div class="space-y-4">
+        <a href="#/overview" class="inline-block text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">← Command Center</a>
+
+        <div class="flex flex-col lg:flex-row gap-4 lg:items-start">
+          <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white text-lg font-bold shrink-0" style="background:${color}">${escapeHtml(p.code[0])}</div>
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-2xl font-bold leading-tight">${escapeHtml(p.name)}</h1>
+              <select id="detailPhaseSelect" class="${selCls}">${PHASES.map(ph => `<option value="${escapeHtml(ph.id)}" ${p.phase === ph.id ? 'selected' : ''}>${escapeHtml(ph.label)}</option>`).join('')}</select>
+              <select id="detailHealthSelect" class="${selCls}" style="color:${healthDotColor(p.health)}">${['On Track', 'At Risk', 'Blocked'].map(h => `<option value="${h}" ${p.health === h ? 'selected' : ''}>● ${h}</option>`).join('')}</select>
+            </div>
+            <div class="text-sm text-[var(--muted-foreground)]">${escapeHtml(p.category)}</div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
+              <span><span class="font-mono font-semibold text-[var(--foreground)]">${escapeHtml(p.code)}</span></span>
+              ${p.links.repo ? `<span>📁 <code>${escapeHtml(p.links.repo)}</code></span>` : ''}
+              ${running[0] && running[0].branch ? `<span>⎇ <code>${escapeHtml(running[0].branch)}</code></span>` : ''}
+              <span>🗓 กำหนดส่ง ${formatShortDate(p.targetDate)}</span>
+              <span>🕒 ${formatUpdatedLabel(p.daysSinceUpdate)}</span>
+              ${isStale(p) ? `<span style="color:var(--warning)">⏸ นิ่ง ${p.daysSinceUpdate} วัน</span>` : ''}
+              ${p.stack.map(x => `<span class="px-1.5 rounded border border-[var(--border)]">${escapeHtml(x)}</span>`).join('')}
+            </div>
+          </div>
+          <div class="w-full lg:w-56 shrink-0 space-y-1.5">
+            <div class="flex items-end justify-between text-xs"><span class="text-[var(--muted-foreground)]">ความคืบหน้า</span><b class="text-lg leading-none tabular-nums">${pct}%</b></div>
+            <div class="w-full h-1.5 rounded-full surface-subtle overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${healthDotColor(p.health)}"></div></div>
+            <div class="text-xs text-[var(--muted-foreground)]">${bucketCount(p, 'done')}/${cardsOf(p).length} Tickets เสร็จ${bucketCount(p, 'draft') ? ` · <span style="color:var(--draft)">+${bucketCount(p, 'draft')} draft</span>` : ''}</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-[1fr,300px] gap-4">
+          <div class="min-w-0">
+            <div class="flex gap-1 border-b border-[var(--border)] mb-3.5">
+              ${[['tickets', 'Tickets', p.tasks.length], ['timeline', 'ไทม์ไลน์', feed.length], ['agents', 'Agent', ag.length]].map(([k, l, n]) => `<button type="button" onclick="state.projectTab='${k}';render()" class="px-3 py-2 text-[13px] -mb-px border-b-2 cursor-pointer ${tab === k ? 'border-[var(--accent)] text-[var(--foreground)]' : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${l} <span class="text-[var(--muted-foreground)]">${n}</span></button>`).join('')}
+            </div>
+            ${body}
+          </div>
+
+          <aside class="space-y-3">
+            ${projReqs(p).length ? `<section class="bg-[var(--card)] border rounded-xl overflow-hidden" style="border-color:color-mix(in srgb, var(--waiting) 40%, transparent)"><h3 class="px-4 pt-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider" style="color:var(--waiting)">🙋 รอคุณ ${projReqs(p).length}</h3>${projReqs(p).map(todoRow).join('')}</section>` : ''}
+            ${p.blocker ? side('<span style="color:var(--error)">ติดปัญหา</span>', `<div>${escapeHtml(p.blocker)}</div><button type="button" class="btn-xs" onclick="clearBlocker('${p.id}')">✓ แก้แล้ว</button>`, 'border-color:color-mix(in srgb, var(--error) 40%, transparent)') : ''}
+            ${plan ? `<button type="button" onclick="openPlanReview('${plan.id}')" class="w-full text-left px-4 py-3 rounded-xl border text-xs font-medium cursor-pointer badge-draft">📋 แผนจาก ${escapeHtml((A(plan.agent) || {}).name || 'Agent')} รอตรวจ ${bucketCount(p, 'draft')} Tickets ›</button>` : ''}
+            ${side('ขั้นถัดไป', `<div id="nextFocusEdit" contenteditable="true" spellcheck="false" class="text-sm outline-none">${escapeHtml(p.nextMilestone)}</div><div class="text-[var(--muted-foreground)]">คลิกเพื่อแก้ · Agent อ่านค่านี้ตอนเริ่มงาน</div>`)}
+            ${side('Milestones', PHASES.slice(0, 5).map((ph, i) => { const done = i < phaseIdx || p.phase === 'Deployed / Live'; const cur = i === phaseIdx; return `<button type="button" onclick="setPhase('${p.id}',${i})" class="w-full flex items-center gap-2.5 py-1 text-left cursor-pointer">
+                <span class="w-4 h-4 rounded-[5px] border flex items-center justify-center text-[10px] shrink-0" style="${done ? 'background:var(--success);border-color:var(--success);color:#fff' : cur ? 'border-color:var(--info)' : 'border-color:var(--border)'}">${done ? '✓' : cur ? '<span class="w-1.5 h-1.5 rounded-full" style="background:var(--info)"></span>' : ''}</span>
+                <span class="text-[13px] ${done ? 'line-through text-[var(--muted-foreground)]' : cur ? 'font-semibold' : ''}">${escapeHtml(ph.label)}</span></button>`; }).join(''))}
+            ${side('Git', `<dl class="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1.5">
+                <dt class="text-[var(--muted-foreground)]">Branch ที่ทำอยู่</dt><dd class="min-w-0">${running.map(t => `<div class="truncate font-mono">${escapeHtml(t.branch || '—')}</div>`).join('') || '—'}</dd>
+                <dt class="text-[var(--muted-foreground)]">Worktree</dt><dd>${p.tasks.filter(t => t.worktree && !t.done).length} อัน</dd>
+                <dt class="text-[var(--muted-foreground)]">PR ที่เปิด</dt><dd>${p.tasks.filter(t => t.pr && t.pr.state !== 'MERGED').map(t => prChip(t.pr)).join(' ') || '0'}</dd>
+                <dt class="text-[var(--muted-foreground)]">Merged</dt><dd>${p.tasks.filter(t => t.pr && t.pr.state === 'MERGED').length}</dd>
+                <dt class="text-[var(--muted-foreground)]">ซิงก์ล่าสุด</dt><dd>2 นาทีที่แล้ว</dd></dl>`)}
+          </aside>
+        </div>
+      </div>`;
+    }
+
+    function bindProjectPage(p) {
+      const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+      on('detailPhaseSelect', 'change', e => { p.phase = e.target.value; p.daysSinceUpdate = 0; addLog(p, `วันนี้: เปลี่ยนเฟสเป็น ${p.phase}`); showToast(`อัปเดตเฟสของ ${p.code} เป็น ${p.phase}`); render(); });
+      on('detailHealthSelect', 'change', e => { p.health = e.target.value; p.daysSinceUpdate = 0; addLog(p, `วันนี้: เปลี่ยนสถานะสุขภาพเป็น ${p.health}`); showToast(`อัปเดตสุขภาพของ ${p.code} เป็น ${p.health}`); render(); });
+      on('nextFocusEdit', 'blur', e => { const v = e.target.innerText.trim(); if (v && v !== p.nextMilestone) { p.nextMilestone = v; p.daysSinceUpdate = 0; addLog(p, 'วันนี้: อัปเดตขั้นถัดไป'); showToast('บันทึกขั้นถัดไปแล้ว'); render(); } });
+      on('addTaskForm', 'submit', e => {
+        e.preventDefault();
+        const title = document.getElementById('newTaskInput').value.trim();
+        if (!title) return;
+        p.tasks.push({ id: 't_' + Date.now(), title, status: 'queued', plannedBy: 'me', flash: true });
+        normalizeCards(p);
+        p.daysSinceUpdate = 0;
+        addLog(p, `วันนี้: เพิ่ม Ticket ${p.tasks[p.tasks.length - 1].ref} "${title}" เข้าคิว`);
+        render();
+        setTimeout(() => { const i = document.getElementById('newTaskInput'); if (i) i.focus(); }, 0);
+      });
+      on('noteForm', 'submit', e => {
+        e.preventDefault();
+        const v = document.getElementById('noteInput').value.trim(); if (!v) return;
+        p.daysSinceUpdate = 0; addLog(p, v); render();
+      });
+      // drag & drop tickets between columns
+      let dragId = null;
+      document.querySelectorAll('[data-ticket-drag]').forEach(el => {
+        el.addEventListener('dragstart', e => { dragId = el.dataset.ticketDrag; state.dragProjectId = p.id; el.style.opacity = '.4'; e.dataTransfer.effectAllowed = 'move'; });
+        el.addEventListener('dragend', () => { el.style.opacity = ''; state.dragProjectId = null; });
+      });
+      document.querySelectorAll('[data-ticket-drop]').forEach(col => {
+        col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('drag-over'); });
+        col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+        col.addEventListener('drop', e => {
+          e.preventDefault(); col.classList.remove('drag-over');
+          const c = p.tasks.find(t => t.id === dragId); const st = col.dataset.ticketDrop;
+          state.dragProjectId = null;
+          if (!c || c.status === st) return;
+          if (st === 'in-progress' && c.status === 'queued') { if (isBlocked(c)) { showToast(`${c.ref} ยังถูกบล็อกอยู่`); return; } startCard(p, c, freeImplementer(), false); }
+          else { setCard(p, c, st); if (st === 'done' && c.pr) c.pr.state = 'MERGED'; addLog(p, `ย้าย ${c.ref} → ${TCOL_LABEL[st]}`); }
+          c.flash = true; cleanupPlans(); render(); c.flash = false;
+        });
+      });
+    }
+    function clearBlocker(pid) { const p = P(pid); p.blocker = ''; if (p.health === 'Blocked') p.health = 'On Track'; p.daysSinceUpdate = 0; addLog(p, 'วันนี้: เคลียร์ Blocker ออกแล้ว'); showToast(`${p.code} กลับมาเป็น On Track`); render(); }
+    function setPhase(pid, i) { const p = P(pid); p.phase = PHASES[i].id; p.daysSinceUpdate = 0; addLog(p, `วันนี้: เปลี่ยนเฟสเป็น ${p.phase}`); render(); }
+
+    // ticket detail modal
+    function openTicket(pid, cid) { state.openTicket = { pid, cid }; renderTicketModal(); }
+    function renderTicketModal() {
+      const t = state.openTicket; if (!t) return;
+      const p = P(t.pid), c = p && p.tasks.find(x => x.id === t.cid);
+      if (!c) { closeModal(); return; }
+      const box = document.getElementById('modalBox');
+      box.className = 'w-full max-w-xl bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden';
+      box.innerHTML = `
+        <div class="px-5 py-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex items-center gap-2 flex-wrap text-xs">${cpill(c.status)}${prioChip(c.priority)}<span class="font-mono font-semibold">${c.ref}</span><span class="text-[var(--muted-foreground)]">· ${escapeHtml(p.code)}</span>${c.pr ? prChip(c.pr) : ''}</div>
+            <h2 class="text-base font-semibold leading-snug">${escapeHtml(c.title)}</h2>
+          </div>
+          <button type="button" onclick="closeModal()" class="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">✕</button>
+        </div>
+        <div class="p-5 max-h-[65vh] overflow-y-auto text-xs space-y-3">${ticketBody(p, c)}</div>`;
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+    }
+
+    function routeFromHash() {
+      const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+      if (h.startsWith('p/')) {
+        const p = state.projects.find(x => x.code === h.slice(2));
+        if (p) { if (state.selectedProjectId !== p.id) { state.ticketFilter = 'all'; state.projectTab = 'tickets'; } state.activeView = 'project'; state.selectedProjectId = p.id; return; }
+      }
+      const v = VIEWS.find(x => x.id === h);
+      if (v) state.activeView = v.id;
+      else if (state.activeView === 'project') state.activeView = 'overview';
+      state.selectedProjectId = null;
+    }
+    function syncHash() {
+      const p = P(state.selectedProjectId);
+      const want = state.activeView === 'project' && p ? '#/p/' + encodeURIComponent(p.code) : '#/' + state.activeView;
+      if (location.hash !== want) history.replaceState(null, '', want);
+    }
+
+    // Bind dynamic handlers inside #mainView
+    function bindMainViewEvents() {
+      document.querySelectorAll('[data-open-project]').forEach(el => {
+        el.addEventListener('click', e => {
+          if (e.target.closest('button')) return;
+          openProject(el.dataset.openProject);
+        });
+      });
+
+      // Kanban move phase buttons
+      document.querySelectorAll('[data-move-phase]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const p = state.projects.find(item => item.id === btn.dataset.movePhase);
+          if (!p) return;
+          const curIdx = PHASES.findIndex(ph => ph.id === p.phase);
+          const nextIdx = curIdx + Number(btn.dataset.dir);
+          if (nextIdx >= 0 && nextIdx < PHASES.length) {
+            p.phase = PHASES[nextIdx].id;
+            p.daysSinceUpdate = 0;
+            addLog(p, `วันนี้: ย้ายเฟสเป็น ${p.phase}`);
+            showToast(`ย้าย ${p.code} ไปเฟส ${p.phase}`);
+            render();
+          }
+        });
+      });
+
+      // Drag & Drop for Kanban
+      document.querySelectorAll('[data-drag-id]').forEach(card => {
+        card.addEventListener('dragstart', e => {
+          state.dragProjectId = card.dataset.dragId;
+          e.dataTransfer.effectAllowed = 'move';
+        });
+      });
+
+      document.querySelectorAll('[data-drop-phase]').forEach(col => {
+        col.addEventListener('dragover', e => {
+          e.preventDefault();
+          col.classList.add('drag-over');
+        });
+        col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+        col.addEventListener('drop', e => {
+          e.preventDefault();
+          col.classList.remove('drag-over');
+          const targetPhase = col.dataset.dropPhase;
+          const p = state.projects.find(item => item.id === state.dragProjectId);
+          if (p && p.phase !== targetPhase) {
+            p.phase = targetPhase;
+            p.daysSinceUpdate = 0;
+            addLog(p, `วันนี้: ย้ายเฟสเป็น ${targetPhase}`);
+            showToast(`ย้าย ${p.code} ไปเฟส ${targetPhase}`);
+            render();
+          }
+          state.dragProjectId = null;
+        });
+      });
+
+      // Attention quick actions
+      document.querySelectorAll('[data-quick-checkin]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = state.projects.find(item => item.id === btn.dataset.quickCheckin);
+          if (!p) return;
+          p.daysSinceUpdate = 0;
+          addLog(p, 'วันนี้: บันทึก Check-in สถานะล่าสุดแล้ว');
+          showToast(`บันทึก Check-in ของ ${p.code} แล้ว`);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-quick-resolve]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = state.projects.find(item => item.id === btn.dataset.quickResolve);
+          if (!p) return;
+          p.health = 'On Track';
+          p.blocker = '';
+          p.daysSinceUpdate = 0;
+          addLog(p, 'วันนี้: ปลดล็อกปัญหา ปรับสถานะเป็น On Track');
+          showToast(`${p.code} กลับมาเป็น On Track แล้ว`);
+          render();
+        });
+      });
+    }
+
+    function syncFilterInputs() {
+      document.getElementById('phaseFilter').value = state.phaseFilter;
+      document.getElementById('healthFilter').value = state.healthFilter;
+      document.getElementById('staleOnlyFilter').checked = state.staleOnly;
+      document.getElementById('searchInput').value = state.search;
+    }
+
+    function render() {
+      renderKPIs();
+      renderTabs();
+      const filtered = getFilteredProjects();
+      const main = document.getElementById('mainView');
+
+      if (state.activeView === 'overview') main.innerHTML = renderOverview(filtered);
+      else if (state.activeView === 'kanban') main.innerHTML = renderKanban(filtered);
+      else if (state.activeView === 'attention') main.innerHTML = renderAttention(filtered);
+      else if (state.activeView === 'roadmap') main.innerHTML = renderRoadmap(filtered);
+      else if (state.activeView === 'inbox') main.innerHTML = renderInbox();
+      else if (state.activeView === 'queue') main.innerHTML = renderQueue();
+      else if (state.activeView === 'project') { const pp = P(state.selectedProjectId); main.innerHTML = pp ? renderProjectPage(pp) : renderEmptyState(); if (pp) bindProjectPage(pp); }
+      else if (state.activeView === 'activity') main.innerHTML = renderActivity();
+      else if (state.activeView === 'agents') main.innerHTML = renderAgents();
+      document.getElementById('kpiStrip').style.display = state.activeView === 'project' ? 'none' : '';
+      syncHash();
+
+      if (state.openTicket) renderTicketModal();
+      renderPlanBanner();
+      if (state.activeView === 'project') document.getElementById('planBanner').innerHTML = '';
+      bindMainViewEvents();
+      state.newKeys.clear();
+    }
+
+    // Initialize static selects & global listeners
+    function init() {
+      const phaseFilter = document.getElementById('phaseFilter');
+      const modalPhase = document.getElementById('modalPhaseSelect');
+      PHASES.forEach(ph => {
+        const opt1 = document.createElement('option');
+        opt1.value = ph.id;
+        opt1.textContent = ph.label;
+        phaseFilter.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = ph.id;
+        opt2.textContent = ph.label;
+        if (ph.id === 'In Development') opt2.selected = true;
+        modalPhase.appendChild(opt2);
+      });
+
+      document.getElementById('searchInput').addEventListener('input', e => {
+        state.search = e.target.value;
+        render();
+      });
+
+      phaseFilter.addEventListener('change', e => {
+        state.phaseFilter = e.target.value;
+        render();
+      });
+
+      document.getElementById('healthFilter').addEventListener('change', e => {
+        state.healthFilter = e.target.value;
+        render();
+      });
+
+      document.getElementById('staleOnlyFilter').addEventListener('change', e => {
+        state.staleOnly = e.target.checked;
+        render();
+      });
+
+      document.getElementById('toggleFiltersBtn').addEventListener('click', () => {
+        const row = document.getElementById('filterRow');
+        row.classList.toggle('hidden');
+        row.classList.toggle('flex');
+      });
+
+      document.querySelectorAll('.layout-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.overviewLayout = btn.dataset.layout;
+          render();
+        });
+      });
+
+
+
+      // Add Modal
+      const addBackdrop = document.getElementById('addModalBackdrop');
+      document.getElementById('openAddModalBtn').addEventListener('click', () => addBackdrop.classList.remove('hidden'));
+      document.getElementById('closeAddModalBtn').addEventListener('click', () => addBackdrop.classList.add('hidden'));
+      document.getElementById('cancelAddModalBtn').addEventListener('click', () => addBackdrop.classList.add('hidden'));
+      addBackdrop.addEventListener('click', e => {
+        if (e.target === addBackdrop) addBackdrop.classList.add('hidden');
+      });
+
+      document.getElementById('addProjectForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const stackRaw = String(fd.get('stack') || '').trim();
+        const newProj = {
+          id: 'p_' + Date.now(),
+          code: String(fd.get('code') || 'NEW').trim().toUpperCase(),
+          name: String(fd.get('name') || '').trim(),
+          category: 'Custom System',
+          phase: String(fd.get('phase') || 'Idea / Scoping'),
+          health: String(fd.get('health') || 'On Track'),
+          nextMilestone: String(fd.get('nextMilestone') || '').trim(),
+          blocker: String(fd.get('blocker') || '').trim(),
+          startDate: '2026-12-16',
+          targetDate: String(fd.get('targetDate') || '2027-01-30'),
+          daysSinceUpdate: 0,
+          stack: stackRaw ? stackRaw.split(',').map(s => s.trim()).filter(Boolean) : ['Web App'],
+          links: { repo: '', staging: '', prod: '' },
+          tasks: [
+            { id: 'nt1_' + Date.now(), title: 'สรุปขอบเขตและออกแบบโครงสร้างระบบ', done: false },
+            { id: 'nt2_' + Date.now(), title: 'พัฒนา MVP และทดสอบรอบแรก', done: false }
+          ],
+          logs: ['วันนี้: เพิ่มโปรเจกต์ใหม่เข้าบอร์ด']
+        };
+        normalizeCards(newProj);
+        state.projects.unshift(newProj);
+        addBackdrop.classList.add('hidden');
+        e.target.reset();
+        showToast(`เพิ่มระบบ ${newProj.code} เข้าบอร์ดแล้ว`);
+        render();
+      });
+
+      document.getElementById('openConnectBtn').addEventListener('click', openConnect);
+      document.getElementById('themeBtn').addEventListener('click', () => {
+        const el = document.documentElement;
+        el.dataset.theme = el.dataset.theme === 'dark' ? '' : 'dark';
+      });
+      document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+      window.addEventListener('hashchange', () => { routeFromHash(); render(); window.scrollTo({ top: 0 }); });
+      routeFromHash();
+      document.getElementById('liveBtn').addEventListener('click', () => {
+        state.live = !state.live;
+        const dot = document.getElementById('liveDot');
+        dot.classList.toggle('live-on', state.live);
+        dot.style.background = state.live ? 'var(--success)' : 'var(--muted-foreground)';
+        document.getElementById('liveTxt').textContent = state.live ? 'Live · จำลอง Agent' : 'หยุดจำลอง';
+      });
+      setInterval(simulate, 7000);
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state.projects = buildProjects();
+        state.plans = structuredClone(INITIAL_PLANS);
+        state.planPoolUsed = new Set();
+        state.expandedCard = null;
+        planSel = {};
+        state.agents = structuredClone(INITIAL_AGENTS);
+        state.requests = structuredClone(INITIAL_REQUESTS);
+        state.resolved = structuredClone(INITIAL_RESOLVED);
+        seedActivity();
+        state.selectedProjectId = null;
+        state.search = '';
+        state.phaseFilter = 'ALL';
+        state.healthFilter = 'ALL';
+        state.staleOnly = false;
+        syncFilterInputs();
+        renderDetailDrawer();
+        render();
+        showToast('รีเซ็ตข้อมูลตัวอย่างแล้ว');
+      });
+
+      seedActivity();
+      render();
+    }
+
+    init();
+  </script>
+</body>
+</html>

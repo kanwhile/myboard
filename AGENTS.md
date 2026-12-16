@@ -1,0 +1,25 @@
+# myboard — Dev Command Center
+
+บอร์ดกลางติดตามระบบที่กำลังพัฒนา และเป็น tracker ของคิวงาน Agent (OpenBot วางแผน → Claude Code / OpenCode ลงมือผ่าน `/run-task-queue` + `/pick-task`)
+
+- Spec: `.scratch/dev-command-center/spec.md`
+- Mockup อ้างอิง: `board.html` (layout + flow ปัจจุบัน) · `mockup.html` (เวอร์ชันแรก)
+- Design tokens: `DESIGN.md`
+- การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว)
+- Tickets: `.scratch/dev-command-center/issues/01…14` — 01 (walking skeleton) เสร็จแล้ว; ทำต่อตาม Blocked by ในแต่ละไฟล์
+- รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck`
+- โครง: Board Core `src/core/` (กฎโดเมนทั้งหมด) · REST `src/http/rest.ts` (ตัวแปลงบาง ๆ) · หน้าเว็บ `public/` · test ผ่าน HTTP เท่านั้น `test/`
+
+## Agent skills
+
+### Issue tracker
+
+Issues และ spec เก็บเป็นไฟล์ markdown ใน `.scratch/<feature>/` ของ repo นี้. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+ใช้ label ชุดมาตรฐาน 5 บทบาท (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix) บันทึกเป็นบรรทัด `Status:`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` ที่ root. See `docs/agents/domain.md`.
