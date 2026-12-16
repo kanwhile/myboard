@@ -22,6 +22,8 @@ export function agentRoutes(desk: AgentDesk) {
     },
     "/api/agents/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ agent: desk.getAgent(req.params.id) })),
+      PATCH: (req: IdRequest) =>
+        handle(async () => Response.json({ agent: desk.updateAgent(req.params.id, await readJson(req)) })),
       DELETE: (req: IdRequest) =>
         handle(() => {
           desk.revokeAgent(req.params.id);

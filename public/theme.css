@@ -9,6 +9,7 @@
   --color-notion-blue: #0075de;
   --color-paper-warmth: #f6f5f4;
   --color-sky-tint: #e6f3fe;
+  --color-marigold: #ffb110;
 
   /* Board tokens used by hand-written layout CSS (app.css) */
   --background: var(--color-paper-warmth);
@@ -27,6 +28,12 @@
   --draft: #6940a5;
   --pill-draft-bg: #ece6fb;
   --pill-draft-fg: #4b2a9a;
+  /* Accent feature card (DESIGN.md): the "OpenBot ส่งแผน" bar */
+  --plan-bar-bg: var(--color-marigold);
+  --plan-bar-fg: #000000;
+  --plan-bar-muted: rgba(0, 0, 0, 0.65);
+  --plan-bar-btn-bg: #ffffff;
+  --plan-bar-btn-fg: #000000;
 
   --radius-cards: 12px;
   --radius-buttons: 8px;
@@ -144,6 +151,11 @@
   --draft: #a78bfa;
   --pill-draft-bg: color-mix(in srgb, var(--draft) 18%, transparent);
   --pill-draft-fg: var(--draft);
+  --plan-bar-bg: #3a2a05;
+  --plan-bar-fg: #ffd37a;
+  --plan-bar-muted: #e8c57a;
+  --plan-bar-btn-bg: #ffd37a;
+  --plan-bar-btn-fg: #1a1203;
 
   --wa-color-overlay-modal: rgba(0, 0, 0, 0.6);
   --wa-shadow-l: 0 4px 12px rgba(0, 0, 0, 0.4);

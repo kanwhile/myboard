@@ -24,6 +24,8 @@ export type OverviewContext = {
   blockingTodo(code: string): string | null;
   /** Re-read ระบบ and Attention after a write (live updates also arrive). */
   reload(): void;
+  /** Shown above the numbers on the Command Center view only (the "OpenBot ส่งแผน" bars, ticket 05). */
+  banner(): string;
 };
 
 type Layout = "cards" | "table";
@@ -79,6 +81,7 @@ function withControls(view: ViewId, body: (projects: Project[]) => string): stri
   }
   return `
     <div class="stack" data-overview="${view}">
+      ${view === "overview" ? ctx.banner() : ""}
       ${renderKpis()}
       ${renderFilterBar(view)}
       <div data-overview-results>${body(filtered())}</div>

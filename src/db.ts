@@ -116,6 +116,21 @@ const MIGRATIONS: string[] = [
    ALTER TABLE tickets ADD COLUMN pr_number INTEGER;
    ALTER TABLE tickets ADD COLUMN pr_state TEXT;
    ALTER TABLE tickets ADD COLUMN pr_url TEXT NOT NULL DEFAULT ''`,
+  // แผน (Plan) from a planner Agent. 'closed' is never stored: a pending plan with no draft left is closed.
+  `CREATE TABLE plans (
+     id           INTEGER PRIMARY KEY,
+     project_code TEXT NOT NULL,
+     agent_id     TEXT REFERENCES agents(id),
+     title        TEXT NOT NULL,
+     note         TEXT NOT NULL DEFAULT '',
+     status       TEXT NOT NULL DEFAULT 'pending',
+     feedback     TEXT NOT NULL DEFAULT '',
+     new_project  INTEGER NOT NULL DEFAULT 0,
+     created_at   TEXT NOT NULL,
+     updated_at   TEXT NOT NULL
+   );
+   ALTER TABLE tickets ADD COLUMN plan_id INTEGER REFERENCES plans(id);
+   ALTER TABLE tickets ADD COLUMN plan_order INTEGER`,
   // pick-task's write-back (ticket 07): sections under a heading, and the quota stop flag.
   `CREATE TABLE ticket_sections (
      id        INTEGER PRIMARY KEY,

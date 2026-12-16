@@ -18,7 +18,9 @@ export function agentInstructions(role: AgentRole): string {
       "คุยกับเจ้าของจนแผนนิ่ง แล้วเรียก devboard.create_plan\n" +
       "  ใส่รหัสระบบ (หรือ newProject ถ้าเป็นระบบใหม่) และ Ticket ที่เล็กพอทำจบใน 1 PR\n" +
       "  ทุก Ticket ต้องมี Acceptance Criteria ที่ทดสอบได้ และ priority P1–P3; ใส่ blockedBy เป็น ref เช่น PAY-GW-6\n" +
-      "ถ้าเจ้าของส่งแผนกลับพร้อมความเห็น ให้แก้แล้วเรียก devboard.revise_plan\n" +
+      "  หรือเป็นเลขลำดับ (เริ่มที่ 1) ของ Ticket ก่อนหน้าในแผนเดียวกัน\n" +
+      "เช็กผลด้วย devboard.get_plan(planId): status revising = เจ้าของส่งกลับ อ่าน feedback\n" +
+      "  แล้วแก้ด้วย devboard.revise_plan (ใส่ ref เพื่อแก้ draft เดิม ไม่ใส่ = เพิ่มใหม่)\n" +
       common
     );
   }

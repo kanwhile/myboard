@@ -25,6 +25,7 @@ import {
   resyncInbox,
 } from "./inbox.ts";
 import { initOverview, overviewViews } from "./overview.ts";
+import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, stepBar } from "./queue.ts";
 import { codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
@@ -270,6 +271,7 @@ function renderProjectPage(code: string): string {
     <div class="project-page">
       ${back}
       ${renderProjectHead(p)}
+      ${renderPlanBars(p.code)}
       <div class="project-layout">
         <wa-tab-group class="min-w-0 page-tabs" active="${page.tab}" aria-label="ส่วนของหน้าระบบ" without-scroll-controls>
           <wa-tab slot="nav" panel="tickets">Tickets<span class="muted count">${page.tickets.length}</span></wa-tab>
@@ -338,7 +340,7 @@ function renderTicketBoard(tickets: Ticket[]) {
                 ? `<form class="inline-add" data-add-ticket>
                      <wa-input name="title" size="s" class="sr-label dashed" label="เพิ่ม Ticket" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" autocomplete="off"></wa-input>
                    </form>
-                   ${drafts.length ? `<div class="draft-list"><div class="draft-text small">Draft รอตรวจ ${drafts.length}</div>${drafts.map(renderTicketCard).join("")}</div>` : ""}`
+                   ${drafts.length ? `<div class="draft-list"><div class="draft-text small">Draft รอตรวจ ${drafts.length}</div>${drafts.map((t) => `<div class="draft-item">${renderTicketCard(t)}${draftApproveButton(t)}</div>`).join("")}</div>` : ""}`
                 : ""
             }
           </section>`;
@@ -839,6 +841,7 @@ initOverview({
   projects: () => state.projects,
   loadError: () => state.loadError,
   card: renderProjectCard,
+  banner: () => renderPlanBars(),
   attention: attentionItems,
   inbox: inboxSummary,
   blockingTodo,
@@ -857,6 +860,7 @@ initQueue({
     if (state.page?.code === ticket.project) loadProjectPage(ticket.project);
   },
 });
+initPlans({ liveRender });
 connectLive({
   change(change) {
     if (change.toast) toast(change.toast);
@@ -868,6 +872,7 @@ connectLive({
     onAgentChange(change);
     onInboxChange(change);
     onQueueChange(change);
+    onPlanChange(change);
   },
   resync() {
     if (state.page) loadProjectPage(state.page.code, true);
@@ -875,6 +880,7 @@ connectLive({
     resyncAgents();
     resyncInbox();
     resyncQueue();
+    resyncPlans();
   },
   status: setLive,
 });

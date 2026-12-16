@@ -158,6 +158,20 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     return { agent: agentChanged(row.id), token };
   }
 
+  /**
+   * The owner sets how the board wakes an Agent (ticket 09): an argv prefix
+   * such as ["openbot-cli", "run", "<agent>"], or null so it checks by itself.
+   */
+  function updateAgent(id: string, input: Record<string, unknown>): Agent {
+    const row = findRow(id);
+    const extra = Object.keys(input).filter((k) => k !== "dispatch");
+    if (extra.length) throw new BoardError("invalid", `แก้ได้เฉพาะ dispatch (ไม่รับ ${extra.join(", ")})`);
+    if (!("dispatch" in input)) return toAgent(row);
+    const dispatch = optionalDispatch(input.dispatch);
+    db.query("UPDATE agents SET dispatch = ? WHERE id = ?").run(dispatch && JSON.stringify(dispatch), row.id);
+    return agentChanged(row.id);
+  }
+
   /** Revoke an Agent: its token stops working and it leaves the Agents page. Its Activity stays. */
   function revokeAgent(id: string): void {
     const row = findRow(id);
@@ -254,6 +268,14 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     return insertActivity(actor, project, null, requireText(input.text, "text", MAX_TEXT));
   }
 
+  /**
+   * The board logs what it did for an Agent (e.g. waking it, ticket 09). The
+   * owner's action caused it, so it is the owner's line, tied to the Agent.
+   */
+  function recordWake(agentId: string, project: string | null, text: string): ActivityEntry {
+    return insertActivity("me", project, agentId, text.slice(0, MAX_TEXT));
+  }
+
   function insertActivity(actor: ActivityActor, project: string | null, agentId: string | null, text: string) {
     const result = db
       .query("INSERT INTO activity (at, project_code, actor, agent_id, text) VALUES (?, ?, ?, ?, ?)")
@@ -309,6 +331,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     listAgents,
     getAgent,
     connectAgent,
+    updateAgent,
     rotateToken,
     revokeAgent,
     authenticate,
@@ -318,6 +341,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     logProgress,
     setHealth,
     recordActivity,
+    recordWake,
     listActivity,
   };
 }

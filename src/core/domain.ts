@@ -112,6 +112,8 @@ export type Ticket = {
   blocked: boolean;
   status: TicketStatus;
   plannedBy: string;
+  /** แผน (Plan) the Ticket came from, or null for one added by hand. */
+  planId: number | null;
   /** ผู้ทำ — who is working on the Ticket. */
   by: string;
   /** Reported by pick-task while it works; "" until reported. */

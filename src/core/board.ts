@@ -250,7 +250,7 @@ export function createBoard(
   }
 
   /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
-  function ticketChanged(type: "ticket.created" | "ticket.updated", ticket: Ticket): Ticket {
+  function ticketChanged(type: "ticket.created" | "ticket.updated" | "ticket.deleted", ticket: Ticket): Ticket {
     changes.publish({ type, project: ticket.project, data: ticket });
     changes.publish({ type: "project.updated", project: ticket.project, data: getProject(ticket.project) });
     return ticket;
@@ -276,6 +276,8 @@ export function createBoard(
       ticketChanged("ticket.updated", tickets.appendSection(...args)),
     setTicketQuotaStop: (...args: Parameters<typeof tickets.setQuotaStop>) =>
       ticketChanged("ticket.updated", tickets.setQuotaStop(...args)),
+    deleteDraftTicket: (...args: Parameters<typeof tickets.deleteDraft>) =>
+      ticketChanged("ticket.deleted", tickets.deleteDraft(...args)),
     changes,
   };
 }

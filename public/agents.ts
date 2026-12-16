@@ -224,9 +224,16 @@ function renderAgentCard(a: Agent): string {
         <dt>Heartbeat</dt><dd>${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</dd>
         <dt>สิทธิ์</dt><dd>${esc(SCOPES[a.scope])}</dd>
         <dt>อัปเดตที่ส่งมา</dt><dd>${a.events} ครั้ง</dd>
+        <dt>ช่องทางปลุก</dt><dd>${
+          a.dispatch
+            ? `<code class="mono small">${esc(a.dispatch.join(" "))}</code>`
+            : '<span class="muted">— ไม่มี (Agent เช็กเองด้วย get_request)</span>'
+        }</dd>
       </dl>
       <div class="agent-actions">
         <wa-button size="s" appearance="outlined" data-agent-history="${esc(a.id)}">ดูความเคลื่อนไหว</wa-button>
+        <wa-button size="s" appearance="outlined" data-agent-dispatch="${esc(a.id)}">${a.dispatch ? "แก้ช่องทางปลุก" : "ตั้งช่องทางปลุก"}</wa-button>
+        ${a.dispatch ? `<wa-button size="s" appearance="outlined" data-agent-dispatch-off="${esc(a.id)}">ปิดการปลุก</wa-button>` : ""}
         <wa-button size="s" appearance="outlined" data-agent-rotate="${esc(a.id)}">Rotate token</wa-button>
         <wa-button size="s" appearance="outlined" variant="danger" class="push-end" data-agent-revoke="${esc(a.id)}">Revoke</wa-button>
       </div>
@@ -420,6 +427,40 @@ async function rotate(id: string) {
   }
 }
 
+/**
+ * Set how the board wakes this Agent: a command such as `openbot-cli run devboard`;
+ * the board appends `<ข้อความ> --id <key>`. Words are split on spaces (no quoting).
+ */
+async function editDispatch(id: string) {
+  const agent = state.agents.find((a) => a.id === id);
+  if (!agent) return;
+  const current = agent.dispatch?.join(" ");
+  const typed = await ask(`ช่องทางปลุก ${agent.name}`, {
+    confirmLabel: "บันทึก",
+    input: { label: "คำสั่ง (บอร์ดต่อท้ายด้วย <ข้อความ> --id <key>)", placeholder: current ?? "openbot-cli run devboard" },
+  });
+  if (typed === null) return;
+  await saveDispatch(agent, typed.split(/\s+/).filter(Boolean));
+}
+
+async function clearDispatch(id: string) {
+  const agent = state.agents.find((a) => a.id === id);
+  if (!agent) return;
+  const ok = await ask(`ปิดการปลุก ${agent.name}? Agent จะต้องเช็ก get_request เอง`, { confirmLabel: "ปิดการปลุก" });
+  if (ok === null) return;
+  await saveDispatch(agent, null);
+}
+
+async function saveDispatch(agent: Agent, dispatch: string[] | null) {
+  try {
+    await api(`/api/agents/${agent.id}`, { method: "PATCH", body: { dispatch } });
+    ctx.toast(dispatch ? `ตั้งช่องทางปลุก ${agent.name} แล้ว` : `ปิดการปลุก ${agent.name} แล้ว`);
+  } catch (err) {
+    ctx.toast(err instanceof Error ? err.message : String(err));
+  }
+  refresh();
+}
+
 async function revoke(id: string) {
   const agent = state.agents.find((a) => a.id === id);
   if (!agent) return;
@@ -494,13 +535,15 @@ function heartbeatCurl(token: string) {
 
 function onClick(e: MouseEvent) {
   const t = (e.target as HTMLElement).closest<HTMLElement>(
-    "[data-agent-connect],[data-agent-rotate],[data-agent-revoke],[data-agent-history],[data-activity-actor]," +
+    "[data-agent-connect],[data-agent-rotate],[data-agent-dispatch],[data-agent-dispatch-off],[data-agent-revoke],[data-agent-history],[data-activity-actor]," +
       "[data-connect-close],[data-connect-kind],[data-connect-create],[data-connect-test],[data-connect-back]",
   );
   if (!t) return;
   const d = t.dataset;
   if (d.agentConnect !== undefined) openConnect();
   else if (d.agentRotate) rotate(d.agentRotate);
+  else if (d.agentDispatch) editDispatch(d.agentDispatch);
+  else if (d.agentDispatchOff) clearDispatch(d.agentDispatchOff);
   else if (d.agentRevoke) revoke(d.agentRevoke);
   else if (d.agentHistory) {
     state.actor = "agent";
