@@ -18,6 +18,7 @@ import {
   type TicketStatus,
   type TicketSummary,
 } from "./domain.ts";
+import { attachmentsOf } from "./attachments.ts";
 
 /**
  * Ticket rules for Board Core: refs, fields, status changes and the
@@ -126,6 +127,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       step: row.step,
       pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
       sections,
+      attachments: attachmentsOf(db, row.id),
       quotaStop: row.quota_stop_at ? { at: row.quota_stop_at, note: quotaNote } : null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -354,6 +356,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       const row = requireRow(ref);
       db.query("DELETE FROM ticket_events WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_sections WHERE ticket_id = ?").run(row.id);
+      db.query("DELETE FROM ticket_attachments WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM tickets WHERE id = ?").run(row.id);
       const project = projectRow(ticket.project);
       touchProject(project.id, now().toISOString());

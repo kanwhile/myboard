@@ -17,6 +17,8 @@ import type { Agent } from "./agent-domain.ts";
 import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
+import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
+import { MAX_ATTACHMENT_BYTES } from "./domain.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
@@ -274,6 +276,40 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     }
   });
 
+  /**
+   * `get_card_attachment`: one image of the Ticket, with its bytes, so the Agent
+   * can look at it. An attachment of another Ticket counts as not found.
+   */
+  function getCardAttachment(ref: unknown, id: unknown) {
+    return board.readTicketAttachment(requireRef(ref), id);
+  }
+
+  /**
+   * `attach_card_file`: the Agent attaches a file under its own name — an
+   * image as base64 `data` (e.g. a screenshot from verify), or a .md / .html
+   * as `text` (or base64 `data`); a text file needs a filename for its type.
+   * Removing one is the owner's.
+   */
+  function attachCardFile(agentId: string, ref: unknown, input: { data?: unknown; text?: unknown; filename?: unknown }) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const card = board.getTicket(requireRef(ref));
+    const hasData = input.data !== undefined && input.data !== null;
+    const hasText = input.text !== undefined && input.text !== null;
+    if (hasData === hasText) throw new BoardError("invalid", "ส่ง data (base64) หรือ text อย่างใดอย่างหนึ่ง");
+    let bytes: Uint8Array;
+    if (hasText) {
+      if (typeof input.text !== "string") throw new BoardError("invalid", "text ต้องเป็นข้อความ");
+      if (typeof input.filename !== "string" || !input.filename.trim()) {
+        throw new BoardError("invalid", "ส่ง text ต้องระบุ filename เช่น notes.md หรือ report.html");
+      }
+      bytes = new TextEncoder().encode(input.text);
+    } else bytes = decodeBase64(input.data);
+    const { attachment } = board.addTicketAttachment(card.ref, { bytes, filename: input.filename }, agent.name);
+    desk.logProgress(agent.id, card.project, `${card.ref}: แนบ${attachmentNoun(attachment.mime)} "${attachment.filename}"`);
+    return { attachment, card: board.getTicket(card.ref) };
+  }
+
   /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
   function getCardPr(ref: unknown) {
     const card = board.getTicket(requireRef(ref));
@@ -336,6 +372,8 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     setCardPr,
     appendCardSection,
     getCardPr,
+    getCardAttachment,
+    attachCardFile,
     pick,
     requeue,
     queue,
@@ -374,6 +412,18 @@ function text(value: unknown, field: string, max: number): string {
   if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
   if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
   return value.trim();
+}
+
+/** Standard base64 (a `data:` URL prefix is allowed); the size limit is checked when the image is stored. */
+function decodeBase64(value: unknown): Uint8Array {
+  if (typeof value !== "string" || value.trim() === "") throw new BoardError("invalid", "ต้องระบุ data (ไฟล์เป็น base64)");
+  const b64 = value.trim().replace(/^data:[^,]*;base64,/i, "").replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) {
+    throw new BoardError("invalid", "data ต้องเป็น base64");
+  }
+  // Refuse before decoding: 4 base64 characters carry 3 bytes.
+  if ((b64.length / 4) * 3 > MAX_ATTACHMENT_BYTES + 2) throw new BoardError("invalid", TOO_LARGE);
+  return new Uint8Array(Buffer.from(b64, "base64"));
 }
 
 function requireRef(value: unknown): string {

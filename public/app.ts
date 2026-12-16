@@ -3,10 +3,12 @@ import {
   PHASES,
   PRIORITIES,
   TICKET_STATUSES,
+  isImageType,
   type Health,
   type Phase,
   type Project,
   type Ticket,
+  type TicketAttachment,
   type TicketStatus,
   type TicketSummary,
 } from "../src/core/domain.ts";
@@ -26,9 +28,10 @@ import {
 } from "./inbox.ts";
 import { initOverview, overviewViews } from "./overview.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
-import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
+import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
+import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
 import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, stepBar } from "./queue.ts";
-import { api, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
+import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 
 
@@ -588,6 +591,8 @@ let openRef: string | null = null;
 
 function openTicket(ref: string) {
   openRef = ref;
+  // Read what is written; start writing straight away when there is nothing yet.
+  detailMode = state.page?.tickets.find((x) => x.ref === ref)?.detail ? "view" : "edit";
   renderTicketDialog();
   ticketDialog.open = true;
 }
@@ -608,7 +613,7 @@ function renderTicketDialog() {
     </div>
     <div class="form">
       <wa-input class="title-input" label="ชื่อ Ticket" data-tfield="title" value="${esc(t.title)}"></wa-input>
-      <wa-textarea label="รายละเอียด" data-tfield="detail" rows="3" resize="auto" placeholder="ยังไม่มีรายละเอียด" value="${esc(t.detail)}"></wa-textarea>
+      ${renderDetail(t)}
       <fieldset class="field">
         <legend>Acceptance criteria ${t.ac.length ? `(${acDone}/${t.ac.length})` : ""}</legend>
         ${t.ac.length ? `<div class="ac-list">${t.ac.map((a, i) => `<wa-checkbox data-ac="${i}" ${a.done ? "checked" : ""}><span class="${a.done ? "is-done" : ""}">${esc(a.text)}</span></wa-checkbox>`).join("")}</div>` : ""}
@@ -636,6 +641,297 @@ function renderTicketDialog() {
       </div>
     </div>`;
 }
+
+/* ----- รายละเอียด (markdown) + รูปแนบ (ticket 16) ----- */
+
+/** Edit the markdown or see it rendered; kept while the dialog re-renders, reset when another Ticket opens. */
+let detailMode: "edit" | "view" = "view";
+
+/** What the file picker offers; the board checks each file again. */
+const PICKER_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,.md,.markdown,.html,.htm,text/markdown,text/html";
+
+/** Text files by extension (the board decides the same way). */
+const TEXT_TYPE: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", html: "text/html", htm: "text/html" };
+
+function renderDetail(t: Ticket): string {
+  const body =
+    detailMode === "edit"
+      ? `<wa-textarea class="sr-label detail-input" label="รายละเอียด" data-tfield="detail" rows="6" resize="auto"
+           placeholder="เขียนเป็น markdown ได้ · วางหรือลากรูป / ไฟล์ .md .html มาวางที่นี่" value="${esc(t.detail)}"></wa-textarea>`
+      : t.detail
+        ? `<div class="markdown-body" data-detail-view>${renderMarkdown(t.detail, t.attachments.map((a) => a.url))}</div>`
+        : `<div class="markdown-body is-empty muted" data-detail-view>ยังไม่มีรายละเอียด — กด แก้ไข เพื่อเขียน</div>`;
+  return `
+    <div class="field detail-field" data-detail-drop>
+      <div class="detail-head">
+        <span class="field-label">รายละเอียด</span>
+        <wa-radio-group size="s" orientation="horizontal" class="sr-label" label="โหมดรายละเอียด" data-detail-mode value="${detailMode}">
+          <wa-radio appearance="button" value="edit">แก้ไข</wa-radio>
+          <wa-radio appearance="button" value="view">ดูผล</wa-radio>
+        </wa-radio-group>
+      </div>
+      ${body}
+      ${renderAttachments(t)}
+    </div>`;
+}
+
+const isImage = (a: TicketAttachment) => isImageType(a.mime);
+
+function attachmentMeta(a: TicketAttachment): string {
+  return `<span class="muted"><wa-format-bytes value="${a.size}"></wa-format-bytes> · ${a.by === "owner" ? "คุณ" : esc(a.by)}</span>`;
+}
+
+function removeButton(a: TicketAttachment): string {
+  return `<wa-button size="xs" appearance="plain" class="attach-remove" data-remove-attachment="${a.id}" data-name="${esc(a.filename)}">
+      <wa-icon name="xmark" label="ลบ ${esc(a.filename)}"></wa-icon>
+    </wa-button>`;
+}
+
+function renderAttachments(t: Ticket): string {
+  const images = t.attachments.filter(isImage);
+  const files = t.attachments.filter((a) => !isImage(a));
+  const imageItems = images
+    .map(
+      (a) => `
+        <figure class="attach-item">
+          <wa-lightbox-item src="${esc(a.url)}" caption="${esc(a.filename)}">
+            <img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy">
+          </wa-lightbox-item>
+          <figcaption class="small">
+            <span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span>
+            ${attachmentMeta(a)}
+          </figcaption>
+          ${removeButton(a)}
+        </figure>`,
+    )
+    .join("");
+  const fileItems = files
+    .map(
+      (a) => `
+        <li class="attach-file">
+          <wa-button size="s" appearance="outlined" class="attach-open" data-open-attachment="${a.id}">
+            <span slot="start" class="attach-kind">${a.mime === "text/html" ? "HTML" : "MD"}</span>
+            <span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span>
+          </wa-button>
+          <span class="small">${attachmentMeta(a)}</span>
+          ${removeButton(a)}
+        </li>`,
+    )
+    .join("");
+  return `
+    <div class="attach-row">
+      ${images.length ? `<wa-lightbox class="attach-grid" label="รูปแนบของ ${esc(t.ref)}">${imageItems}</wa-lightbox>` : ""}
+      ${files.length ? `<ul class="attach-files">${fileItems}</ul>` : ""}
+      <div class="attach-actions">
+        <wa-button size="s" appearance="outlined" data-attach-pick><wa-icon slot="start" name="plus"></wa-icon>แนบไฟล์</wa-button>
+        <span class="muted small">รูป PNG / JPEG / GIF / WebP หรือ .md / .html ไม่เกิน 10 MB · วางหรือลากมาวางได้</span>
+        <input type="file" accept="${PICKER_ACCEPT}" multiple hidden data-attach-input>
+      </div>
+    </div>`;
+}
+
+type DetailTextarea = HTMLElement & {
+  value: string;
+  input: HTMLTextAreaElement;
+  setRangeText(text: string, start?: number, end?: number, mode?: "end"): void;
+};
+
+/**
+ * The content-type to send a file with, or null when the board will not take it.
+ * .md / .html go by extension (browsers often leave their type empty or plain);
+ * an image with an empty type is sent as image/* and the board reads its bytes.
+ */
+function uploadType(file: File): string | null {
+  const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? "";
+  if (TEXT_TYPE[ext]) return TEXT_TYPE[ext]!;
+  if (file.type.startsWith("image/")) return file.type;
+  return file.type ? null : "image/*";
+}
+
+/** Upload each file; returns the markdown that shows (image) or links (file) them, in order. */
+async function uploadFiles(ref: string, files: File[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const file of files) {
+    const type = uploadType(file);
+    if (!type) {
+      toast(`${file.name || "ไฟล์นี้"}: แนบได้เฉพาะรูป หรือไฟล์ .md / .html`, "warning");
+      continue;
+    }
+    try {
+      const { attachment } = await api<{ attachment: TicketAttachment }>(
+        `/api/tickets/${encodeURIComponent(ref)}/attachments?name=${encodeURIComponent(file.name)}`,
+        { file: new Blob([file], { type }) },
+      );
+      out.push(isImage(attachment) ? imageMarkdown(attachment.filename, attachment.url) : linkMarkdown(attachment.filename, attachment.url));
+    } catch (err) {
+      toast(`แนบ ${file.name} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`, "danger");
+    }
+  }
+  return out;
+}
+
+/**
+ * Attach files and put them in the detail: at the cursor while editing,
+ * otherwise on new lines at the end. Saves the detail in the same step.
+ */
+async function attachFiles(files: File[]) {
+  const t = state.page?.tickets.find((x) => x.ref === openRef);
+  if (!t || !files.length) return;
+  const findArea = () => ticketDialog.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
+  // Remember the cursor now: focus may move, and the dialog may re-render, while uploading.
+  const before = findArea();
+  const start = before?.input?.selectionStart ?? null;
+  const end = before?.input?.selectionEnd ?? null;
+  const added = await uploadFiles(t.ref, files);
+  if (!added.length) return;
+  const block = added.join("\n");
+  const area = findArea();
+  let detail: string;
+  if (area && start !== null && end !== null) {
+    const at = Math.min(start, area.value.length);
+    const head = area.value.slice(0, at);
+    const text = `${head && !head.endsWith("\n") ? "\n" : ""}${block}\n`;
+    area.setRangeText(text, at, Math.min(Math.max(end, at), area.value.length), "end");
+    detail = area.value;
+  } else {
+    const current = area?.value ?? t.detail;
+    detail = current ? `${current.replace(/\s+$/, "")}\n\n${block}` : block;
+  }
+  t.detail = detail;
+  await patchTicket(t.ref, { detail }, added.length > 1 ? `แนบ ${added.length} ไฟล์แล้ว` : "แนบไฟล์แล้ว");
+}
+
+/** Policy for an attached HTML preview: inline styles and data: images only, nothing fetched. */
+const PREVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+
+/**
+ * An attached HTML file made safe to preview in `<iframe sandbox>` (no script,
+ * opaque origin). CSP stops every fetch but not navigation, so links, form
+ * targets, `<base>` and meta refresh are removed too. DOMParser builds an inert
+ * document: nothing in it runs or loads while we edit it.
+ */
+function previewDocument(source: string): string {
+  const doc = new DOMParser().parseFromString(source, "text/html");
+  doc.querySelectorAll("base, meta[http-equiv]").forEach((el) => el.remove());
+  doc.querySelectorAll("[href], [action], [formaction], [target]").forEach((el) => {
+    for (const attr of ["href", "action", "formaction", "target"]) el.removeAttribute(attr);
+  });
+  const meta = doc.createElement("meta");
+  meta.httpEquiv = "Content-Security-Policy";
+  meta.content = PREVIEW_CSP;
+  doc.head.prepend(meta);
+  // Keep the file's own doctype so it does not render in quirks mode.
+  const doctype = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>` : "";
+  return doctype + doc.documentElement.outerHTML;
+}
+
+/**
+ * Show an attached .md (rendered like the detail) or .html (a sandboxed,
+ * inert preview) in a kit dialog, with a download button.
+ */
+async function openTextAttachment(a: TicketAttachment, ticket: Ticket) {
+  let text: string;
+  try {
+    text = await apiText(a.url);
+  } catch (err) {
+    return toast(`เปิด ${a.filename} ไม่ได้: ${err instanceof Error ? err.message : String(err)}`, "danger");
+  }
+  const dialog = document.createElement("wa-dialog") as HTMLElement & { open: boolean };
+  dialog.setAttribute("label", a.filename);
+  dialog.setAttribute("light-dismiss", "");
+  dialog.classList.add("file-viewer");
+  const html = a.mime === "text/html";
+  dialog.innerHTML = `
+    ${
+      html
+        ? `<p class="muted small">พรีวิวแบบปิด script — ลิงก์และฟอร์มในไฟล์ถูกปิด และไม่โหลดอะไรจากนอกเครื่อง</p>
+           <iframe class="file-frame" sandbox title="${esc(a.filename)}"></iframe>`
+        : `<div class="markdown-body">${renderMarkdown(text, ticket.attachments.map((x) => x.url))}</div>`
+    }
+    <wa-button slot="footer" appearance="outlined" href="${esc(a.url)}" download="${esc(a.filename)}">ดาวน์โหลด</wa-button>
+    <wa-button slot="footer" variant="brand" data-dialog="close">ปิด</wa-button>`;
+  // Set as a property: no attribute escaping to get wrong.
+  if (html) dialog.querySelector("iframe")!.srcdoc = previewDocument(text);
+  // Links and pictures inside a rendered .md open in the board's viewers, like the detail's.
+  dialog.addEventListener("click", (e) => {
+    const inline = (e.target as HTMLElement).closest<HTMLElement>("img[data-md-image], a[data-md-attachment]");
+    if (!inline) return;
+    e.preventDefault();
+    openAttachment(inline.getAttribute("src") ?? inline.getAttribute("href") ?? "");
+  });
+  document.body.append(dialog);
+  dialog.addEventListener("wa-after-hide", (e) => e.target === dialog && dialog.remove());
+  requestAnimationFrame(() => (dialog.open = true));
+}
+
+ticketDialog.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (!files.length) return;
+  e.preventDefault();
+  void attachFiles(files);
+});
+
+ticketDialog.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault(); // otherwise the browser opens the dropped file
+  e.dataTransfer.dropEffect = "copy";
+  (e.target as HTMLElement).closest("[data-detail-drop]")?.classList.add("drag-over");
+});
+
+ticketDialog.addEventListener("dragleave", (e) => {
+  const zone = (e.target as HTMLElement).closest("[data-detail-drop]");
+  if (zone && !zone.contains(e.relatedTarget as Node)) zone.classList.remove("drag-over");
+});
+
+ticketDialog.addEventListener("drop", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  ticketDialog.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+  void attachFiles([...e.dataTransfer.files]);
+});
+
+/** Open an attachment inside the board: images in the lightbox, .md / .html in the file viewer. */
+function openAttachment(url: string) {
+  const t = state.page?.tickets.find((x) => x.ref === openRef);
+  const a = t?.attachments.find((x) => x.url === url);
+  if (!t || !a) return;
+  if (!isImage(a)) return void openTextAttachment(a, t);
+  const box = ticketDialog.querySelector<HTMLElement & { index: number; open: boolean }>("wa-lightbox");
+  const items = [...ticketDialog.querySelectorAll<HTMLElement>("wa-lightbox-item")];
+  const i = items.findIndex((item) => item.getAttribute("src") === url);
+  if (box && i !== -1) {
+    box.index = i;
+    box.open = true;
+  }
+}
+
+ticketDialog.addEventListener("click", async (e) => {
+  const target = e.target as HTMLElement;
+  if (target.closest("[data-attach-pick]")) {
+    ticketDialog.querySelector<HTMLInputElement>("[data-attach-input]")?.click();
+    return;
+  }
+  // A picture or a file link in the rendered detail opens the same viewer as the row below it.
+  const inline = target.closest<HTMLElement>("img[data-md-image], a[data-md-attachment]");
+  if (inline) {
+    e.preventDefault();
+    return openAttachment(inline.getAttribute("src") ?? inline.getAttribute("href") ?? "");
+  }
+  const open = target.closest<HTMLElement>("[data-open-attachment]");
+  if (open) return openAttachment(`/api/attachments/${open.dataset.openAttachment}`);
+  const remove = target.closest<HTMLElement>("[data-remove-attachment]");
+  if (remove && openRef) {
+    const name = remove.dataset.name ?? "";
+    if ((await ask(`ลบ "${name}" จาก ${openRef}? ในรายละเอียดจะขึ้นว่าถูกลบแล้ว`, { confirmLabel: "ลบไฟล์", danger: true })) === null) return;
+    try {
+      await api(`/api/attachments/${encodeURIComponent(remove.dataset.removeAttachment!)}`, { method: "DELETE" });
+      toast(`ลบ ${name} แล้ว`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "danger");
+    }
+    if (state.page) await loadProjectPage(state.page.code);
+  }
+});
 
 /** pick-task's side of a Ticket in the dialog: pick button, step, branch / worktree / tab / model, PR. */
 function renderTicketWork(t: Ticket): string {
@@ -683,6 +979,21 @@ ticketDialog.addEventListener("change", (e) => {
   const el = e.target as HTMLElement & { value: string; checked: boolean };
   const t = state.page?.tickets.find((x) => x.ref === openRef);
   if (!t) return;
+  if (el.matches("[data-attach-input]")) {
+    const input = el as unknown as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = "";
+    return void attachFiles(files);
+  }
+  if (el.matches("[data-detail-mode]")) {
+    // Show what is typed even if the save has not come back yet.
+    const area = ticketDialog.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
+    if (area) t.detail = area.value.trim();
+    detailMode = el.value === "edit" ? "edit" : "view";
+    renderTicketDialog();
+    if (detailMode === "edit") focusLater("wa-textarea[data-tfield='detail']", ticketDialog);
+    return;
+  }
   if (el.dataset.ac !== undefined) {
     const i = Number(el.dataset.ac);
     const ac = t.ac.map((a, j) => (j === i ? { ...a, done: el.checked } : a));

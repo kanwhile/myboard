@@ -18,6 +18,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@awesome.me/webawesome": "3.16.0"
+    "@awesome.me/webawesome": "3.16.0",
+    "marked": "^11.2.0"
   }
 }

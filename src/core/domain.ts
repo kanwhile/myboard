@@ -87,6 +87,29 @@ export const SECTION = {
 /** One write-back on a Ticket. `by` is the Agent's name or "owner". */
 export type TicketSection = { heading: string; body: string; by: Actor; at: string };
 
+/** Image types a Ticket accepts, recognised from the file's bytes (never SVG: it can carry script). */
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+/** Text files a Ticket accepts (ticket 17), recognised by extension; the content must be UTF-8. */
+export const TEXT_TYPES = ["text/markdown", "text/html"] as const;
+export const ATTACHMENT_TYPES = [...IMAGE_TYPES, ...TEXT_TYPES] as const;
+export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+export function isImageType(mime: string): boolean {
+  return (IMAGE_TYPES as readonly string[]).includes(mime);
+}
+
+/** A file attached to a Ticket, without its bytes. `url` serves the file; `by` is the Agent's name or "owner". */
+export type TicketAttachment = {
+  id: number;
+  filename: string;
+  mime: AttachmentType;
+  size: number;
+  by: Actor;
+  at: string;
+  url: string;
+};
+
 /** When pick-task stopped for quota and what it wrote under `## หยุดเพราะโควตา`. */
 export type QuotaStop = { at: string; note: string };
 
@@ -128,6 +151,8 @@ export type Ticket = {
   pr: TicketPr | null;
   /** What pick-task (or the owner) wrote back under a heading, oldest first. */
   sections: TicketSection[];
+  /** Images attached by the owner or an Agent, oldest first; the detail links them by `url`. */
+  attachments: TicketAttachment[];
   /** Set while pick-task is stopped for quota; cleared on any status change. */
   quotaStop: QuotaStop | null;
   createdAt: string;

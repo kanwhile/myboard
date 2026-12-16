@@ -33,6 +33,11 @@ export type ToolDef = {
   inputSchema: Record<string, unknown>;
   readOnly: boolean;
   run(args: Record<string, unknown>, ctx: ToolContext): unknown;
+  /**
+   * Turn `run`'s result into MCP content when plain JSON text will not do
+   * (an image). Default: the result as JSON text and structuredContent.
+   */
+  present?(data: any): { content: unknown[]; structuredContent: Record<string, unknown> };
 };
 
 const codeArg = { type: "string", description: "รหัสระบบ เช่น INV-POS" };
@@ -193,6 +198,7 @@ function callTool(params: any, ctx: ToolContext) {
   const args = typeof params.arguments === "object" && params.arguments !== null ? params.arguments : {};
   try {
     const data = tool.run(args, ctx) as Record<string, unknown>;
+    if (tool.present) return tool.present(data);
     return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };
   } catch (err) {
     if (err instanceof BoardError) return toolError(err.message, err.kind);

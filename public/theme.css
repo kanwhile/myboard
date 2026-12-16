@@ -34,6 +34,8 @@
   --plan-bar-muted: rgba(0, 0, 0, 0.65);
   --plan-bar-btn-bg: #ffffff;
   --plan-bar-btn-fg: #000000;
+  /* An attached HTML file is previewed on white in both themes: pages assume a white canvas */
+  --file-preview-bg: #ffffff;
 
   --radius-cards: 12px;
   --radius-buttons: 8px;

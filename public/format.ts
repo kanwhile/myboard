@@ -49,15 +49,26 @@ export class ApiError extends Error {
   }
 }
 
-/** Call the board's REST API. A body is sent as JSON (POST unless `method` says otherwise). */
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+/**
+ * Call the board's REST API. A body is sent as JSON, a `file` as is with its
+ * own type (POST unless `method` says otherwise).
+ */
+export async function api<T>(path: string, init: { method?: string; body?: unknown; file?: Blob } = {}): Promise<T> {
+  const sends = init.body !== undefined || init.file !== undefined;
   const res = await fetch(path, {
-    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-    headers: init.body === undefined ? undefined : { "content-type": "application/json" },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    method: init.method ?? (sends ? "POST" : "GET"),
+    headers: init.file ? { "content-type": init.file.type } : init.body === undefined ? undefined : { "content-type": "application/json" },
+    body: init.file ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? `HTTP ${res.status}`);
   return data as T;
+}
+
+/** GET a file the board serves as text (an attached .md / .html). */
+export async function apiText(path: string): Promise<string> {
+  const res = await fetch(path);
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  return res.text();
 }
