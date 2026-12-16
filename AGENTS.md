@@ -7,7 +7,7 @@
 - Design tokens: `DESIGN.md`
 - การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว)
 - Tickets: `.scratch/dev-command-center/issues/01…14` — 01 (walking skeleton) เสร็จแล้ว; ทำต่อตาม Blocked by ในแต่ละไฟล์
-- รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck`
+- รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck` · `bun run build` (binary → `dist/`) · `bun run smoke` (installer + CLI, ticket 12)
 - โครง: Board Core `src/core/` (กฎโดเมนทั้งหมด) · REST `src/http/rest.ts` (ตัวแปลงบาง ๆ) · หน้าเว็บ `public/` · test ผ่าน HTTP เท่านั้น `test/`
 
 ## Agent skills
