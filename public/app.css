@@ -304,7 +304,7 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .feed-item:first-child { border-top: 0; }
 .feed-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* "📝 เก็บเป็นโน้ต" sits at the end of a timeline line or a done todo. */
-.feed-item > [data-note-lift], .todo > [data-note-lift] { margin-left: auto; flex: none; align-self: flex-start; }
+.feed-item > :is([data-note-lift], [data-note-view]), .todo > :is([data-note-lift], [data-note-view]) { margin-left: auto; flex: none; align-self: flex-start; }
 
 /* Connect dialog: steps bar, Agent kind picker, snippets */
 .steps { display: flex; gap: 6px; }
