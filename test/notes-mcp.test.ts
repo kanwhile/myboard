@@ -203,6 +203,20 @@ describe("token scope", () => {
     expect((await (await board.get("/api/notes")).json()).notes).toHaveLength(1);
   });
 
+  test("an Agent has no way to delete a note", async () => {
+    await freshBoard();
+    const { token } = await connectAgent(board);
+    const note = await ownerNote({ kind: "lesson", title: "บทเรียนสำคัญ" });
+
+    const list = await (await mcpRequest(board, token, "tools/list")).json();
+    const names: string[] = list.result.tools.map((t: any) => t.name);
+    expect(names.filter((n) => /note|remember|recall/.test(n)).sort()).toEqual(["get_note", "recall", "remember"]);
+    const tried = await mcpRequest(board, token, "tools/call", { name: "delete_note", arguments: { id: note.id } });
+    const body = await tried.json();
+    expect(body.error ?? body.result?.isError).toBeTruthy();
+    expect((await board.get(`/api/notes/${note.id}`)).status).toBe(200);
+  });
+
   test("a revoked token is refused", async () => {
     await freshBoard();
     const { id, token } = await connectAgent(board);

@@ -506,6 +506,7 @@ function renderDialog() {
     }
     <wa-button slot="footer" appearance="outlined" data-note-pin>${n.pinned ? "เลิกปักหมุด" : "📌 ปักหมุด"}</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-archive>${n.archivedAt ? "นำกลับจากคลัง" : "เก็บเข้าคลัง"}</wa-button>
+    <wa-button slot="footer" appearance="outlined" variant="danger" data-note-delete>ลบ</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-edit>แก้ไข</wa-button>
     ${
       n.unreviewed
@@ -672,6 +673,23 @@ async function patch(id: number, body: Record<string, unknown>, message: string)
   await refreshAfterWrite();
 }
 
+/** Delete for good, after asking (there is no undo; เก็บถาวร is the soft way). */
+async function remove(n: Note) {
+  const ok = await ask(`ลบโน้ต "${n.title}" ถาวร? ลบแล้วกู้คืนไม่ได้ ถ้าแค่ไม่อยากเห็นให้ใช้ "เก็บถาวร"`, { confirmLabel: "ลบโน้ต", danger: true });
+  if (ok === null) return;
+  try {
+    await api(`/api/notes/${n.id}`, { method: "DELETE" });
+    state.all = state.all.filter((x) => x.id !== n.id);
+    state.results = state.results.filter((x) => x.id !== n.id);
+    if (fetched?.id === n.id) fetched = null;
+    dialog.open = false;
+    ctx.toast(`ลบโน้ต "${n.title}" แล้ว`, "success");
+  } catch (err) {
+    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+  }
+  await refreshAfterWrite();
+}
+
 async function review(id: number) {
   try {
     const { note } = await api<{ note: Note }>(`/api/notes/${id}/review`, { body: {} });
@@ -724,6 +742,8 @@ function onClick(e: MouseEvent) {
     void patch(n.id, { pinned: !n.pinned }, n.pinned ? "เลิกปักหมุดแล้ว" : "ปักหมุดแล้ว");
   } else if (target.closest("[data-note-archive]")) {
     void patch(n.id, { archived: !n.archivedAt }, n.archivedAt ? "นำกลับจากคลังแล้ว" : "เก็บเข้าคลังแล้ว");
+  } else if (target.closest("[data-note-delete]")) {
+    void remove(n);
   } else if (target.closest("[data-note-to-project]")) {
     void toProject(n);
   } else if (target.closest("[data-note-to-plan]")) {

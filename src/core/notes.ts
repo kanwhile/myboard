@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { BoardError, type Board } from "./board.ts";
+import { BoardError, clip, type Board } from "./board.ts";
 import type { AgentKind } from "./agent-domain.ts";
 import type { AgentDesk } from "./agents.ts";
 import { optionalText, requireText } from "./domain.ts";
 import { rejectUnknownKeys } from "./inbox.ts";
 import {
   NOTE_KINDS,
+  NOTE_KIND_LABELS,
   NOTE_VISIBILITIES,
   defaultVisibility,
   secretWarnings,
@@ -271,6 +272,19 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return note;
   }
 
+  /**
+   * The owner deletes a note for good (the search index follows). Agents have
+   * no way to delete. The owner's line in Activity names it by id, plus the
+   * title only when Agents could read the note anyway.
+   */
+  function remove(id: unknown): Note {
+    const note = get(id);
+    db.query("DELETE FROM notes WHERE id = ?").run(note.id);
+    desk.recordActivity({ project: note.project, text: `🗑 ลบ${activityName(note)}` });
+    board.changes.publish({ type: "note.deleted", project: note.project, data: { id: note.id } });
+    return note;
+  }
+
   /** A Ticket ref fixes the ระบบ; a ระบบ given with it must match. */
   function normalizeLink(projectValue: unknown, ticketValue: unknown): { project: string | null; ticket: string | null } {
     let project: string | null = null;
@@ -352,7 +366,16 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, lift, update, review };
+  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, lift, update, review, remove };
+}
+
+/**
+ * How an Activity line names a note. Agents read Activity (get_project), so an
+ * owner-only note shows by id only.
+ */
+export function activityName(note: Note): string {
+  const kind = NOTE_KIND_LABELS[note.kind].label;
+  return note.visibility === "agents" ? `${kind} "${clip(note.title)}" (โน้ต #${note.id})` : `${kind} (โน้ต #${note.id})`;
 }
 
 /** A short piece of the body, around the first query word found in it. */

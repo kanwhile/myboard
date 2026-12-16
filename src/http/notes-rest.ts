@@ -51,6 +51,7 @@ export function noteRoutes(notes: Notes) {
     "/api/notes/:id": {
       GET: (req: IdRequest) => handle(() => Response.json({ note: notes.get(req.params.id) })),
       PATCH: (req: IdRequest) => handle(async () => Response.json(notes.update(req.params.id, await readJson(req)))),
+      DELETE: (req: IdRequest) => handle(() => Response.json({ note: notes.remove(req.params.id) })),
     },
     "/api/notes/:id/review": {
       POST: (req: IdRequest) => handle(() => Response.json({ note: notes.review(req.params.id) })),

@@ -3,7 +3,7 @@ import { optionalText, requireText } from "./domain.ts";
 import { rejectUnknownKeys } from "./inbox.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox } from "./inbox.ts";
-import type { Notes } from "./notes.ts";
+import { activityName, type Notes } from "./notes.ts";
 
 /**
  * Board Core — bridges between คลังโน้ต and the rest of the board (second
@@ -65,9 +65,7 @@ export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk
     const category = optionalText(input.category, "category", 60);
     const project = board.createProject({ code, name, category, phase: "Idea / Scoping" });
     const linked = notes.update(note.id, { project: project.code }).note;
-    // Agents read Activity (get_project): an owner-only idea shows by id only.
-    const what = note.visibility === "agents" ? `ไอเดีย "${clip(note.title)}" (โน้ต #${note.id})` : `ไอเดีย (โน้ต #${note.id})`;
-    desk.recordActivity({ project: project.code, text: `💡 แปลง${what} เป็นระบบ` });
+    desk.recordActivity({ project: project.code, text: `💡 แปลง${activityName(note)} เป็นระบบ` });
     return { project, note: linked };
   }
 

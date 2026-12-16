@@ -241,6 +241,37 @@ describe("แก้ / ปักหมุด / เก็บเข้าคลั�
   });
 });
 
+describe("ลบโน้ต", () => {
+  test("the owner deletes a note for good: gone from reads and search, logged in Activity", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "lesson", title: "webhook ยิงซ้ำ", body: "ต้องเช็ก idempotency", project: "PAY-GW" });
+    await addNote({ kind: "lesson", title: "webhook หมดเวลา" });
+
+    const res = await board.delete(`/api/notes/${note.id}`);
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).note).toMatchObject({ id: note.id, title: "webhook ยิงซ้ำ" });
+    expect((await board.get(`/api/notes/${note.id}`)).status).toBe(404);
+    expect(await search(`q=${encodeURIComponent("webhook")}&archived=true`)).toEqual(["webhook หมดเวลา"]);
+    expect(await search(`q=${encodeURIComponent("idempotency")}&archived=true`)).toEqual([]);
+    const [line] = (await (await board.get("/api/activity?project=PAY-GW")).json()).activity;
+    expect(line).toMatchObject({ actor: "me", project: "PAY-GW" });
+    expect(line.text).toContain(`#${note.id}`);
+    expect((await board.delete(`/api/notes/${note.id}`)).status).toBe(404);
+  });
+
+  test("deleting an owner-only note keeps its title out of Activity", async () => {
+    await freshBoard();
+    const { note } = await addNote({ kind: "general", title: "เบอร์ช่างแอร์", project: "PAY-GW" });
+
+    expect((await board.delete(`/api/notes/${note.id}`)).status).toBe(200);
+
+    const [line] = (await (await board.get("/api/activity?project=PAY-GW")).json()).activity;
+    expect(line.text).toContain(`#${note.id}`);
+    expect(line.text).not.toContain("เบอร์ช่างแอร์");
+  });
+});
+
 describe("กรองโน้ต", () => {
   async function seedNotes() {
     await freshBoard();
@@ -342,5 +373,9 @@ describe("อัปเดตสด", () => {
     await board.patch(`/api/notes/${note.id}`, { pinned: true });
     const updated = await stream.next((m) => m.data?.type === "note.updated");
     expect(updated.data).toMatchObject({ project: "SHOP", data: { id: note.id, pinned: true } });
+
+    await board.delete(`/api/notes/${note.id}`);
+    const deleted = await stream.next((m) => m.data?.type === "note.deleted");
+    expect(deleted.data).toMatchObject({ project: "SHOP", data: { id: note.id } });
   });
 });
