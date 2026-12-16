@@ -52,7 +52,7 @@ export function agentRoutes(desk: AgentDesk) {
           const activity =
             token || req.headers.has("authorization")
               ? desk.logProgress(desk.authenticate(token).id, body.project, body.text)
-              : desk.recordActivity({ project: body.project, text: body.text });
+              : desk.recordActivity({ actor: body.actor, project: body.project, text: body.text });
           return Response.json({ activity }, { status: 201 });
         }),
     },
