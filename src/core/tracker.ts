@@ -34,6 +34,9 @@ export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
 /** `source` of the approve todo filed when a write-confirm Agent asks to close a Ticket. */
 const CONFIRM_DONE = "set_card_status:done";
 
+/** `source` of the "รีวิวและ merge PR" todo filed for a Ticket in review. */
+const REVIEW_PR = "review-pr";
+
 /**
  * Board Core — the `devboard` tracker of /run-task-queue and /pick-task:
  * read the queue, read a card, move it through the Agent state machine,
@@ -108,8 +111,45 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     const moved = board.updateTicket(card.ref, patch, agent.name);
     desk.logProgress(agent.id, card.project, `${card.ref} ${card.status} → ${to}`);
     if (to === "in-progress") desk.setWorkState(agent.id, "working", `${card.ref} ${card.title}`);
+    fileReview(agent, moved);
     return { card: board.getTicket(moved.ref) };
   }
+
+  /**
+   * A Ticket in review with an open PR gets one "รีวิวและ merge PR" todo
+   * (spec: in-progress → in-review สร้าง todo approve). Called after either
+   * report, since pick-task may link the PR before or after moving the Ticket.
+   */
+  function fileReview(agent: Agent, card: Ticket) {
+    if (card.status !== "in-review" || card.pr?.state !== "OPEN") return;
+    inbox.fileForAgent(agent.id, {
+      type: "approve",
+      project: card.project,
+      ticket: card.ref,
+      title: `รีวิวและ merge PR #${card.pr.number} · ${card.ref} ${card.title}`,
+      detail: `อนุมัติ = merge แล้ว ปิด ${card.ref} เป็นเสร็จ · ขอแก้ = PR เป็น CHANGES_REQUESTED และรอบหน้าคิวเปิด tab แก้ตามรีวิว`,
+      where: card.pr.url ? { url: card.pr.url } : {},
+      source: REVIEW_PR,
+      once: true,
+      toast: `🔀 PR #${card.pr.number} ของ ${card.ref} รอคุณรีวิว`,
+    });
+  }
+
+  // The owner reviewed the PR: approve → done + MERGED; changes → CHANGES_REQUESTED, still in review.
+  inbox.onResolved((request) => {
+    if (request.source !== REVIEW_PR || !request.ticket) return;
+    const card = board.getTicket(request.ticket);
+    if (card.status !== "in-review" || !card.pr) return;
+    if (request.answer === REQUEST_TYPE_LABELS.approve.done) {
+      board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "MERGED" } });
+      board.updateTicket(card.ref, { status: "done" }, "owner");
+      desk.recordActivity({ project: card.project, text: `${card.ref} PR #${card.pr.number} → MERGED` });
+    } else {
+      board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "CHANGES_REQUESTED" } });
+      board.appendTicketSection(card.ref, SECTION.changes, `PR #${card.pr.number}: ${request.answer ?? ""}`, "owner");
+      desk.recordActivity({ project: card.project, text: `${card.ref} PR #${card.pr.number} → CHANGES_REQUESTED` });
+    }
+  });
 
   /** `phase-or-close` is allowed outright, needs the owner, or is refused (read-only, checked earlier). */
   function needsConfirmation(agent: Agent): boolean {
@@ -182,7 +222,8 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     } else if (card.pr.state !== state) {
       desk.logProgress(agent.id, card.project, `${card.ref} PR #${number} → ${state}`);
     }
-    return { card: updated };
+    fileReview(agent, updated);
+    return { card: board.getTicket(card.ref) };
   }
 
   /**

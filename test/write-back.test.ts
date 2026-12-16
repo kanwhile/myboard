@@ -167,6 +167,86 @@ describe("## หยุดเพราะโควตา", () => {
   });
 });
 
+const PR_URL = "https://github.com/acme/pay/pull/12";
+
+/** pick-task opens its PR and moves the Ticket to review (steps 8 and 12). */
+async function inReview(token: string) {
+  const ref = await picked(token);
+  await tool(token, "set_card_pr", { ref, number: 12, state: "OPEN", url: PR_URL });
+  await tool(token, "set_card_status", { ref, status: "in-review" });
+  return ref;
+}
+
+const reviewTodos = async (ref: string) => (await inbox()).filter((r) => r.ticket === ref && r.type === "approve");
+
+describe("a PR in review", () => {
+  test("a Ticket entering in-review with a PR files one approve todo linking the PR", async () => {
+    const { token } = await setup();
+    const ref = await inReview(token);
+    await tool(token, "set_card_pr", { ref, number: 12, state: "OPEN" }); // reported again
+
+    const todos = await reviewTodos(ref);
+    expect(todos).toHaveLength(1);
+    expect(todos[0]).toMatchObject({
+      type: "approve",
+      project: "PAY",
+      ticket: ref,
+      source: "review-pr",
+      blocking: false,
+      where: { url: PR_URL },
+    });
+    expect(todos[0].title).toContain("รีวิวและ merge PR #12");
+  });
+
+  test("the PR reported after the move to in-review files it too; no PR means no todo yet", async () => {
+    const { token } = await setup();
+    const ref = await picked(token);
+    await tool(token, "set_card_status", { ref, status: "in-review" });
+    expect(await reviewTodos(ref)).toEqual([]);
+
+    await tool(token, "set_card_pr", { ref, number: 12, state: "OPEN", url: PR_URL });
+    expect(await reviewTodos(ref)).toHaveLength(1);
+  });
+
+  test("approving closes the Ticket and marks the PR merged", async () => {
+    const { token } = await setup();
+    const ref = await inReview(token);
+    const [todo] = await reviewTodos(ref);
+
+    const res = await board.post(`/api/requests/${todo.id}/resolve`, {});
+    expect(res.status).toBe(200);
+
+    expect(await tool(token, "get_card_pr", { ref })).toEqual({
+      ref,
+      status: "done",
+      pr: { number: 12, state: "MERGED", url: PR_URL },
+    });
+    expect((await ticket(ref)).history.at(-1)).toMatchObject({ actor: "owner", from: "in-review", to: "done" });
+  });
+
+  test("asking for changes marks the PR CHANGES_REQUESTED, keeps the Ticket in review and writes the request back", async () => {
+    const { token } = await setup();
+    const ref = await inReview(token);
+    const [todo] = await reviewTodos(ref);
+
+    await board.post(`/api/requests/${todo.id}/resolve`, { changes: "เพิ่ม test กรณี signature ผิด" });
+
+    expect(await tool(token, "get_card_pr", { ref })).toMatchObject({
+      status: "in-review",
+      pr: { number: 12, state: "CHANGES_REQUESTED" },
+    });
+    const after = await ticket(ref);
+    expect(after.sections.at(-1)).toMatchObject({ heading: "ขอแก้จากเจ้าของ", by: "owner" });
+    expect(after.sections.at(-1).body).toContain("เพิ่ม test กรณี signature ผิด");
+    const q = await queue();
+    expect(q.review).toMatchObject([{ ref, next: "address-review" }]);
+
+    // pick-task fixes it and asks again: the PR is OPEN again and a new review todo appears
+    await tool(token, "set_card_pr", { ref, number: 12, state: "OPEN" });
+    expect(await reviewTodos(ref)).toHaveLength(1);
+  });
+});
+
 async function inbox(query = "?status=open") {
   const res = await board.get(`/api/requests${query}`);
   expect(res.status).toBe(200);
