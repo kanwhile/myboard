@@ -131,6 +131,23 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
   }
 
   /**
+   * The owner lifts something already on the board into a note (`source` such
+   * as `request:<id>` / `activity:<id>`). Lifting the same thing again returns
+   * the note made the first time, so a double click never makes two.
+   */
+  function lift(input: NoteInput, source: string): NoteWrite & { created: boolean } {
+    const existing = db.query("SELECT id FROM notes WHERE source = ? ORDER BY id LIMIT 1").get(source) as { id: number } | null;
+    if (existing) {
+      const note = get(existing.id);
+      return { note, warnings: warningsFor(note), created: false };
+    }
+    const fields = normalizeNew(input);
+    const note = get(insert({ ...fields, author: "owner", visibility: defaultVisibility(fields.kind), pinned: false, reviewed: true, source }));
+    board.changes.publish({ type: "note.created", project: note.project, data: note });
+    return { note, warnings: warningsFor(note), created: true };
+  }
+
+  /**
    * An Agent remembers something (`remember`). It needs a write token. The note
    * is usable at once — visible to Agents whatever its kind — but stays
    * ยังไม่ตรวจ until the owner reviews it, and lands in Activity.
@@ -160,13 +177,15 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return { kind, title, body, tags, project, ticket };
   }
 
-  function insert(n: ReturnType<typeof normalizeNew> & { author: string; visibility: NoteVisibility; pinned: boolean; reviewed: boolean }) {
+  function insert(
+    n: ReturnType<typeof normalizeNew> & { author: string; visibility: NoteVisibility; pinned: boolean; reviewed: boolean; source?: string | null },
+  ) {
     const at = now().toISOString();
     const result = db
       .query(
         `INSERT INTO notes (kind, title, body, tags, project_code, ticket_ref, author, visibility, pinned,
-                            reviewed_at, created_at, updated_at)
-         VALUES ($kind, $title, $body, $tags, $project, $ticket, $author, $visibility, $pinned, $reviewedAt, $at, $at)`,
+                            reviewed_at, source, created_at, updated_at)
+         VALUES ($kind, $title, $body, $tags, $project, $ticket, $author, $visibility, $pinned, $reviewedAt, $source, $at, $at)`,
       )
       .run({
         kind: n.kind,
@@ -179,6 +198,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
         visibility: n.visibility,
         pinned: n.pinned ? 1 : 0,
         reviewedAt: n.reviewed ? at : null,
+        source: n.source ?? null,
         at,
       });
     return Number(result.lastInsertRowid);
@@ -327,7 +347,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     return (db.query(sql).all(params) as NoteRow[]).map(toNote);
   }
 
-  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, update, review };
+  return { get, list, recall, pinnedForAgents, addOwnNote, addAgentNote, lift, update, review };
 }
 
 /** A short piece of the body, around the first query word found in it. */

@@ -2,6 +2,7 @@ import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
 import { createInbox } from "./core/inbox.ts";
 import { createNotes } from "./core/notes.ts";
+import { createNoteBridges } from "./core/note-bridges.ts";
 import { createPlans } from "./core/plans.ts";
 import { createAttention } from "./core/attention.ts";
 import { createTracker } from "./core/tracker.ts";
@@ -12,6 +13,7 @@ import { agentRoutes } from "./http/agents-rest.ts";
 import { attachmentRoutes } from "./http/attachments-rest.ts";
 import { inboxRoutes } from "./http/inbox-rest.ts";
 import { noteRoutes } from "./http/notes-rest.ts";
+import { noteBridgeRoutes } from "./http/note-bridges-rest.ts";
 import { planRoutes } from "./http/plans-rest.ts";
 import { createEventHub } from "./http/events.ts";
 import { mcpRoutes } from "./http/mcp.ts";
@@ -51,6 +53,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const inbox = createInbox(db, board, desk, options.now);
   const plans = createPlans(db, board, desk, options.now);
   const notes = createNotes(db, board, desk, options.now);
+  const noteBridges = createNoteBridges(notes, inbox, desk);
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
@@ -72,6 +75,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...inboxRoutes(inbox, attention),
         ...planRoutes(plans),
         ...noteRoutes(notes),
+        ...noteBridgeRoutes(noteBridges),
         ...mcpRoutes({ board, desk, inbox, tracker, plans, notes }),
         ...trackerRoutes(tracker),
         ...systemRoutes(db, desk, options.dbPath),

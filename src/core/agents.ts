@@ -320,6 +320,15 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     return toActivity(row);
   }
 
+  /** One Activity entry by id (e.g. to lift it into a note). */
+  function findActivity(id: unknown): ActivityEntry {
+    const n = typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
+    if (typeof n !== "number" || !Number.isInteger(n)) throw new BoardError("invalid", "id ต้องเป็นตัวเลข");
+    const row = db.query(`${ACTIVITY_SELECT} WHERE a.id = ?`).get(n) as ActivityRow | null;
+    if (!row) throw new BoardError("not-found", `ไม่พบบันทึก ${n}`);
+    return toActivity(row);
+  }
+
   /** Newest first. Filter by actor (agent / me / git), ระบบ, or a single Agent. */
   function listActivity(filter: ActivityFilter = {}): ActivityEntry[] {
     const where: string[] = [];
@@ -376,6 +385,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     projectWithActivity,
     recordWake,
     listActivity,
+    findActivity,
   };
 }
 
