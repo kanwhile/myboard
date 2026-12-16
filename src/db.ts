@@ -107,6 +107,15 @@ const MIGRATIONS: string[] = [
      last_success_at TEXT,
      last_error      TEXT
    )`,
+  // pick-task's report on a Ticket (ticket 04): where it runs, which step, which PR.
+  `ALTER TABLE tickets ADD COLUMN branch TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN worktree TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN tab TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN step TEXT;
+   ALTER TABLE tickets ADD COLUMN model TEXT NOT NULL DEFAULT '';
+   ALTER TABLE tickets ADD COLUMN pr_number INTEGER;
+   ALTER TABLE tickets ADD COLUMN pr_state TEXT;
+   ALTER TABLE tickets ADD COLUMN pr_url TEXT NOT NULL DEFAULT ''`,
 ];
 
 export function openDatabase(path: string): Database {

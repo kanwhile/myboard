@@ -49,8 +49,26 @@ export type Priority = (typeof PRIORITIES)[number];
 
 export type AcItem = { text: string; done: boolean };
 
-/** Who changed a Ticket. Only the owner exists until agents arrive (ticket 03). */
-export type Actor = "owner";
+/** Who changed a Ticket: `"owner"`, or the name of the Agent that did it. */
+export type Actor = "owner" | (string & {});
+
+/** The steps of `/pick-task`, in order; a running Ticket reports which one it is on. */
+export const PICK_STEPS = ["worktree", "tdd", "code", "verify", "open-pr", "self-review", "ci"] as const;
+export type PickStep = (typeof PICK_STEPS)[number];
+export const PICK_STEP_LABELS: Record<PickStep, string> = {
+  worktree: "เข้า worktree",
+  tdd: "เขียน test (TDD)",
+  code: "แก้โค้ดให้ผ่าน",
+  verify: "verify",
+  "open-pr": "เปิด PR",
+  "self-review": "self-review",
+  ci: "CI เขียว",
+};
+
+/** PR states as GitHub reports them (DIRTY = conflicts with the base branch). */
+export const PR_STATES = ["OPEN", "DIRTY", "CHANGES_REQUESTED", "MERGED"] as const;
+export type PrState = (typeof PR_STATES)[number];
+export type TicketPr = { number: number; state: PrState; url: string };
 
 export type TicketEvent = {
   at: string;
@@ -76,6 +94,16 @@ export type Ticket = {
   plannedBy: string;
   /** ผู้ทำ — who is working on the Ticket. */
   by: string;
+  /** Reported by pick-task while it works; "" until reported. */
+  branch: string;
+  worktree: string;
+  /** herdr tab, e.g. "herdr w3 · task-2". */
+  tab: string;
+  /** บัญชี / โมเดล, e.g. "opus · gun-work". */
+  model: string;
+  /** Current pick-task step, or null before the Agent reports one. */
+  step: PickStep | null;
+  pr: TicketPr | null;
   createdAt: string;
   updatedAt: string;
   /** Every status change, oldest first. */

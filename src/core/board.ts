@@ -222,6 +222,7 @@ export function createBoard(
     createProject,
     updateProject,
     listTickets: tickets.listTickets,
+    listTicketsByStatus: tickets.listByStatus,
     getTicket: tickets.getTicket,
     createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
       ticketChanged("ticket.created", tickets.createTicket(...args)),

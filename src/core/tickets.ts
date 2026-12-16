@@ -5,6 +5,8 @@ import {
   TICKET_STATUSES,
   type AcItem,
   type Actor,
+  type PickStep,
+  type PrState,
   type Priority,
   type Ticket,
   type TicketEvent,
@@ -45,6 +47,14 @@ type TicketRow = {
   assignee: string;
   created_at: string;
   updated_at: string;
+  branch: string;
+  worktree: string;
+  tab: string;
+  step: PickStep | null;
+  model: string;
+  pr_number: number | null;
+  pr_state: PrState | null;
+  pr_url: string;
 };
 
 type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
@@ -87,6 +97,12 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       status: row.status,
       plannedBy: row.planned_by,
       by: row.assignee,
+      branch: row.branch,
+      worktree: row.worktree,
+      tab: row.tab,
+      model: row.model,
+      step: row.step,
+      pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       history: events.map(
@@ -112,6 +128,27 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
   function listTickets(code: string): Ticket[] {
     const project = projectRow(code);
     const rows = db.query(`${SELECT_TICKET} WHERE t.project_id = ? ORDER BY t.id`).all(project.id) as TicketRow[];
+    return rows.map(toTicket);
+  }
+
+  /**
+   * Tickets in one status across every ระบบ (or one). `queued` comes in queue
+   * order: priority first (P1 before P3), then the order they were approved
+   * (the latest move into `queued`). Others come oldest first.
+   */
+  function listByStatus(status: TicketStatus, code?: string | null): Ticket[] {
+    const project = code ? projectRow(code) : null;
+    const rows = db
+      .query(
+        `${SELECT_TICKET}
+         WHERE t.status = $status AND ($project IS NULL OR t.project_id = $project)
+         ORDER BY CASE WHEN t.status = 'queued' THEN t.priority END,
+                  CASE WHEN t.status = 'queued' THEN
+                    (SELECT MAX(e.id) FROM ticket_events e WHERE e.ticket_id = t.id AND e.to_status = 'queued')
+                  END,
+                  t.id`,
+      )
+      .all({ status: normalizeStatus(status), project: project?.id ?? null }) as TicketRow[];
     return rows.map(toTicket);
   }
 
@@ -215,7 +252,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return refs;
   }
 
-  return { listTickets, getTicket, createTicket, updateTicket, summarize };
+  return { listTickets, listByStatus, getTicket, createTicket, updateTicket, summarize };
 }
 
 /** Which non-status fields of a Ticket changed, in words; "" if none did. */
