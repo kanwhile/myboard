@@ -321,3 +321,16 @@ test("rotating the token of a connected Agent rewrites its config", async () => 
   expect(after).not.toBe(before);
   expect((await mcp(after)).status).toBe(200);
 });
+
+test("a config file that is not valid JSON is left alone and no token is left behind", async () => {
+  writeFileSync(cursorFile, "{ not json");
+  const count = (await agents()).length;
+
+  const res = await devboard(["connect", "cursor", "--yes"]);
+
+  expect(res.code).not.toBe(0);
+  expect(res.err).toContain("JSON");
+  expect(res.err).not.toContain("    at ");
+  expect(readFileSync(cursorFile, "utf8")).toBe("{ not json");
+  expect((await agents()).length).toBe(count);
+});
