@@ -66,10 +66,16 @@ export function apiNotFound() {
   return Response.json({ error: { kind: "not-found", message: "ไม่พบ endpoint นี้" } }, { status: 404 });
 }
 
+/** A state-changing body that is not JSON (blocks cross-site text/plain form posts). */
+class NotJson extends Error {}
+
 export async function handle(fn: () => Response | Promise<Response>): Promise<Response> {
   try {
     return await fn();
   } catch (err) {
+    if (err instanceof NotJson) {
+      return Response.json({ error: { kind: "invalid", message: err.message } }, { status: 415 });
+    }
     if (err instanceof BoardError) {
       return Response.json({ error: { kind: err.kind, message: err.message } }, { status: STATUS[err.kind] });
     }
@@ -79,6 +85,8 @@ export async function handle(fn: () => Response | Promise<Response>): Promise<Re
 }
 
 export async function readJson(req: Request): Promise<any> {
+  const type = req.headers.get("content-type") ?? "";
+  if (!/^application\/json\s*(;|$)/i.test(type)) throw new NotJson("content-type ต้องเป็น application/json");
   try {
     const body = await req.json();
     if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error();

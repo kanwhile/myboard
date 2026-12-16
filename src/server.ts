@@ -16,6 +16,7 @@ import { remoteRoutes } from "./http/remote-rest.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
 import { systemRoutes } from "./http/system.ts";
 import { trackerRoutes } from "./http/tracker-rest.ts";
+import { guardRoutes } from "./http/guard.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -59,16 +60,19 @@ export function startServer(options: ServerOptions): RunningServer {
     development: false,
     routes: {
       "/": indexPage,
-      ...restRoutes(board),
-      ...agentRoutes(desk),
-      ...inboxRoutes(inbox, attention),
-      ...planRoutes(plans),
-      ...mcpRoutes(board, desk, inbox, tracker, plans),
-      ...trackerRoutes(tracker),
-      ...systemRoutes(db, desk, options.dbPath),
-      ...remoteRoutes(remote),
-      ...events.routes,
-      "/api/*": apiNotFound,
+      // Every API route answers only this machine's pages and tools.
+      ...guardRoutes({
+        ...restRoutes(board),
+        ...agentRoutes(desk),
+        ...inboxRoutes(inbox, attention),
+        ...planRoutes(plans),
+        ...mcpRoutes(board, desk, inbox, tracker, plans),
+        ...trackerRoutes(tracker),
+        ...systemRoutes(db, desk, options.dbPath),
+        ...remoteRoutes(remote),
+        ...events.routes,
+        "/api/*": apiNotFound,
+      }),
     },
     fetch: () => new Response("Not found", { status: 404 }),
   });

@@ -128,11 +128,7 @@ export function mcpRoutes(board: Board, desk: AgentDesk, inbox: Inbox, tracker: 
 
 async function handleMcp(req: Request, deps: Omit<ToolContext, "agent">): Promise<Response> {
   const { desk } = deps;
-  // Only pages served from this machine may call us (DNS-rebinding guard).
-  const origin = req.headers.get("origin");
-  if (origin && !isLoopbackOrigin(origin)) {
-    return rpcError(null, -32600, "Origin not allowed", 403);
-  }
+  // Origin / Host are checked by the loopback guard (guard.ts) before we get here.
 
   let agent: Agent;
   try {
@@ -221,13 +217,4 @@ export function bearer(req: Request): string | null {
   const header = req.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
   return match ? match[1]! : null;
-}
-
-function isLoopbackOrigin(origin: string): boolean {
-  try {
-    const host = new URL(origin).hostname;
-    return host === "127.0.0.1" || host === "localhost" || host === "[::1]";
-  } catch {
-    return false;
-  }
 }
