@@ -207,12 +207,12 @@ function renderActivity(): string {
         </select>
       </div>
       <div class="panel feed">
-        ${state.activity.map(renderEntry).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
+        ${state.activity.map(renderActivityEntry).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
       </div>
     </div>`;
 }
 
-function renderEntry(e: ActivityEntry): string {
+export function renderActivityEntry(e: ActivityEntry): string {
   const who =
     e.actor === "agent" && e.agent
       ? `${esc(e.agent.name)} <span class="role-tag">agent</span>`
