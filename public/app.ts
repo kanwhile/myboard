@@ -11,7 +11,7 @@ import {
   type TicketSummary,
 } from "../src/core/domain.ts";
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
-import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgents } from "./agents.ts";
+import { agentViews, initAgents, onAgentChange, projectAgents, renderActivityEntry, renderProjectAgents, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
 import {
   attentionItems,
@@ -34,7 +34,7 @@ import { api, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updat
 
 /* ===== State ===== */
 
-type ProjectTab = "tickets" | "timeline";
+type ProjectTab = "tickets" | "timeline" | "agents";
 type ProjectPage = {
   code: string;
   project?: Project;
@@ -67,7 +67,8 @@ const VIEWS: View[] = [
 const DEFAULT_VIEW = "overview";
 
 function currentView(): View {
-  const id = location.hash.replace(/^#\/?/, "").split("/")[0] || "";
+  // `#/<view>` with an optional `?query` (the overview views keep their filters there).
+  const id = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0] || "";
   return VIEWS.find((v) => v.id === id) ?? VIEWS.find((v) => v.id === DEFAULT_VIEW)!;
 }
 
@@ -125,7 +126,7 @@ viewTabs.addEventListener("click", (e) => {
 function render() {
   const code = projectRoute();
   const view = code ? null : currentView();
-  if (view && location.hash !== `#/${view.id}`) {
+  if (view && location.hash.split("?")[0] !== `#/${view.id}`) {
     history.replaceState(null, "", `#/${view.id}`);
   }
   viewTabs.active = routeTab();
@@ -256,8 +257,10 @@ function renderProjectPage(code: string): string {
         <wa-tab-group class="min-w-0 page-tabs" active="${page.tab}" aria-label="ส่วนของหน้าระบบ" without-scroll-controls>
           <wa-tab slot="nav" panel="tickets">Tickets<span class="muted count">${page.tickets.length}</span></wa-tab>
           <wa-tab slot="nav" panel="timeline">ไทม์ไลน์<span class="muted count">${page.activity.length}</span></wa-tab>
+          <wa-tab slot="nav" panel="agents">Agent<span class="muted count">${projectAgents(p.code, page.tickets).length}</span></wa-tab>
           <wa-tab-panel name="tickets">${renderTicketBoard(page.tickets)}</wa-tab-panel>
           <wa-tab-panel name="timeline">${renderTimeline(page.activity)}</wa-tab-panel>
+          <wa-tab-panel name="agents">${renderProjectAgents(p.code, page.tickets)}</wa-tab-panel>
         </wa-tab-group>
         <aside class="side">${renderSide(p, page.tickets)}</aside>
       </div>
@@ -374,9 +377,9 @@ function renderSide(p: Project, tickets: Ticket[]) {
       ${PHASES.map((ph, i) => {
         const done = i < phaseIdx;
         const current = i === phaseIdx;
-        return `<button type="button" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}" ${current ? 'aria-current="step"' : ""}>
-                  <span class="box" aria-hidden="true">${done ? "✓" : ""}</span><span>${esc(ph)}</span>
-                </button>`;
+        return `<wa-button appearance="plain" size="s" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}" ${current ? 'aria-current="step"' : ""}>
+                  <span class="box" slot="start" aria-hidden="true">${done ? "✓" : ""}</span>${esc(ph)}
+                </wa-button>`;
       }).join("")}
     </section>
     <section class="side-box">
@@ -831,7 +834,7 @@ initOverview({
   },
 });
 onRoute();
-initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => currentView().id });
+initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
 initQueue({
   render,

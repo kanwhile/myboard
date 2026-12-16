@@ -194,18 +194,20 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 wa-callout.side-error { padding: 0; }
 wa-callout.side-error::part(message) { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .side-error h3 { color: var(--error); }
-.milestone {
-  width: 100%; display: flex; align-items: center; gap: 10px; padding: 4px 0;
-  border: 0; background: none; text-align: left; font-size: 13px; cursor: pointer; border-radius: var(--radius-small);
+/* Milestones are kit plain buttons (ADR-0004), laid out as a checklist row. */
+.milestone { display: block; width: 100%; }
+.milestone::part(base) {
+  justify-content: flex-start; gap: 10px; padding: 4px 0; height: auto; min-height: 0;
+  font-size: 13px; font-weight: 400; color: var(--foreground); text-align: left;
 }
-.milestone:focus-visible { outline: var(--wa-focus-ring); }
+.milestone::part(label) { text-decoration: inherit; }
 .milestone .box {
   width: 16px; height: 16px; flex: none; border-radius: 5px; border: 1px solid var(--border);
   display: grid; place-items: center; font-size: 10px;
 }
-.milestone.is-done { color: var(--muted-foreground); text-decoration: line-through; }
+.milestone.is-done::part(base) { color: var(--muted-foreground); text-decoration: line-through; }
 .milestone.is-done .box { background: var(--success); border-color: var(--success); color: #fff; }
-.milestone.is-current { font-weight: 600; }
+.milestone.is-current::part(base) { font-weight: 600; }
 .milestone.is-current .box { border-color: var(--info); box-shadow: inset 0 0 0 4px var(--card), inset 0 0 0 8px var(--info); }
 .git { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
 .git dt { color: var(--muted-foreground); }
@@ -260,15 +262,12 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .steps { display: flex; gap: 6px; }
 .steps span { flex: 1; height: 4px; border-radius: var(--radius-pills); background: var(--border); }
 .steps span.on { background: var(--primary); }
-.kind-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-@media (min-width: 560px) { .kind-grid { grid-template-columns: repeat(6, 1fr); } }
-.kind {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px;
-  border-radius: var(--radius-buttons); border: 1px solid var(--border); background: var(--card);
-  font-size: 11px; cursor: pointer;
-}
-.kind:focus-visible { outline: var(--wa-focus-ring); }
-.kind.on { border-color: var(--primary); background: var(--ghost); }
+/* Kit radio group (ADR-0004); only the grid layout and the avatar-over-label stacking are ours. */
+.kind-grid::part(form-control-input) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+@media (min-width: 560px) { .kind-grid::part(form-control-input) { grid-template-columns: repeat(6, 1fr); } }
+.kind-grid::part(form-control-label) { font-weight: 600; margin-bottom: 8px; }
+.kind { font-size: 11px; }
+.kind::part(label) { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; }
 .snip { position: relative; }
 .snip pre {
   margin: 0; padding: 10px 40px 10px 12px; border-radius: var(--radius-buttons); border: 1px solid var(--border);
@@ -317,7 +316,12 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 /* ===== คิว (ticket 04): pick-task sessions, the queue, PRs in review ===== */
 .fg { color: var(--foreground); }
 .step-bar { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-.step-bar wa-progress-bar { --track-height: 6px; }
+/* Segmented pick-task bar: the kit has no segmented progress, so the segments are ours. */
+.step-segs { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.step-segs .seg { flex: 1; height: 6px; border-radius: var(--radius-pills); background: var(--border); }
+.step-segs .seg.is-done { background: var(--info); }
+.step-segs .seg.is-current { background: color-mix(in srgb, var(--info) 40%, transparent); }
+.step-segs .seg.is-stopped { background: var(--warning); }
 .run-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
 @media (min-width: 768px) { .run-grid { grid-template-columns: repeat(2, 1fr); } }
 .run-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }

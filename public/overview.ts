@@ -68,6 +68,10 @@ export function initOverview(context: OverviewContext) {
 /* ===== Shared frame: number strip + filters + results ===== */
 
 function withControls(view: ViewId, body: (projects: Project[]) => string): string {
+  // A hash with filters (reload, a shared link, Back) wins; otherwise the filters follow the user across views.
+  const fromHash = hashFilter();
+  if (fromHash) state.filter = fromHash;
+  writeHash(view);
   if (ctx.loadError()) {
     return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(ctx.loadError())}</p></div>`;
   }
@@ -90,6 +94,41 @@ function withControls(view: ViewId, body: (projects: Project[]) => string): stri
 
 function filtered(): Project[] {
   return ctx.projects().filter((p) => matchesFilter(p, state.filter));
+}
+
+/* ===== Filters in the URL hash: #/overview?phase=…&health=…&q=…&stale=1 ===== */
+
+/** The filters in the current hash, or null when it carries none. Unknown values are ignored. */
+function hashFilter(): ProjectFilter | null {
+  const i = location.hash.indexOf("?");
+  if (i < 0) return null;
+  const params = new URLSearchParams(location.hash.slice(i + 1));
+  const f: ProjectFilter = {};
+  const q = params.get("q")?.trim();
+  if (q) f.q = q;
+  const phase = params.get("phase");
+  if (phase && (PHASES as readonly string[]).includes(phase)) f.phase = phase as Phase;
+  const health = params.get("health");
+  if (health && (HEALTHS as readonly string[]).includes(health)) f.health = health as Project["health"];
+  if (params.get("stale") === "1") f.stale = true;
+  return f;
+}
+
+/** Put the current filters in the hash without a new history entry (and without a hashchange). */
+function writeHash(view: ViewId) {
+  const params = new URLSearchParams();
+  const f = state.filter;
+  if (f.phase) params.set("phase", f.phase);
+  if (f.health) params.set("health", f.health);
+  if (f.q) params.set("q", f.q);
+  if (f.stale) params.set("stale", "1");
+  const query = params.toString();
+  const hash = `#/${view}${query ? `?${query}` : ""}`;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+}
+
+function currentViewId(): ViewId | null {
+  return (document.querySelector<HTMLElement>("[data-overview]")?.dataset.overview as ViewId | undefined) ?? null;
 }
 
 function hasFilter() {
@@ -211,6 +250,8 @@ function onFilterInput(e: Event) {
   if (key === "health") f.health = el.value === ALL ? undefined : (fromOptionValue(el.value) as Project["health"]);
   if (key === "stale") f.stale = el.checked || undefined;
   state.filter = f;
+  const view = currentViewId();
+  if (view) writeHash(view);
   if (key === "q") renderResults();
   else ctx.render();
 }
@@ -511,6 +552,8 @@ function onClick(e: MouseEvent) {
   }
   if (target.closest("[data-filter-clear]")) {
     state.filter = {};
+    const view = currentViewId();
+    if (view) writeHash(view);
     return ctx.render();
   }
   const move = target.closest<HTMLElement>("[data-move-phase]");

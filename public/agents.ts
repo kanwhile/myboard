@@ -7,7 +7,7 @@ import {
   type AgentScope,
   type AgentStatus,
 } from "../src/core/agent-domain.ts";
-import type { Project } from "../src/core/domain.ts";
+import type { Project, Ticket } from "../src/core/domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
@@ -26,6 +26,7 @@ export type AgentsContext = {
   liveRender(): void;
   toast(message: string): void;
   projects(): Project[];
+  /** The visible view's id; "project" on a ระบบ page. */
   currentViewId(): string;
 };
 
@@ -100,7 +101,7 @@ async function loadActivity() {
 /** Refresh what the visible view needs, then re-render (`live`: through the render guard). */
 async function refresh(live: boolean | Event = false) {
   const view = ctx.currentViewId();
-  if (view !== "agents" && view !== "activity") return;
+  if (view !== "agents" && view !== "activity" && view !== "project") return;
   try {
     await loadAgents();
     if (view === "activity") await loadActivity();
@@ -157,7 +158,7 @@ export function onAgentChange(change: PublishedChange) {
     state.activity = [entry, ...state.activity].slice(0, 200);
   } else return;
   const view = ctx.currentViewId();
-  if (view === "agents" || view === "activity") ctx.liveRender();
+  if (view === "agents" || view === "activity" || (view === "project" && change.type !== "activity.added")) ctx.liveRender();
 }
 
 /** After a reconnect: changes may have been missed, refetch. */
@@ -229,6 +230,40 @@ function renderAgentCard(a: Agent): string {
         <wa-button size="s" appearance="outlined" variant="danger" class="push-end" data-agent-revoke="${esc(a.id)}">Revoke</wa-button>
       </div>
     </article>`;
+}
+
+/* ===== ระบบ page: Agent tab (spec story 37) ===== */
+
+/**
+ * Agents working on one ระบบ: those whose heartbeat names it, and those that
+ * hold one of its Tickets in progress or in review. Shows role and heartbeat.
+ */
+export function projectAgents(code: string, tickets: Ticket[]): Agent[] {
+  const holders = new Set(tickets.filter((t) => t.status === "in-progress" || t.status === "in-review").map((t) => t.by));
+  return state.agents.filter((a) => a.project === code || holders.has(a.name));
+}
+
+export function renderProjectAgents(code: string, tickets: Ticket[]): string {
+  const agents = projectAgents(code, tickets);
+  if (!agents.length) {
+    return `<div class="panel empty-sm muted">ยังไม่มี Agent ทำงานกับระบบนี้ · <a href="#/agents">เชื่อมต่อ Agent</a></div>`;
+  }
+  return `<div class="panel feed">${agents
+    .map((a) => {
+      const s = STATUSES[a.status];
+      const cards = tickets.filter((t) => t.by === a.name && (t.status === "in-progress" || t.status === "in-review"));
+      return `
+      <div class="feed-item project-agent">
+        ${avatar(a.kind)}
+        <div class="feed-body">
+          <div><b>${esc(a.name)}</b> ${roleTag(ROLES[a.role])} ${pill(s.tone, s.label, { dot: true })}</div>
+          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
+          ${a.task ? `<div class="small">${esc(a.task)}</div>` : ""}
+          ${cards.length ? `<div class="muted small">ถือ ${cards.map((t) => `<span class="mono">${esc(t.ref)}</span>`).join(", ")}</div>` : ""}
+        </div>
+      </div>`;
+    })
+    .join("")}</div>`;
 }
 
 /* ===== Activity feed ===== */
@@ -315,12 +350,9 @@ function renderConnect() {
 
   if (connect.step === 1) {
     body.innerHTML = `${bar}
-      <fieldset class="field"><legend>1. เลือกประเภท Agent</legend>
-        <div class="kind-grid" role="radiogroup" aria-label="ประเภท Agent">${AGENT_KINDS.map(
-          (k) =>
-            `<button type="button" role="radio" aria-checked="${connect.kind === k}" class="kind ${connect.kind === k ? "on" : ""}" data-connect-kind="${k}">${avatar(k)}<span>${KINDS[k].label}</span></button>`,
-        ).join("")}</div>
-      </fieldset>
+      <wa-radio-group id="cxKind" class="kind-grid" label="1. เลือกประเภท Agent" orientation="horizontal" value="${connect.kind}">${AGENT_KINDS.map(
+        (k) => `<wa-radio appearance="button" class="kind" value="${k}">${avatar(k)}<span>${KINDS[k].label}</span></wa-radio>`,
+      ).join("")}</wa-radio-group>
       <div class="grid-2">
         <wa-input id="cxName" label="ชื่อเรียก" value="${esc(KINDS[connect.kind].label)}" maxlength="80"></wa-input>
         <wa-select id="cxRole" label="บทบาท" value="${defaultRole(connect.kind)}">${(["implementer", "planner"] as const)
@@ -538,7 +570,7 @@ function heartbeatCurl(token: string) {
 function onClick(e: MouseEvent) {
   const t = (e.target as HTMLElement).closest<HTMLElement>(
     "[data-agent-connect],[data-agent-rotate],[data-agent-dispatch],[data-agent-dispatch-off],[data-agent-revoke],[data-agent-history],[data-activity-actor]," +
-      "[data-connect-close],[data-connect-kind],[data-connect-create],[data-connect-test],[data-connect-back]",
+      "[data-connect-close],[data-connect-create],[data-connect-test],[data-connect-back]",
   );
   if (!t) return;
   const d = t.dataset;
@@ -556,9 +588,6 @@ function onClick(e: MouseEvent) {
   } else if (d.connectClose !== undefined) {
     connect.token = "";
     connect.dialog.open = false;
-  } else if (d.connectKind) {
-    connect.kind = d.connectKind as AgentKind;
-    renderConnect();
   } else if (d.connectCreate !== undefined) createToken();
   else if (d.connectTest !== undefined) {
     connect.step = 3;
@@ -571,6 +600,10 @@ function onClick(e: MouseEvent) {
 
 function onChange(e: Event) {
   const t = e.target as HTMLElement;
+  if (t.id === "cxKind") {
+    connect.kind = (t as unknown as { value: string }).value as AgentKind;
+    return renderConnect();
+  }
   if (t.matches("[data-activity-project]")) {
     const v = (t as unknown as { value: string }).value;
     state.project = v === ALL ? "" : v;

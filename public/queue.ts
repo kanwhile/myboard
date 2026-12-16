@@ -138,18 +138,25 @@ function onClick(e: MouseEvent) {
 /* ===== Pieces other views embed ===== */
 
 /** pick-task's step bar for a running Ticket. */
+/**
+ * pick-task's steps as a segmented bar (spec story 25: worktree → TDD → … → CI):
+ * steps before the current one are done, the current one is lit, the rest wait.
+ * A quota stop marks the current step as stopped instead of running.
+ */
 export function stepBar(t: Ticket): string {
   const total = PICK_STEPS.length;
-  if (!t.step) {
-    return `<div class="step-bar">
-      <wa-progress-bar value="0" label="ขั้นตอน pick-task ของ ${esc(t.ref)}"></wa-progress-bar>
-      <div class="muted small">รอ Agent เริ่ม — <code>/pick-task ${esc(t.ref)}</code></div>
-    </div>`;
-  }
-  const n = PICK_STEPS.indexOf(t.step) + 1;
+  const current = t.step ? PICK_STEPS.indexOf(t.step) : -1;
+  const segments = PICK_STEPS.map((step, i) => {
+    const state = i < current ? "done" : i === current ? (t.quotaStop ? "stopped" : "current") : "pending";
+    const word = { done: "เสร็จแล้ว", current: "กำลังทำ", stopped: "หยุดเพราะโควตา", pending: "ยังไม่ถึง" }[state];
+    return `<li class="seg is-${state}" title="${esc(`${PICK_STEP_LABELS[step]} — ${word}`)}"${state === "current" || state === "stopped" ? ' aria-current="step"' : ""}><span class="sr-only">${esc(`${PICK_STEP_LABELS[step]}: ${word}`)}</span></li>`;
+  }).join("");
+  const caption = t.step
+    ? `${t.quotaStop ? "⛽ หยุดเพราะโควตา ที่" : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
+    : `รอ Agent เริ่ม — <code>/pick-task ${esc(t.ref)}</code>`;
   return `<div class="step-bar">
-    <wa-progress-bar value="${Math.round((n / total) * 100)}" label="ขั้นตอน pick-task ของ ${esc(t.ref)}"></wa-progress-bar>
-    <div class="muted small">ขั้นตอน ${n}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span></div>
+    <ol class="step-segs" aria-label="ขั้นตอน pick-task ของ ${esc(t.ref)}">${segments}</ol>
+    <div class="muted small">${caption}</div>
   </div>`;
 }
 
