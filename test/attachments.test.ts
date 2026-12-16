@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
+import { openEventStream, type SseMessage } from "./sse-helpers.ts";
 
 /**
  * Ticket 16 — images attached to a Ticket: the owner over REST, Agents over MCP.
@@ -121,6 +122,24 @@ describe("owner attaches an image to a Ticket", () => {
     const texts = activity.map((a: { text: string }) => a.text);
     expect(texts).toContain('แนบรูป "flow.png" กับ SHOP-1');
     expect(texts).toContain('ลบรูป "flow.png" จาก SHOP-1');
+  });
+
+  test("attaching and removing are pushed to open pages as ticket.updated", async () => {
+    board = await startTestBoard();
+    await addProject("SHOP");
+    await addTicket("SHOP");
+    const stream = await openEventStream(board);
+    const updated = (count: number) => (m: SseMessage) =>
+      m.event === "change" && m.data?.type === "ticket.updated" && m.data.data.attachments.length === count;
+    try {
+      const { attachment } = await (await upload("SHOP-1", PNG)).json();
+      expect((await stream.next(updated(1))).data.data.attachments).toEqual([attachment]);
+
+      await fetch(`${board.url}${attachment.url}`, { method: "DELETE" });
+      expect((await stream.next(updated(0))).data.data.ref).toBe("SHOP-1");
+    } finally {
+      stream.close();
+    }
   });
 
   test("removing a draft from its plan removes its images too", async () => {

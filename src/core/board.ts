@@ -284,6 +284,7 @@ export function createBoard(
       attachmentChanged(attachments.remove(...args)),
     getAttachment: attachments.get,
     readAttachment: attachments.read,
+    readTicketAttachment: attachments.readOf,
     changes,
   };
 }

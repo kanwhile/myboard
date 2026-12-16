@@ -23,42 +23,37 @@ function safeLink(href: string): string | null {
   }
 }
 
-/** Images the text being rendered may show (its Ticket's attachments); set for the duration of one render. */
-let shownImages: ReadonlySet<string> = new Set();
-
-const marked = new Marked({
-  gfm: true,
-  breaks: true,
-  renderer: {
-    html: (html: string) => esc(html),
-    link(href: string, title: string | null | undefined, text: string) {
-      const safe = safeLink(href);
-      if (!safe) return text;
-      const t = title ? ` title="${title}"` : "";
-      return `<a href="${esc(safe)}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`;
+/** A renderer that shows only `images` (the Ticket's attachment URLs). */
+function markedFor(images: ReadonlySet<string>): Marked {
+  return new Marked({
+    gfm: true,
+    breaks: true,
+    renderer: {
+      html: (html: string) => esc(html),
+      link(href: string, title: string | null | undefined, text: string) {
+        const safe = safeLink(href);
+        if (!safe) return text;
+        const t = title ? ` title="${title}"` : "";
+        return `<a href="${esc(safe)}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`;
+      },
+      image(href: string, title: string | null, text: string) {
+        if (!ATTACHMENT.test(href)) {
+          return `<span class="md-missing-image" title="แสดงได้เฉพาะรูปที่แนบกับบอร์ด">🖼 ${text || esc(href)}</span>`;
+        }
+        if (!images.has(href)) return `<span class="md-missing-image">🖼 ${text || "รูป"} (ถูกลบแล้ว)</span>`;
+        const t = title ? ` title="${title}"` : "";
+        return `<img src="${href}" alt="${text}"${t} loading="lazy" data-md-image>`;
+      },
     },
-    image(href: string, title: string | null, text: string) {
-      if (!ATTACHMENT.test(href)) {
-        return `<span class="md-missing-image" title="แสดงได้เฉพาะรูปที่แนบกับบอร์ด">🖼 ${text || esc(href)}</span>`;
-      }
-      if (!shownImages.has(href)) return `<span class="md-missing-image">🖼 ${text || "รูป"} (ถูกลบแล้ว)</span>`;
-      const t = title ? ` title="${title}"` : "";
-      return `<img src="${href}" alt="${text}"${t} loading="lazy" data-md-image>`;
-    },
-  },
-});
+  });
+}
 
 /**
  * Markdown → HTML that is safe to put in the page. `images` are the attachment
  * URLs it may show; any other attachment (deleted, or another Ticket's) becomes a note.
  */
 export function renderMarkdown(source: string, images: Iterable<string> = []): string {
-  shownImages = new Set(images);
-  try {
-    return marked.parse(source, { async: false }) as string;
-  } finally {
-    shownImages = new Set();
-  }
+  return markedFor(new Set(images)).parse(source, { async: false }) as string;
 }
 
 /** `![name](url)` for an attachment, with the brackets in the name escaped. */

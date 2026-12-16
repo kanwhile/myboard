@@ -1,4 +1,5 @@
 import type { Board } from "../core/board.ts";
+import { TOO_LARGE } from "../core/attachments.ts";
 import { MAX_ATTACHMENT_BYTES } from "../core/domain.ts";
 import { handle } from "./rest.ts";
 
@@ -61,7 +62,7 @@ export function attachmentRoutes(board: Board) {
 
 function tooLarge() {
   return Response.json(
-    { error: { kind: "invalid", message: `รูปใหญ่ได้ไม่เกิน ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB` } },
+    { error: { kind: "invalid", message: TOO_LARGE } },
     { status: 413 },
   );
 }

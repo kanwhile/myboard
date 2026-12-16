@@ -17,6 +17,8 @@ import type { Agent } from "./agent-domain.ts";
 import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
+import { TOO_LARGE } from "./attachments.ts";
+import { MAX_ATTACHMENT_BYTES } from "./domain.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
@@ -279,17 +281,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
    * can look at it. An attachment of another Ticket counts as not found.
    */
   function getCardAttachment(ref: unknown, id: unknown) {
-    const card = board.getTicket(requireRef(ref));
-    const notFound = () => new BoardError("not-found", `${card.ref} ไม่มีรูปแนบ #${String(id)}`);
-    let file: ReturnType<typeof board.readAttachment>;
-    try {
-      file = board.readAttachment(id);
-    } catch (err) {
-      if (err instanceof BoardError && err.kind === "not-found") throw notFound();
-      throw err;
-    }
-    if (file.ref !== card.ref) throw notFound();
-    return { ref: card.ref, attachment: file.attachment, bytes: file.bytes };
+    return board.readTicketAttachment(requireRef(ref), id);
   }
 
   /**
@@ -417,6 +409,8 @@ function decodeBase64(value: unknown): Uint8Array {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) {
     throw new BoardError("invalid", "data ต้องเป็น base64");
   }
+  // Refuse before decoding: 4 base64 characters carry 3 bytes.
+  if ((b64.length / 4) * 3 > MAX_ATTACHMENT_BYTES + 2) throw new BoardError("invalid", TOO_LARGE);
   return new Uint8Array(Buffer.from(b64, "base64"));
 }
 

@@ -36,6 +36,9 @@ const EXTENSION: Record<AttachmentType, string> = {
   "image/webp": "webp",
 };
 
+/** Why an image over MAX_ATTACHMENT_BYTES is refused. */
+export const TOO_LARGE = `รูปใหญ่ได้ไม่เกิน ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`;
+
 export function attachmentUrl(id: number) {
   return `/api/attachments/${id}`;
 }
@@ -58,16 +61,18 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
     return row;
   }
 
-  function requireRow(id: unknown): AttachmentRow & { ref: string; project_code: string } {
+  type FullRow = AttachmentRow & { ref: string; project_id: number; project_code: string };
+
+  function requireRow(id: unknown): FullRow {
     const n = typeof id === "number" ? id : Number(id);
     const row = Number.isInteger(n) && n > 0
       ? (db
           .query(
-            `SELECT a.id, a.ticket_id, a.filename, a.mime, a.size, a.author, a.at, t.ref, p.code AS project_code
+            `SELECT a.id, a.ticket_id, a.filename, a.mime, a.size, a.author, a.at, t.ref, t.project_id, p.code AS project_code
              FROM ticket_attachments a JOIN tickets t ON t.id = a.ticket_id JOIN projects p ON p.id = t.project_id
              WHERE a.id = ?`,
           )
-          .get(n) as (AttachmentRow & { ref: string; project_code: string }) | null)
+          .get(n) as FullRow | null)
       : null;
     if (!row) throw new BoardError("not-found", `ไม่พบรูปแนบ #${String(id)}`);
     return row;
@@ -109,27 +114,40 @@ export function createAttachmentRules(db: Database, now: () => Date, recordActiv
     return { attachment: toAttachment(row), ref: row.ref, bytes: new Uint8Array(data) };
   }
 
+  /** Like `read`, but only an attachment of Ticket `ref`; another Ticket's counts as not found. */
+  function readOf(ref: string, id: unknown) {
+    const ticket = ticketRow(ref);
+    const row = (() => {
+      try {
+        return requireRow(id);
+      } catch {
+        return null;
+      }
+    })();
+    if (!row || row.ticket_id !== ticket.id) throw new BoardError("not-found", `${ticket.ref} ไม่มีรูปแนบ #${String(id)}`);
+    return read(row.id);
+  }
+
   /** The owner removes an attachment for good. Returns the Ticket's ref. */
   function remove(id: unknown): { attachment: TicketAttachment; ref: string } {
     const row = requireRow(id);
     const stamp = now().toISOString();
     db.transaction(() => {
       db.query("DELETE FROM ticket_attachments WHERE id = ?").run(row.id);
-      const { project_id } = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.ticket_id) as { project_id: number };
-      touch(row.ticket_id, project_id, stamp);
+      touch(row.ticket_id, row.project_id, stamp);
       recordActivity({ project: row.project_code, text: `ลบรูป "${clip(row.filename, 80)}" จาก ${row.ref}` });
     })();
     return { attachment: toAttachment(row), ref: row.ref };
   }
 
-  return { add, get, read, remove };
+  return { add, get, read, readOf, remove };
 }
 
 /** The image type from the file's magic bytes; anything else is refused. */
 export function sniffImage(bytes: Uint8Array): AttachmentType {
   if (bytes.length === 0) throw new BoardError("invalid", "ไฟล์ว่าง");
   if (bytes.length > MAX_ATTACHMENT_BYTES) {
-    throw new BoardError("invalid", `รูปใหญ่ได้ไม่เกิน ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`);
+    throw new BoardError("invalid", TOO_LARGE);
   }
   const starts = (sig: number[], at = 0) => sig.every((b, i) => bytes[at + i] === b);
   const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));

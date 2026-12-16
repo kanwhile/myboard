@@ -7,6 +7,7 @@ import {
   type Phase,
   type Project,
   type Ticket,
+  type TicketAttachment,
   type TicketStatus,
   type TicketSummary,
 } from "../src/core/domain.ts";
@@ -708,19 +709,17 @@ type DetailTextarea = HTMLElement & {
 async function uploadImages(ref: string, files: File[]): Promise<string[]> {
   const out: string[] = [];
   for (const file of files) {
-    if (!file.type.startsWith("image/")) {
+    // Some drag sources leave the type empty; the board reads the real type from the bytes.
+    if (file.type && !file.type.startsWith("image/")) {
       toast(`${file.name || "ไฟล์นี้"} ไม่ใช่รูป`, "warning");
       continue;
     }
     try {
-      const res = await fetch(`/api/tickets/${encodeURIComponent(ref)}/attachments?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { "content-type": file.type },
-        body: file,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message ?? `HTTP ${res.status}`);
-      out.push(imageMarkdown(data.attachment.filename, data.attachment.url));
+      const { attachment } = await api<{ attachment: TicketAttachment }>(
+        `/api/tickets/${encodeURIComponent(ref)}/attachments?name=${encodeURIComponent(file.name)}`,
+        { file: file.type ? file : new Blob([file], { type: "image/*" }) },
+      );
+      out.push(imageMarkdown(attachment.filename, attachment.url));
     } catch (err) {
       toast(`แนบ ${file.name} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`, "danger");
     }
@@ -735,18 +734,21 @@ async function uploadImages(ref: string, files: File[]): Promise<string[]> {
 async function attachImages(files: File[]) {
   const t = state.page?.tickets.find((x) => x.ref === openRef);
   if (!t || !files.length) return;
-  const area = ticketDialog.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
-  // Remember the cursor now: focus may move while uploading.
-  const start = area?.input?.selectionStart ?? null;
-  const end = area?.input?.selectionEnd ?? null;
+  const findArea = () => ticketDialog.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
+  // Remember the cursor now: focus may move, and the dialog may re-render, while uploading.
+  const before = findArea();
+  const start = before?.input?.selectionStart ?? null;
+  const end = before?.input?.selectionEnd ?? null;
   const images = await uploadImages(t.ref, files);
   if (!images.length) return;
   const block = images.join("\n");
+  const area = findArea();
   let detail: string;
   if (area && start !== null && end !== null) {
-    const before = area.value.slice(0, start);
-    const text = `${before && !before.endsWith("\n") ? "\n" : ""}${block}\n`;
-    area.setRangeText(text, start, end, "end");
+    const at = Math.min(start, area.value.length);
+    const head = area.value.slice(0, at);
+    const text = `${head && !head.endsWith("\n") ? "\n" : ""}${block}\n`;
+    area.setRangeText(text, at, Math.min(Math.max(end, at), area.value.length), "end");
     detail = area.value;
   } else {
     const current = area?.value ?? t.detail;
