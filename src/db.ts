@@ -93,6 +93,18 @@ const MIGRATIONS: string[] = [
      resolved_at    TEXT
    );
    CREATE INDEX requests_by_status ON requests (status, project_code)`,
+  // กระจก todo (ADR-0003): one row while pushing is on; no row = off (the default).
+  `CREATE TABLE remote_mirror (
+     id              INTEGER PRIMARY KEY CHECK (id = 1),
+     url             TEXT NOT NULL,
+     board_id        TEXT NOT NULL,
+     machine         TEXT NOT NULL,
+     push_token      TEXT NOT NULL,
+     enabled_at      TEXT NOT NULL,
+     last_attempt_at TEXT,
+     last_success_at TEXT,
+     last_error      TEXT
+   )`,
 ];
 
 export function openDatabase(path: string): Database {

@@ -2,11 +2,13 @@ import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
 import { createInbox } from "./core/inbox.ts";
 import { createAttention } from "./core/attention.ts";
+import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
 import { inboxRoutes } from "./http/inbox-rest.ts";
 import { createEventHub } from "./http/events.ts";
 import { mcpRoutes } from "./http/mcp.ts";
+import { remoteRoutes } from "./http/remote-rest.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
 import { systemRoutes } from "./http/system.ts";
 import indexPage from "../public/index.html";
@@ -20,6 +22,8 @@ export type ServerOptions = {
   /** 0 picks a free port (tests). */
   port?: number;
   now?: () => Date;
+  /** กระจก todo push timings / machine name; pushing itself is switched on via /api/remote. */
+  remote?: RemoteOptions;
 };
 
 export type RunningServer = {
@@ -36,6 +40,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const inbox = createInbox(db, board, desk, options.now);
   const attention = createAttention(board, inbox);
   const events = createEventHub(board.changes);
+  const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
   const server = Bun.serve({
     hostname: HOSTNAME,
@@ -49,6 +54,7 @@ export function startServer(options: ServerOptions): RunningServer {
       ...inboxRoutes(inbox, attention),
       ...mcpRoutes(board, desk, inbox),
       ...systemRoutes(db, desk, options.dbPath),
+      ...remoteRoutes(remote),
       ...events.routes,
       "/api/*": apiNotFound,
     },
@@ -60,6 +66,7 @@ export function startServer(options: ServerOptions): RunningServer {
     port: server.port!,
     async stop() {
       events.closeAll();
+      remote.stop();
       await server.stop(true);
       db.close();
     },
