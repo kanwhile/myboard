@@ -247,6 +247,18 @@ describe("a PR in review", () => {
   });
 });
 
+describe("todos that name a Ticket", () => {
+  test("request_from_me and the owner's own todo refuse a Ticket that does not exist", async () => {
+    const { token } = await setup();
+    const ref = (await addTicket()).ref;
+    const ask = { type: "manual", project: "PAY", title: "เปิดสิทธิ์ repo" };
+
+    expect((await toolError(token, "request_from_me", { ...ask, ticket: "PAY-99" })).message).toContain("PAY-99");
+    expect((await board.post("/api/requests", { ...ask, ticket: "PAY-99" })).status).toBe(400);
+    expect((await tool(token, "request_from_me", { ...ask, ticket: ref.toLowerCase() })).request.ticket).toBe(ref);
+  });
+});
+
 async function inbox(query = "?status=open") {
   const res = await board.get(`/api/requests${query}`);
   expect(res.status).toBe(200);

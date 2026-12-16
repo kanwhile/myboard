@@ -23,6 +23,7 @@ async function setup(remote: TestBoardOptions["remote"] = FAST) {
   mirror = startFakeMirror();
   board = await startTestBoard({ remote });
   await board.post("/api/projects", { code: "PAY-GW", name: "Payment Gateway" });
+  await board.post("/api/projects/PAY-GW/tickets", { title: "webhook ธนาคาร" }); // PAY-GW-1
   return connectAgent(board, { name: "OpenBot", kind: "openbot" });
 }
 
@@ -32,7 +33,7 @@ const puts = (r: ReceivedRequest) => r.method === "PUT";
 const secretRequest = {
   type: "secret",
   project: "PAY-GW",
-  ticket: "PAY-GW-6",
+  ticket: "PAY-GW-1",
   title: "ใส่ BANK_SANDBOX_API_KEY ใน .env",
   detail: "ได้ key จากธนาคารแล้วใส่ไว้",
   where: { file: "~/Sites/pay-gw/.env", variable: "BANK_SANDBOX_API_KEY" },
@@ -127,7 +128,7 @@ describe("pushing on todo changes", () => {
       type: "secret",
       title: "ใส่ BANK_SANDBOX_API_KEY ใน .env",
       project: "PAY-GW",
-      ticket: "PAY-GW-6",
+      ticket: "PAY-GW-1",
       agent: "OpenBot",
       blocking: true,
     });

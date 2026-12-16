@@ -328,6 +328,13 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
           : null
         : board.getProject(requireText(input.project, "project", 32)).code;
     const ticket = optionalTicket(input.ticket, project);
+    if (ticket) {
+      try {
+        board.getTicket(ticket);
+      } catch {
+        throw new BoardError("invalid", `ไม่พบ Ticket ${ticket}`);
+      }
+    }
     const title = requireText(input.title, "title", MAX_TITLE);
     const detail = input.detail === undefined || input.detail === null ? "" : optionalText(input.detail, "detail");
     const where = normalizeWhere(type, input.where);

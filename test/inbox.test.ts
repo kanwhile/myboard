@@ -12,6 +12,7 @@ afterEach(async () => {
 async function boardWithAgent(scope?: string) {
   board = await startTestBoard();
   await board.post("/api/projects", { code: "PAY-GW", name: "Payment Gateway" });
+  await board.post("/api/projects/PAY-GW/tickets", { title: "webhook ธนาคาร" }); // PAY-GW-1
   return connectAgent(board, { name: "OpenBot", kind: "openbot", scope });
 }
 
@@ -113,13 +114,13 @@ describe("request types", () => {
 
     const req = await ask(token, {
       type: "decision",
-      ticket: "PAY-GW-6",
+      ticket: "PAY-GW-1",
       title: "refund ซ้ำให้ทำอย่างไร?",
       options: [{ label: "ก) ตอบผลเดิม", recommended: true }, "ข) ตอบ 409"],
       blocking: true,
     });
     expect(req).toMatchObject({
-      ticket: "PAY-GW-6",
+      ticket: "PAY-GW-1",
       options: [
         { label: "ก) ตอบผลเดิม", recommended: true },
         { label: "ข) ตอบ 409", recommended: false },
