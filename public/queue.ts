@@ -130,6 +130,11 @@ function onClick(e: MouseEvent) {
     void pickTicket(pick.dataset.pick!);
     return;
   }
+  const requeue = target.closest<HTMLElement>("[data-requeue]");
+  if (requeue) {
+    void requeueTicket(requeue.dataset.requeue!);
+    return;
+  }
   if (target.closest("[data-run-queue]")) {
     showCommand(
       "▶ รัน /run-task-queue",
@@ -179,7 +184,7 @@ const NEXT_LABEL: Record<ReviewNext, string> = {
 function renderQueue(): string {
   if (state.error) return `<div class="panel empty"><h2>โหลดคิวไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
   if (!state.view) return `<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลดคิว…</p></div>`;
-  const { running, queued, review } = state.view;
+  const { running, queued, review, quotaStopped } = state.view;
   return `
     <div class="stack queue">
       <div class="feed-bar">
@@ -195,6 +200,15 @@ function renderQueue(): string {
             : `<div class="panel empty-sm muted">ยังไม่มี session ที่รันอยู่ — กด “รัน /run-task-queue” หรือหยิบ Ticket ด้านล่าง</div>`
         }
       </section>
+
+      ${
+        quotaStopped.length
+          ? `<section class="stack-sm" aria-label="หยุดเพราะโควตา">
+        <h3 class="group-title muted">⛽ หยุดเพราะโควตา · ${quotaStopped.length}</h3>
+        <div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>
+      </section>`
+          : ""
+      }
 
       <section class="stack-sm" aria-label="ในคิว">
         <h3 class="group-title muted">ในคิว · ${queued.length}</h3>
@@ -244,6 +258,33 @@ function queuedRow(t: QueueView["queued"][number]): string {
           : `<wa-button size="s" appearance="outlined" data-pick="${esc(t.ref)}">▶ หยิบ Ticket นี้</wa-button>`
       }
     </div>`;
+}
+
+function quotaRow(t: Ticket): string {
+  return `
+    <div class="queue-row">
+      ${refLink(t)}
+      <span class="queue-title">${esc(t.title)}</span>
+      ${t.status === "in-review" ? pill("neutral", "in-review") : ""}
+      <span class="muted small quota-note" title="${esc(t.quotaStop?.note ?? "")}">${esc(t.quotaStop?.note ?? "")}</span>
+      ${requeueButton(t.ref)}
+    </div>`;
+}
+
+/** "⛽ ใส่กลับเข้าคิว" for a Ticket stopped for quota; handled here for every view. */
+export function requeueButton(ref: string, label = "⛽ ใส่กลับเข้าคิว"): string {
+  return `<wa-button size="s" variant="brand" appearance="outlined" data-requeue="${esc(ref)}">${esc(label)}</wa-button>`;
+}
+
+async function requeueTicket(ref: string) {
+  try {
+    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/requeue`, {});
+    toast(ticket.status === "queued" ? `ใส่ ${ticket.ref} กลับเข้าคิวแล้ว` : `${ticket.ref} กลับไปรอรอบหน้าของคิว (in-review)`, "success");
+    ctx.picked(ticket);
+    refresh(true);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : String(err), "danger");
+  }
 }
 
 function reviewRow(t: QueueView["review"][number]): string {

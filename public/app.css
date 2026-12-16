@@ -336,6 +336,10 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .git-work { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .git-work-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .work-box { display: flex; flex-direction: column; gap: 8px; }
+.sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.section-entry { border-left: 2px solid var(--border); padding-left: 8px; }
+.section-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.quota-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ===== Overview views: number strip, filters, table, Pipeline, Attention, Roadmap (ticket 10) ===== */
 @media (min-width: 640px) { .kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

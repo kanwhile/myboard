@@ -1,6 +1,7 @@
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
 import { THAI_MONTHS, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 import { fromOptionValue, optionValue, pill } from "./kit.ts";
+import { requeueButton } from "./queue.ts";
 
 /**
  * Command Center views over every ระบบ (ticket 10): the number strip, search +
@@ -8,7 +9,7 @@ import { fromOptionValue, optionValue, pill } from "./kit.ts";
  * Filtering uses Board Core's own rule (`matchesFilter`) on live state.
  */
 
-export type AttentionItem = Project & { reasons: string[] };
+export type AttentionItem = Project & { reasons: string[]; quotaStopped: string[] };
 
 export type OverviewContext = {
   render(): void;
@@ -384,7 +385,9 @@ function attentionCard(p: AttentionItem): string {
     ? `<span class="blocker-text">${esc(p.blocker)}</span>`
     : waiting
       ? `<span class="waiting-text">${esc(waiting)}</span>`
-      : `<span>ยังไม่มีบันทึก Blocker — ควรอัปเดตสถานะล่าสุด</span>`;
+      : p.quotaStopped.length
+        ? `<span class="waiting-text">pick-task หยุดเพราะโควตา: ${esc(p.quotaStopped.join(", "))} — ใส่กลับเข้าคิวเมื่อโควตากลับมา</span>`
+        : `<span>ยังไม่มีบันทึก Blocker — ควรอัปเดตสถานะล่าสุด</span>`;
   const unblock = p.health !== "On Track" || p.blocker;
   return `
     <wa-card class="attention-card">
@@ -404,6 +407,7 @@ function attentionCard(p: AttentionItem): string {
           </div>
         </div>
         <div class="attention-actions">
+          ${p.quotaStopped.map((ref) => requeueButton(ref, `⛽ ใส่ ${ref} กลับเข้าคิว`)).join("")}
           ${todos ? `<wa-button size="s" appearance="outlined" href="#/inbox">🙋 ดู todo ${todos}</wa-button>` : ""}
           <wa-button size="s" appearance="outlined" data-checkin="${esc(p.code)}">บันทึก Check-in วันนี้</wa-button>
           ${unblock ? `<wa-button size="s" variant="brand" appearance="filled" data-unblock="${esc(p.code)}">ปลดล็อกเป็น On Track</wa-button>` : ""}

@@ -18,7 +18,7 @@ export type InboxContext = {
 };
 
 type Summary = { open: number; blocking: number; byProject: Record<string, { open: number; blocking: number }> };
-type AttentionItem = Project & { reasons: string[] };
+type AttentionItem = Project & { reasons: string[]; quotaStopped: string[] };
 
 const state = {
   requests: [] as InboxRequest[],

@@ -26,7 +26,7 @@ import {
 } from "./inbox.ts";
 import { initOverview, overviewViews } from "./overview.ts";
 import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
-import { initQueue, onQueueChange, pickTicket, prPill, queueViews, resyncQueue, stepBar } from "./queue.ts";
+import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, stepBar } from "./queue.ts";
 import { codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
@@ -352,6 +352,7 @@ function renderTicketCard(t: Ticket) {
   return `
     <article class="ticket-card ${waiting ? "is-blocked" : ""}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0" role="button" aria-label="${esc(`${t.ref} ${t.title}`)}">
       ${t.status === "unclear" || t.status === "draft" ? pill(statusTone(t.status), STATUS_LABEL[t.status]) : ""}
+      ${t.quotaStop ? pill("warning", "⛽ หยุดเพราะโควตา") : ""}
       <div class="ticket-title ${t.status === "done" ? "is-done" : ""}">${esc(t.title)}</div>
       <div class="ticket-meta">
         <span class="mono"><b>${esc(t.ref)}</b></span>
@@ -662,15 +663,35 @@ function renderTicketWork(t: Ticket): string {
     ] as const
   ).filter(([, v]) => v);
   const canPick = t.status === "queued" && !t.blocked;
-  if (!canPick && t.status !== "in-progress" && !rows.length && !t.pr) return "";
+  const sections = renderSections(t);
+  if (!canPick && t.status !== "in-progress" && !rows.length && !t.pr && !sections) return "";
   return `
     <div class="field work-box">
       <span class="field-label">pick-task</span>
       ${canPick ? `<div><wa-button size="s" variant="brand" data-pick="${esc(t.ref)}">▶ หยิบ Ticket นี้ <code>/pick-task ${esc(t.ref)}</code></wa-button></div>` : ""}
+      ${
+        t.quotaStop
+          ? `<wa-callout variant="warning" size="small"><span class="small">⛽ หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>`
+          : ""
+      }
       ${t.status === "in-progress" ? stepBar(t) : ""}
       ${rows.length ? `<dl class="git">${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` : ""}
       ${t.pr ? `<div>${prPill(t.pr)}</div>` : ""}
+      ${sections}
     </div>`;
+}
+
+/** What pick-task wrote back under its headings, and the owner's answers, oldest first. */
+function renderSections(t: Ticket): string {
+  if (!t.sections.length) return "";
+  return `<ol class="sections">${t.sections
+    .map(
+      (s) => `<li class="section-entry">
+        <div class="small"><b>## ${esc(s.heading)}</b> <span class="muted">· ${s.by === "owner" ? "คุณ" : esc(s.by)} · ${new Date(s.at).toLocaleString("th-TH")}</span></div>
+        <div class="section-body small">${esc(s.body)}</div>
+      </li>`,
+    )
+    .join("")}</ol>`;
 }
 
 ticketDialog.addEventListener("change", (e) => {
