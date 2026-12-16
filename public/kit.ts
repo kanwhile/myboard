@@ -41,6 +41,8 @@ const ICONS: Record<string, string> = {
   xmark: '<path d="M18 6 6 18M6 6l12 12"/>',
   "circle-half-stroke": '<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
   "arrow-left": '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  "arrow-up": '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  "arrow-down": '<path d="M12 5v14M19 12l-7 7-7-7"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',

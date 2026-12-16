@@ -14,6 +14,7 @@ import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
 import { inboxChip, inboxViews, initInbox, onInboxChange, renderInboxKpis, renderProjectTodos, resyncInbox } from "./inbox.ts";
+import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
@@ -150,7 +151,7 @@ function renderOverview(): string {
         <wa-button variant="brand" appearance="filled" data-open-add>เพิ่มระบบใหม่</wa-button>
       </div>`;
   }
-  return `<div class="stack">${renderInboxKpis()}<div class="grid-cards">${state.projects.map(renderProjectCard).join("")}</div></div>`;
+  return `<div class="stack">${renderPlanBars()}${renderInboxKpis()}<div class="grid-cards">${state.projects.map(renderProjectCard).join("")}</div></div>`;
 }
 
 function renderProjectCard(p: Project): string {
@@ -302,6 +303,7 @@ function renderProjectPage(code: string): string {
     <div class="project-page">
       ${back}
       ${renderProjectHead(p)}
+      ${renderPlanBars(p.code)}
       <div class="project-layout">
         <wa-tab-group class="min-w-0 page-tabs" active="${page.tab}" aria-label="ส่วนของหน้าระบบ" without-scroll-controls>
           <wa-tab slot="nav" panel="tickets">Tickets<span class="muted count">${page.tickets.length}</span></wa-tab>
@@ -370,7 +372,7 @@ function renderTicketBoard(tickets: Ticket[]) {
                 ? `<form class="inline-add" data-add-ticket>
                      <wa-input name="title" size="s" class="sr-label dashed" label="เพิ่ม Ticket" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" autocomplete="off"></wa-input>
                    </form>
-                   ${drafts.length ? `<div class="draft-list"><div class="draft-text small">Draft รอตรวจ ${drafts.length}</div>${drafts.map(renderTicketCard).join("")}</div>` : ""}`
+                   ${drafts.length ? `<div class="draft-list"><div class="draft-text small">Draft รอตรวจ ${drafts.length}</div>${drafts.map((t) => `<div class="draft-item">${renderTicketCard(t)}${draftApproveButton(t)}</div>`).join("")}</div>` : ""}`
                 : ""
             }
           </section>`;
@@ -805,6 +807,7 @@ function setLive(online: boolean) {
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => currentView().id });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
+initPlans({ liveRender });
 connectLive({
   change(change) {
     if (change.toast) toast(change.toast);
@@ -815,12 +818,14 @@ connectLive({
     if (state.page && change.project === state.page.code) refetchPageSoon(state.page.code);
     onAgentChange(change);
     onInboxChange(change);
+    onPlanChange(change);
   },
   resync() {
     if (state.page) loadProjectPage(state.page.code, true);
     load(true);
     resyncAgents();
     resyncInbox();
+    resyncPlans();
   },
   status: setLive,
 });
