@@ -67,5 +67,40 @@ export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk
     return { project, note: linked };
   }
 
-  return { fromRequest, fromActivity, toProject };
+  /**
+   * `ส่งให้ OpenBot วางแผน`: the board logs the send (the owner's line, tied to
+   * the planner) and publishes `note.planning`; the waker runs the planner's
+   * dispatch (src/core/waker.ts). Only a planner with a dispatch can take it,
+   * and only an idea Agents may read (it will `get_note` it).
+   */
+  function toPlan(id: unknown, input: Record<string, unknown>) {
+    const note = idea(id);
+    rejectUnknownKeys(input, ["agent"], "การส่งวางแผน");
+    if (note.visibility !== "agents") {
+      throw new BoardError("conflict", `โน้ต ${note.id} เป็นของเจ้าของเท่านั้น Agent อ่านไม่ได้ — เปลี่ยนเป็น "Agent อ่านได้" ก่อน`);
+    }
+    const agent = pickPlanner(input.agent);
+    const activity = desk.recordWake(agent.id, note.project, `💡 ส่งไอเดีย "${clip(note.title)}" (โน้ต #${note.id}) ให้ ${agent.name} วางแผน`);
+    board.changes.publish({ type: "note.planning", project: note.project, data: { note, agent, activity } });
+    return { note, agent, activity };
+  }
+
+  function pickPlanner(agentId: unknown) {
+    const wakeable = desk.listAgents().filter((a) => a.role === "planner" && a.dispatch);
+    if (agentId !== undefined) {
+      const agent = desk.getAgent(requireText(agentId, "agent", 100));
+      if (agent.role !== "planner") throw new BoardError("conflict", `${agent.name} ไม่ใช่ Agent ผู้วางแผน`);
+      if (!agent.dispatch) throw new BoardError("conflict", `${agent.name} ไม่มีคำสั่งปลุก (dispatch)`);
+      return agent;
+    }
+    if (wakeable.length === 0) {
+      throw new BoardError("conflict", "ไม่มี Agent ผู้วางแผนที่ตั้งคำสั่งปลุก (dispatch) ไว้ — ตั้งได้ที่หน้า Agent");
+    }
+    if (wakeable.length > 1) {
+      throw new BoardError("conflict", `มีผู้วางแผนหลายตัว เลือก agent: ${wakeable.map((a) => `${a.id} (${a.name})`).join(", ")}`);
+    }
+    return wakeable[0]!;
+  }
+
+  return { fromRequest, fromActivity, toProject, toPlan };
 }

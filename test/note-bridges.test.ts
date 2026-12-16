@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 
@@ -9,10 +12,38 @@ import { callTool, connectAgent } from "./agent-helpers.ts";
  */
 
 let board: TestBoard;
+let fakeDir: string | undefined;
 
 afterEach(async () => {
   await board?.stop();
+  if (fakeDir) rmSync(fakeDir, { recursive: true, force: true });
+  fakeDir = undefined;
 });
+
+/** A fake `openbot-cli` (never the real one): records its argv, NUL-separated, to call-<pid>. */
+function fakeCli(): string {
+  fakeDir = mkdtempSync(join(tmpdir(), "devboard-note-plan-"));
+  const path = join(fakeDir, "openbot-cli");
+  writeFileSync(path, ["#!/bin/sh", `printf '%s\\0' "$@" > "${fakeDir}/call-$$"`, "exit 0"].join("\n"));
+  chmodSync(path, 0o755);
+  return path;
+}
+
+function calls(): string[][] {
+  if (!fakeDir || !existsSync(fakeDir)) return [];
+  return readdirSync(fakeDir)
+    .filter((f) => f.startsWith("call-"))
+    .map((f) => readFileSync(join(fakeDir!, f), "utf8").split("\0").slice(0, -1));
+}
+
+async function until<T>(probe: () => Promise<T | undefined> | T | undefined, what: string): Promise<T> {
+  for (let i = 0; i < 100; i++) {
+    const v = await probe();
+    if (v !== undefined) return v;
+    await Bun.sleep(30);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
 
 async function freshBoard() {
   board = await startTestBoard();
@@ -169,5 +200,78 @@ describe("แปลงไอเดียเป็นระบบ", () => {
     const lesson = await json(board.post("/api/notes", { kind: "lesson", title: "บทเรียน" }));
     expect((await board.post(`/api/notes/${lesson.note.id}/to-project`, { code: "LESSON" })).status).toBe(409);
     expect((await board.get("/api/projects/LESSON")).status).toBe(404);
+  });
+});
+
+describe("ส่งไอเดียให้ OpenBot วางแผน", () => {
+  test("records the send in Activity and wakes the planner with the note id and a per-send id", async () => {
+    await freshBoard();
+    const cli = fakeCli();
+    const planner = await connectAgent(board, { name: "OpenBot", kind: "openbot" });
+    await board.patch(`/api/agents/${planner.id}`, { dispatch: [cli, "run", "planner"] });
+    const idea = await ideaNote({ project: "PAY-GW" });
+
+    const res = await board.post(`/api/notes/${idea.id}/to-plan`, {});
+
+    expect(res.status).toBe(200);
+    const { note, agent, activity } = await json(res);
+    expect(note.id).toBe(idea.id);
+    expect(agent).toMatchObject({ id: planner.id, name: "OpenBot" });
+    expect(activity).toMatchObject({ actor: "me", project: "PAY-GW", agent: { id: planner.id } });
+    expect(activity.text).toContain("แอปจองคิวร้านตัดผม");
+
+    const woke = await until(
+      async () => (await json(board.get(`/api/activity?agent=${planner.id}`))).activity.find((e: any) => e.text.startsWith("⏰")),
+      "wake activity",
+    );
+    expect(woke.text).toContain("ปลุก OpenBot แล้ว");
+    const [argv] = calls();
+    expect(argv!.slice(0, 2)).toEqual(["run", "planner"]);
+    expect(argv![2]).toContain("แอปจองคิวร้านตัดผม");
+    expect(argv![2]).toContain(`get_note(${idea.id})`);
+    expect(argv![2]).toContain("create_plan");
+    expect(argv!.slice(3)).toEqual(["--id", `note-${idea.id}-${activity.id}`]);
+  });
+
+  test("with several planners that can be woken, the owner picks one", async () => {
+    await freshBoard();
+    const cli = fakeCli();
+    const a = await connectAgent(board, { name: "OpenBot A", kind: "openbot" });
+    const b = await connectAgent(board, { name: "OpenBot B", kind: "openbot" });
+    await board.patch(`/api/agents/${a.id}`, { dispatch: [cli, "a"] });
+    await board.patch(`/api/agents/${b.id}`, { dispatch: [cli, "b"] });
+    const idea = await ideaNote();
+
+    expect((await board.post(`/api/notes/${idea.id}/to-plan`, {})).status).toBe(409);
+    const res = await board.post(`/api/notes/${idea.id}/to-plan`, { agent: b.id });
+
+    expect(res.status).toBe(200);
+    expect((await json(res)).agent.id).toBe(b.id);
+    await until(() => (calls().length ? true : undefined), "dispatch");
+    expect(calls()[0]![0]).toBe("b");
+  });
+
+  test("is refused without a planner that can be woken, for a non-idea, or for an owner-only idea", async () => {
+    await freshBoard();
+    const idea = await ideaNote();
+    expect((await board.post(`/api/notes/${idea.id}/to-plan`, {})).status).toBe(409); // no planner at all
+
+    const planner = await connectAgent(board, { name: "OpenBot", kind: "openbot" });
+    expect((await board.post(`/api/notes/${idea.id}/to-plan`, {})).status).toBe(409); // planner has no dispatch
+
+    const cli = fakeCli();
+    await board.patch(`/api/agents/${planner.id}`, { dispatch: [cli] });
+    const coder = await connectAgent(board, { name: "Claude", kind: "claude-code" });
+    await board.patch(`/api/agents/${coder.id}`, { dispatch: [cli] });
+    expect((await board.post(`/api/notes/${idea.id}/to-plan`, { agent: coder.id })).status).toBe(409); // not a planner
+
+    const lesson = await json(board.post("/api/notes", { kind: "lesson", title: "บทเรียน" }));
+    expect((await board.post(`/api/notes/${lesson.note.id}/to-plan`, {})).status).toBe(409);
+
+    const secret = await ideaNote({ title: "ไอเดียส่วนตัว", visibility: "owner-only" });
+    expect((await board.post(`/api/notes/${secret.id}/to-plan`, {})).status).toBe(409);
+
+    await Bun.sleep(100);
+    expect(calls()).toEqual([]);
   });
 });

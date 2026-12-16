@@ -31,5 +31,8 @@ export function noteBridgeRoutes(bridges: NoteBridges) {
       POST: (req: IdRequest) =>
         handle(async () => Response.json(bridges.toProject(req.params.id, await readJson(req)), { status: 201 })),
     },
+    "/api/notes/:id/to-plan": {
+      POST: (req: IdRequest) => handle(async () => Response.json(bridges.toPlan(req.params.id, await optionalJson(req)))),
+    },
   };
 }
