@@ -1,5 +1,6 @@
 import { HEALTHS, PHASES, type Health, type Phase, type Project } from "../src/core/domain.ts";
-import { agentViews, initAgents } from "./agents.ts";
+import { agentViews, initAgents, onAgentChange, resyncAgents } from "./agents.ts";
+import { connectLive, createRenderGuard } from "./live.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -218,6 +219,40 @@ async function load() {
   render();
 }
 
+/* ===== Live updates ===== */
+
+/** Re-render for a pushed change, without wiping a field being typed in or a drag. */
+const liveRender = createRenderGuard(() => $("mainView"), render);
+
+function applyProjectChange(type: string, project: Project) {
+  const i = state.projects.findIndex((p) => p.code === project.code);
+  if (i === -1) {
+    if (type === "project.created" || type === "project.updated") state.projects.push(project);
+  } else state.projects[i] = project;
+}
+
+function setLive(online: boolean) {
+  const el = $("liveStatus");
+  el.dataset.online = String(online);
+  el.title = online ? "อัปเดตสด" : "ขาดการเชื่อมต่อ — กำลังเชื่อมต่อใหม่";
+  el.lastElementChild!.textContent = online ? "สด" : "กำลังเชื่อมต่อใหม่…";
+}
+
 render();
 load();
-initAgents({ render, toast, projects: () => state.projects, currentViewId: () => currentView().id });
+initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => currentView().id });
+connectLive({
+  change(change) {
+    if (change.toast) toast(change.toast);
+    if (change.type.startsWith("project.") && change.data) {
+      applyProjectChange(change.type, change.data as Project);
+      liveRender();
+    }
+    onAgentChange(change);
+  },
+  async resync() {
+    await load();
+    resyncAgents();
+  },
+  status: setLive,
+});

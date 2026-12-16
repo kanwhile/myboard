@@ -222,6 +222,11 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--card); border: 1px solid var(--border); font-size: 12px; font-weight: 500;
 }
 
+/* Live connection indicator (header) */
+.live-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
+.live-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+.live-status[data-online="true"] .dot { background: var(--success); }
+
 @media (max-width: 640px) {
   .container { padding-left: 16px; padding-right: 16px; }
   .brand-text p { display: none; }
