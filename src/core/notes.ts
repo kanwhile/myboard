@@ -47,6 +47,17 @@ const MAX_BODY = 20_000;
 const MAX_TAGS = 20;
 const MAX_TAG = 40;
 
+/** bm25 is negative (lower = better), so a boost multiplies it. */
+const PINNED_BOOST = 2;
+const ABOUT_BOOST = 1.5;
+
+export type NoteFilter = {
+  q?: string | null;
+  /** ระบบ whose notes rank higher, without filtering the others out. */
+  about?: string | null;
+  archived?: boolean;
+};
+
 const CREATE_KEYS = ["kind", "title", "body", "tags", "project", "ticket", "visibility", "pinned"];
 
 export type Notes = ReturnType<typeof createNotes>;
@@ -110,7 +121,43 @@ export function createNotes(db: Database, board: Board, now: () => Date = () => 
     return { project, ticket };
   }
 
-  return { get, addOwnNote };
+  /**
+   * Search and filter. Words of three characters or more go through the FTS5
+   * trigram index ranked by bm25; shorter ones (trigram can't match them) use
+   * LIKE. Every word must match. Pinned notes and notes of the ระบบ in `about`
+   * rank higher. Archived notes stay out unless asked for.
+   */
+  function list(filter: NoteFilter = {}): Note[] {
+    const where: string[] = [];
+    const params: Record<string, string | null> = {
+      about: filter.about ? filter.about.trim().toUpperCase() : null,
+    };
+    const words = (filter.q ?? "").trim().split(/\s+/).filter(Boolean);
+    const long = words.filter((w) => [...w].length >= 3);
+    words
+      .filter((w) => [...w].length < 3)
+      .forEach((w, i) => {
+        where.push(`(n.title LIKE $like${i} ESCAPE '\\' OR n.body LIKE $like${i} ESCAPE '\\' OR n.tags LIKE $like${i} ESCAPE '\\')`);
+        params[`like${i}`] = `%${w.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+      });
+    if (long.length) {
+      // Each word is quoted as an FTS5 string, so operators and quotes in it are plain text.
+      where.push("n.id IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH $match)");
+      params.match = long.map((w) => `"${w.replace(/"/g, '""')}"`).join(" ");
+    }
+    if (!filter.archived) where.push("n.archived_at IS NULL");
+
+    const boost = `(CASE WHEN n.pinned = 1 THEN ${PINNED_BOOST} ELSE 1 END) *
+                   (CASE WHEN n.project_code = $about THEN ${ABOUT_BOOST} ELSE 1 END)`;
+    const relevance = long.length
+      ? `-(SELECT bm25(notes_fts) FROM notes_fts WHERE notes_fts MATCH $match AND rowid = n.id) * ${boost}`
+      : boost;
+    const sql = `${SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""}
+      ORDER BY ${relevance} DESC, n.updated_at DESC, n.id DESC`;
+    return (db.query(sql).all(params) as NoteRow[]).map(toNote);
+  }
+
+  return { get, list, addOwnNote };
 }
 
 /** Secret-looking content anywhere a person or Agent can type. */

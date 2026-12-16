@@ -95,3 +95,72 @@ describe("จดโน้ต", () => {
     expect((await board.get("/api/notes/999")).status).toBe(404);
   });
 });
+
+async function search(query: string) {
+  const res = await board.get(`/api/notes?${query}`);
+  expect(res.status).toBe(200);
+  return ((await res.json()).notes as any[]).map((n) => n.title);
+}
+
+describe("ค้นโน้ต", () => {
+  async function seedNotes() {
+    await freshBoard();
+    await addNote({ kind: "decision", title: "ตัดสินใจใช้ SQLite แทน Postgres", body: "บอร์ดรันในเครื่อง" });
+    await addNote({ kind: "lesson", title: "Webhook ต้อง idempotent", body: "ธนาคารส่งซ้ำได้", project: "PAY-GW" });
+    await addNote({ kind: "reference", title: "เอกสาร API ธนาคาร", body: "https://bank.example/docs", tags: ["ui"] });
+  }
+
+  test("a Thai fragment from the middle of a word finds the note", async () => {
+    await seedNotes();
+
+    expect(await search(`q=${encodeURIComponent("สินใจ")}`)).toEqual(["ตัดสินใจใช้ SQLite แทน Postgres"]);
+    expect(await search(`q=${encodeURIComponent("นาคาร")}`)).toEqual(
+      expect.arrayContaining(["Webhook ต้อง idempotent", "เอกสาร API ธนาคาร"]),
+    );
+  });
+
+  test("English fragments match ignoring case, and every word must match", async () => {
+    await seedNotes();
+
+    expect(await search("q=WEBHO")).toEqual(["Webhook ต้อง idempotent"]);
+    expect(await search(`q=${encodeURIComponent("sqlite postgres")}`)).toEqual(["ตัดสินใจใช้ SQLite แทน Postgres"]);
+    expect(await search(`q=${encodeURIComponent("sqlite webhook")}`)).toEqual([]);
+  });
+
+  test("terms shorter than three characters still match", async () => {
+    await seedNotes();
+
+    expect(await search("q=ui")).toEqual(["เอกสาร API ธนาคาร"]);
+    expect(await search(`q=${encodeURIComponent("ซ้")}`)).toEqual(["Webhook ต้อง idempotent"]);
+    expect(await search(`q=${encodeURIComponent("api ธน")}`)).toEqual(["เอกสาร API ธนาคาร"]);
+  });
+
+  test("quotes and FTS operators in the query are taken as plain text", async () => {
+    await seedNotes();
+
+    expect(await search(`q=${encodeURIComponent('"SQLite" OR NEAR(')}`)).toEqual([]);
+    expect(await search(`q=${encodeURIComponent("100%")}`)).toEqual([]);
+  });
+
+  test("pinned notes and notes of the ระบบ asked about rank higher", async () => {
+    await freshBoard();
+    // Same text, so only the boosts (and then recency) decide the order.
+    await addNote({ kind: "lesson", title: "ปักหมุด", body: "retry webhook", pinned: true });
+    await addNote({ kind: "lesson", title: "ของระบบ", body: "retry webhook", project: "PAY-GW" });
+    await addNote({ kind: "lesson", title: "ล่าสุด", body: "retry webhook" });
+    await addNote({ kind: "lesson", title: "ไม่เกี่ยว", body: "อย่างอื่น" });
+
+    expect(await search("q=webhook")).toEqual(["ปักหมุด", "ล่าสุด", "ของระบบ"]);
+    expect(await search("q=webhook&about=PAY-GW")).toEqual(["ปักหมุด", "ของระบบ", "ล่าสุด"]);
+    expect(await search("about=PAY-GW")).toEqual(["ปักหมุด", "ของระบบ", "ไม่เกี่ยว", "ล่าสุด"]);
+  });
+
+  test("without a query, pinned notes come first, then the latest", async () => {
+    await freshBoard();
+    await addNote({ kind: "idea", title: "เก่า" });
+    await addNote({ kind: "idea", title: "ปักหมุด", pinned: true });
+    await addNote({ kind: "idea", title: "ใหม่" });
+
+    expect(await search("")).toEqual(["ปักหมุด", "ใหม่", "เก่า"]);
+  });
+});
