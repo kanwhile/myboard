@@ -219,7 +219,34 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       });
       return { card: board.getTicket(card.ref), request };
     }
+    if (h === SECTION.quotaStop && (card.status === "in-progress" || card.status === "in-review")) {
+      // pick-task leaves the status as is and ends; the owner puts it back when quota returns.
+      board.setTicketQuotaStop(card.ref, true);
+      desk.setWorkState(agent.id, "idle", `หยุดเพราะโควตา: ${card.ref}`);
+      board.changes.publish({
+        type: "ticket.quota-stopped",
+        project: card.project,
+        data: board.getTicket(card.ref),
+        toast: `⛽ ${card.ref} หยุดเพราะโควตา`,
+      });
+    }
     return { card: board.getTicket(card.ref) };
+  }
+
+  /**
+   * The owner's "ใส่กลับเข้าคิว" after a quota stop. An in-progress Ticket goes
+   * back to queued; one stopped while fixing its PR stays in review, where the
+   * next /run-task-queue round picks it up from the PR state.
+   */
+  function requeue(ref: unknown) {
+    const card = board.getTicket(requireRef(ref));
+    if (!card.quotaStop) throw new BoardError("conflict", `${card.ref} ไม่ได้หยุดเพราะโควตา`);
+    const ticket =
+      card.status === "in-progress"
+        ? board.updateTicket(card.ref, { status: "queued" }, "owner")
+        : board.setTicketQuotaStop(card.ref, false);
+    desk.recordActivity({ project: card.project, text: `ใส่ ${card.ref} กลับเข้าคิว` });
+    return { ticket };
   }
 
   // The owner answered a question pick-task wrote back: the answer goes on the
@@ -266,10 +293,15 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
   /** The คิว tab: running sessions, the queue (blocked ones last) and PRs waiting for review. */
   function queue(): QueueView {
     const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t) }));
+    const working = [...board.listTicketsByStatus("in-progress"), ...board.listTicketsByStatus("in-review")];
     return {
-      running: board.listTicketsByStatus("in-progress"),
+      running: board.listTicketsByStatus("in-progress").filter((t) => !t.quotaStop),
       queued: [...queued.filter((t) => !t.blocked), ...queued.filter((t) => t.blocked)],
-      review: board.listTicketsByStatus("in-review").map((t) => ({ ...t, next: reviewNext(t) })),
+      review: board
+        .listTicketsByStatus("in-review")
+        .filter((t) => !t.quotaStop)
+        .map((t) => ({ ...t, next: reviewNext(t) })),
+      quotaStopped: working.filter((t) => t.quotaStop),
     };
   }
 
@@ -277,7 +309,18 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
   }
 
-  return { listCards, getCard, setCardStatus, reportCard, setCardPr, appendCardSection, getCardPr, pick, queue };
+  return {
+    listCards,
+    getCard,
+    setCardStatus,
+    reportCard,
+    setCardPr,
+    appendCardSection,
+    getCardPr,
+    pick,
+    requeue,
+    queue,
+  };
 }
 
 const MAX_SECTION_BODY = 4000;

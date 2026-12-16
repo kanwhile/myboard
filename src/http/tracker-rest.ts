@@ -16,5 +16,8 @@ export function trackerRoutes(tracker: Tracker) {
     "/api/tickets/:ref/pick": {
       POST: (req: RefRequest) => handle(() => Response.json(tracker.pick(req.params.ref))),
     },
+    "/api/tickets/:ref/requeue": {
+      POST: (req: RefRequest) => handle(() => Response.json(tracker.requeue(req.params.ref))),
+    },
   };
 }

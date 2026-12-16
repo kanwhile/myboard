@@ -92,6 +92,81 @@ describe("append_card_section", () => {
   });
 });
 
+const QUOTA_NOTE = "หยุดก่อนข้อ 7 (verify) · task.md: .claude/tasks/pay-1/task.md";
+
+async function attention() {
+  const res = await board.get("/api/attention");
+  expect(res.status).toBe(200);
+  return (await res.json()).projects as any[];
+}
+
+async function queue() {
+  const res = await board.get("/api/queue");
+  expect(res.status).toBe(200);
+  return await res.json();
+}
+
+describe("## หยุดเพราะโควตา", () => {
+  test("flags the Ticket, keeps it in-progress, and shows it in Attention and apart in the คิว tab", async () => {
+    const { token } = await setup();
+    const ref = await picked(token);
+
+    const { card } = await tool(token, "append_card_section", { ref, heading: "## หยุดเพราะโควตา", body: QUOTA_NOTE });
+
+    expect(card.status).toBe("in-progress");
+    expect(card.quotaStop).toEqual({ at: expect.any(String), note: QUOTA_NOTE });
+    const [item] = await attention();
+    expect(item).toMatchObject({ code: "PAY", quotaStopped: [ref] });
+    expect(item.reasons).toContain("หยุดเพราะโควตา 1 ใบ");
+    const q = await queue();
+    expect(q.quotaStopped.map((t: any) => t.ref)).toEqual([ref]);
+    expect(q.running.map((t: any) => t.ref)).not.toContain(ref);
+    const agents = (await (await board.get("/api/agents")).json()).agents;
+    expect(agents[0].task).toBe(`หยุดเพราะโควตา: ${ref}`);
+  });
+
+  test("ใส่กลับเข้าคิว puts the Ticket back in the queue and clears Attention", async () => {
+    const { token } = await setup();
+    const ref = await picked(token);
+    await tool(token, "append_card_section", { ref, heading: "หยุดเพราะโควตา", body: QUOTA_NOTE });
+
+    const res = await board.post(`/api/tickets/${ref}/requeue`, {});
+    expect(res.status).toBe(200);
+    expect((await res.json()).ticket).toMatchObject({ ref, status: "queued", quotaStop: null });
+
+    expect(await attention()).toEqual([]);
+    const q = await queue();
+    expect(q.quotaStopped).toEqual([]);
+    expect(q.queued.map((t: any) => t.ref)).toEqual([ref]);
+    const activity = (await (await board.get("/api/activity?project=PAY")).json()).activity;
+    expect(activity.map((a: any) => a.text)).toContain(`ใส่ ${ref} กลับเข้าคิว`);
+    // the quota note stays on the Ticket for the next run
+    expect((await ticket(ref)).sections.at(-1)).toMatchObject({ heading: "หยุดเพราะโควตา", body: QUOTA_NOTE });
+  });
+
+  test("a Ticket stopped while fixing its PR stays in review when it goes back", async () => {
+    const { token } = await setup();
+    const ref = await picked(token);
+    await tool(token, "set_card_status", { ref, status: "in-review" });
+    await tool(token, "append_card_section", { ref, heading: "## หยุดเพราะโควตา", body: QUOTA_NOTE });
+
+    const res = await board.post(`/api/tickets/${ref}/requeue`, {});
+    expect((await res.json()).ticket).toMatchObject({ status: "in-review", quotaStop: null });
+  });
+
+  test("only a stopped Ticket can be put back; any status move clears the stop", async () => {
+    const { token } = await setup();
+    const ref = await picked(token);
+    expect((await board.post(`/api/tickets/${ref}/requeue`, {})).status).toBe(409);
+    expect((await board.post(`/api/tickets/PAY-99/requeue`, {})).status).toBe(404);
+
+    await tool(token, "append_card_section", { ref, heading: "## หยุดเพราะโควตา", body: QUOTA_NOTE });
+    await board.patch(`/api/tickets/${ref}`, { status: "queued" });
+    expect((await ticket(ref)).quotaStop).toBeNull();
+    expect(await attention()).toEqual([]);
+  });
+});
+
 async function inbox(query = "?status=open") {
   const res = await board.get(`/api/requests${query}`);
   expect(res.status).toBe(200);

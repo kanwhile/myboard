@@ -179,4 +179,6 @@ export type QueueView = {
   /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
   queued: (Ticket & { waitingOn: string[] })[];
   review: (Ticket & { next: ReviewNext })[];
+  /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */
+  quotaStopped: Ticket[];
 };
