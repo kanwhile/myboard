@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { HEALTHS, PHASES, type Health, type Links, type Phase, type Project } from "./domain.ts";
+import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
 /**
  * Board Core — the one module that owns the domain rules.
@@ -61,7 +62,12 @@ type ProjectRow = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function createBoard(db: Database, now: () => Date = () => new Date()) {
+export function createBoard(
+  db: Database,
+  now: () => Date = () => new Date(),
+  /** Every write publishes here; see changes.ts. */
+  changes: ChangeFeed = createChangeFeed(now),
+) {
   function toProject(row: ProjectRow): Project {
     const daysSinceUpdate = Math.max(
       0,
@@ -141,7 +147,9 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       createdAt: stamp,
       updatedAt: stamp,
     });
-    return getProject(code);
+    const project = getProject(code);
+    changes.publish({ type: "project.created", project: code, data: project });
+    return project;
   }
 
   function updateProject(code: string, patch: ProjectPatch & { code?: unknown; updatedAt?: unknown }): Project {
@@ -173,10 +181,12 @@ export function createBoard(db: Database, now: () => Date = () => new Date()) {
       ...columns,
       code: row.code,
     });
-    return getProject(row.code);
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
   }
 
-  return { listProjects, getProject, createProject, updateProject };
+  return { listProjects, getProject, createProject, updateProject, changes };
 }
 
 function projectNotFound(code: string) {
