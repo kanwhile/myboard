@@ -5,6 +5,7 @@ import { agentRoutes } from "./http/agents-rest.ts";
 import { createEventHub } from "./http/events.ts";
 import { mcpRoutes } from "./http/mcp.ts";
 import { apiNotFound, restRoutes } from "./http/rest.ts";
+import { systemRoutes } from "./http/system.ts";
 import indexPage from "../public/index.html";
 
 /** The board only ever listens on loopback (ADR-0001). */
@@ -26,7 +27,8 @@ export type RunningServer = {
 
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
-  const board = createBoard(db, options.now);
+  // Owner edits land in the shared Activity feed; `desk` exists by the time an edit happens.
+  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry));
   const desk = createAgentDesk(db, board, options.now);
   const events = createEventHub(board.changes);
 
@@ -40,6 +42,7 @@ export function startServer(options: ServerOptions): RunningServer {
       ...restRoutes(board),
       ...agentRoutes(desk),
       ...mcpRoutes(board, desk),
+      ...systemRoutes(db, desk, options.dbPath),
       ...events.routes,
       "/api/*": apiNotFound,
     },

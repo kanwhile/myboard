@@ -77,6 +77,21 @@ describe("live updates over SSE", () => {
     expect((await stream.next(change("project.updated"))).data.data).toMatchObject({ nextFocus: "ออกแบบ schema" });
   });
 
+  test("adding and moving a Ticket pushes the Ticket and its ระบบ's new progress", async () => {
+    board = await startTestBoard();
+    await board.post("/api/projects", { code: "PAY-GW", name: "Payment" });
+    stream = await openEventStream(board);
+
+    await board.post("/api/projects/PAY-GW/tickets", { title: "เชื่อม gateway", status: "queued" });
+    const created = await stream.next(change("ticket.created"));
+    expect(created.data).toMatchObject({ project: "PAY-GW", data: { ref: "PAY-GW-1", status: "queued" } });
+
+    await board.patch("/api/tickets/PAY-GW-1", { status: "done" });
+    expect((await stream.next(change("ticket.updated"))).data.data).toMatchObject({ ref: "PAY-GW-1", status: "done" });
+    const project = await stream.next(change("project.updated"));
+    expect(project.data.project).toBe("PAY-GW");
+  });
+
   test("every change carries an increasing id", async () => {
     board = await startTestBoard();
     stream = await openEventStream(board);

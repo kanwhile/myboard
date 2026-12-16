@@ -15,6 +15,8 @@
 export type ChangeType =
   | "project.created"
   | "project.updated"
+  | "ticket.created"
+  | "ticket.updated"
   | "agent.changed"
   | "agent.removed"
   | "activity.added"
