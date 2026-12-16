@@ -67,7 +67,10 @@ export function createRenderGuard(root: () => HTMLElement, render: () => void) {
     if (dragging) return true;
     const el = document.activeElement as HTMLElement | null;
     if (!el || !root().contains(el)) return false;
-    return el.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']");
+    // Kit controls (`<wa-input>` …) hold focus on their host element.
+    return el.matches(
+      "input, textarea, select, wa-input, wa-textarea, wa-select, [contenteditable=''], [contenteditable='true']",
+    );
   }
 
   function flush() {

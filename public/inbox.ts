@@ -1,6 +1,7 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
+import { ask, pill } from "./kit.ts";
 
 /**
  * รอคุณ (Inbox) and Attention Needed, plus the bits other views embed:
@@ -97,15 +98,19 @@ export function renderInboxKpis(): string {
   const attention = state.attention.length;
   return `
     <div class="kpis">
-      <a class="kpi" href="#/inbox" style="--kpi-accent: ${open ? "var(--warning)" : "var(--success)"}">
-        <span class="kpi-title">รอคุณ (Todo จาก Agent)</span>
-        <span class="kpi-value">${open}</span>
-        <span class="kpi-sub">${blocking ? `Agent หยุดรออยู่ ${blocking} เรื่อง` : "ไม่มีเรื่องด่วน"}</span>
+      <a class="kpi-link" href="#/inbox">
+        <wa-card class="kpi" style="--kpi-accent: ${open ? "var(--warning)" : "var(--success)"}">
+          <span class="kpi-title">รอคุณ (Todo จาก Agent)</span>
+          <span class="kpi-value">${open}</span>
+          <span class="kpi-sub">${blocking ? `Agent หยุดรออยู่ ${blocking} เรื่อง` : "ไม่มีเรื่องด่วน"}</span>
+        </wa-card>
       </a>
-      <a class="kpi" href="#/attention" style="--kpi-accent: ${attention ? "var(--error)" : "var(--success)"}">
-        <span class="kpi-title">ต้องโฟกัส / ติดปัญหา</span>
-        <span class="kpi-value">${attention}</span>
-        <span class="kpi-sub">Blocked, At Risk, นิ่ง ≥ 7 วัน, Agent รอ</span>
+      <a class="kpi-link" href="#/attention">
+        <wa-card class="kpi" style="--kpi-accent: ${attention ? "var(--error)" : "var(--success)"}">
+          <span class="kpi-title">ต้องโฟกัส / ติดปัญหา</span>
+          <span class="kpi-value">${attention}</span>
+          <span class="kpi-sub">Blocked, At Risk, นิ่ง ≥ 7 วัน, Agent รอ</span>
+        </wa-card>
       </a>
     </div>`;
 }
@@ -114,7 +119,7 @@ export function renderInboxKpis(): string {
 export function inboxChip(code: string): string {
   const n = state.summary.byProject[code]?.open ?? 0;
   if (!n) return "";
-  return `<a class="pill pill-waiting" href="#/inbox" title="todo ที่รอคุณในระบบนี้">🙋 รอคุณ ${n}</a>`;
+  return `<a class="badge-link" href="#/inbox" title="todo ที่รอคุณในระบบนี้">${pill("warning", `🙋 รอคุณ ${n}`)}</a>`;
 }
 
 /** The ระบบ page's right-hand "รอคุณ" box (ticket 02 places it). */
@@ -141,7 +146,7 @@ function renderInbox(): string {
     <div class="stack">
       <div class="feed-bar">
         <p class="muted small">Todo ที่ Agent ฝากไว้ ไปกรอก key / ล็อกอิน / อนุมัติเองที่ปลายทาง แล้วกลับมาติ๊ก — บอร์ดไม่รับรหัสหรือ key เลย</p>
-        <button type="button" class="btn-xs" data-inbox-add>+ เพิ่ม todo เอง</button>
+        <wa-button size="s" appearance="outlined" data-inbox-add><wa-icon slot="start" name="plus"></wa-icon>เพิ่ม todo เอง</wa-button>
       </div>
       ${state.adding ? renderAddForm() : ""}
       ${!open.length ? `<div class="panel empty-sm success-text">ไม่มีอะไรรอคุณ — Agent ทำงานต่อได้หมดแล้ว</div>` : ""}
@@ -159,18 +164,18 @@ function renderInbox(): string {
 function renderAddForm(): string {
   const options = ctx
     .projects()
-    .map((p) => `<option value="${esc(p.code)}">${esc(p.code)} · ${esc(p.name)}</option>`)
+    .map((p) => `<wa-option value="${esc(p.code)}">${esc(p.code)} · ${esc(p.name)}</wa-option>`)
     .join("");
   return `
-    <form class="panel section" data-inbox-form="add">
+    <form class="panel section form" data-inbox-form="add">
       <div class="grid-3">
-        <label class="field span-2"><span>ต้องทำอะไร *</span><input name="title" required maxlength="200" placeholder="เช่น โทรหาธนาคารเรื่อง sandbox" /></label>
-        <label class="field"><span>ระบบ</span><select name="project"><option value="">— ไม่ผูกระบบ —</option>${options}</select></label>
+        <wa-input class="span-2" name="title" label="ต้องทำอะไร" required maxlength="200" placeholder="เช่น โทรหาธนาคารเรื่อง sandbox"></wa-input>
+        <wa-select name="project" label="ระบบ" value="${NONE}"><wa-option value="${NONE}">— ไม่ผูกระบบ —</wa-option>${options}</wa-select>
       </div>
-      <label class="field"><span>รายละเอียด</span><input name="detail" maxlength="2000" /></label>
+      <wa-input name="detail" label="รายละเอียด" maxlength="2000"></wa-input>
       <div class="agent-actions">
-        <button type="submit" class="btn-xs primary">เพิ่ม todo</button>
-        <button type="button" class="btn-xs" data-inbox-add>ยกเลิก</button>
+        <wa-button size="s" type="submit" variant="brand" appearance="filled">เพิ่ม todo</wa-button>
+        <wa-button size="s" appearance="outlined" data-inbox-add>ยกเลิก</wa-button>
       </div>
     </form>`;
 }
@@ -180,7 +185,7 @@ function todoRow(r: InboxRequest): string {
   const tick =
     r.type === "decision"
       ? `<span class="tbox dim" title="เลือกคำตอบด้านล่าง">?</span>`
-      : `<button type="button" class="tbox" title="ติ๊กเมื่อทำเสร็จ" aria-label="ทำแล้ว: ${esc(r.title)}" data-inbox-resolve="${r.id}"></button>`;
+      : `<wa-checkbox class="tbox" title="ติ๊กเมื่อทำเสร็จ" data-inbox-resolve="${r.id}"><span class="sr-only">ทำแล้ว: ${esc(r.title)}</span></wa-checkbox>`;
   return `
     <div class="todo ${r.blocking ? "blocking" : ""}">
       ${tick}
@@ -192,11 +197,11 @@ function todoRow(r: InboxRequest): string {
         <div class="todo-meta muted">
           <span>${t.icon} ${t.label}</span>·
           <span>${r.agent ? esc(r.agent.name) : "คุณเพิ่มเอง"}</span>
-          ${r.project ? `· <span class="code-tag">${esc(r.project)}</span>` : ""}
+          ${r.project ? `· <wa-tag size="xs" class="code-tag">${esc(r.project)}</wa-tag>` : ""}
           ${r.ticket ? `· <span class="mono">${esc(r.ticket)}</span>` : ""}
           · <span>${ago(r.createdAt)}</span>
           ${r.source ? `· <span class="mono">pick-task ${esc(r.source)}</span>` : ""}
-          ${r.blocking ? `<span class="pill pill-waiting">⏸ Agent รออยู่</span>` : ""}
+          ${r.blocking ? pill("warning", "⏸ Agent รออยู่") : ""}
         </div>
       </div>
     </div>`;
@@ -209,23 +214,23 @@ function extra(r: InboxRequest): string {
         ${r.options
           .map(
             (o, i) =>
-              `<button type="button" class="btn-xs ${o.recommended ? "recommended" : ""}" data-inbox-option="${r.id}:${i}">${esc(o.label)}${o.recommended ? " · แนะนำ" : ""}</button>`,
+              `<wa-button size="s" appearance="outlined" ${o.recommended ? 'variant="brand"' : ""} data-inbox-option="${r.id}:${i}">${esc(o.label)}${o.recommended ? " · แนะนำ" : ""}</wa-button>`,
           )
           .join("")}
       </div>
       <form class="todo-actions" data-inbox-form="answer" data-id="${r.id}">
-        <input class="select-sm grow" name="answer" maxlength="2000" placeholder="หรือพิมพ์คำตอบเอง" aria-label="คำตอบของคุณ" />
-        <button type="submit" class="btn-xs">ตอบ</button>
+        <wa-input size="s" class="grow sr-label" name="answer" label="คำตอบของคุณ" maxlength="2000" placeholder="หรือพิมพ์คำตอบเอง"></wa-input>
+        <wa-button size="s" type="submit" appearance="outlined">ตอบ</wa-button>
       </form>`;
   }
   if (r.type === "approve") {
-    return `<div class="todo-actions"><button type="button" class="btn-xs" data-inbox-changes="${r.id}">ขอแก้แทนการอนุมัติ</button></div>`;
+    return `<div class="todo-actions"><wa-button size="s" appearance="outlined" data-inbox-changes="${r.id}">ขอแก้แทนการอนุมัติ</wa-button></div>`;
   }
   if (r.type === "manual" && r.checklist.length) {
     return `<div class="checklist">${r.checklist
       .map(
         (c, i) =>
-          `<label><input type="checkbox" data-inbox-check="${r.id}:${i}" ${c.done ? "checked" : ""} /> ${esc(c.text)}</label>`,
+          `<wa-checkbox size="s" data-inbox-check="${r.id}:${i}" ${c.done ? "checked" : ""}>${esc(c.text)}</wa-checkbox>`,
       )
       .join("")}</div>`;
   }
@@ -239,7 +244,7 @@ function whereHint(w: RequestWhere): string {
         <span class="muted">ไปกรอกที่</span> <code>${esc(w.file)}</code>
         <div class="todo-actions">
           <code class="line">${esc(w.line)}<span class="muted">ค่าของคุณ</span></code>
-          <button type="button" class="btn-xs" data-inbox-copy="${esc(w.line)}">คัดลอกบรรทัด</button>
+          <wa-button size="xs" appearance="outlined" data-inbox-copy="${esc(w.line)}">คัดลอกบรรทัด</wa-button>
           ${openFile(w.file)}
         </div>
       </div>`;
@@ -253,9 +258,9 @@ function whereHint(w: RequestWhere): string {
 
 /** Absolute paths open in the editor; `~` paths can only be copied (the page cannot expand them). */
 function openFile(path: string): string {
-  const copy = `<button type="button" class="btn-xs" data-inbox-copy="${esc(path)}">คัดลอก path</button>`;
+  const copy = `<wa-button size="xs" appearance="outlined" data-inbox-copy="${esc(path)}">คัดลอก path</wa-button>`;
   if (!path.startsWith("/")) return copy;
-  return `${copy} <a class="btn-xs" href="vscode://file${esc(encodeURI(path))}">เปิดไฟล์</a>`;
+  return `${copy} <wa-button size="xs" appearance="outlined" href="vscode://file${esc(encodeURI(path))}">เปิดไฟล์</wa-button>`;
 }
 
 function doneRow(r: InboxRequest): string {
@@ -283,10 +288,10 @@ function renderAttention(): string {
           (p) => `
         <div class="todo">
           <div class="todo-body">
-            <div class="todo-title"><span class="code-tag">${esc(p.code)}</span> ${esc(p.name)}</div>
-            <div class="todo-actions">${p.reasons.map((r) => `<span class="pill ${reasonClass(r)}">${esc(r)}</span>`).join("")}</div>
+            <div class="todo-title"><wa-tag size="s" class="code-tag">${esc(p.code)}</wa-tag> ${esc(p.name)}</div>
+            <div class="todo-actions">${p.reasons.map((r) => pill(reasonTone(r), r)).join("")}</div>
             ${p.blocker ? `<div class="blocker-text">Blocker: ${esc(p.blocker)}</div>` : ""}
-            ${state.summary.byProject[p.code]?.open ? `<div><a class="btn-xs" href="#/inbox">🙋 ดู todo ${state.summary.byProject[p.code]!.open}</a></div>` : ""}
+            ${state.summary.byProject[p.code]?.open ? `<div><wa-button size="s" appearance="outlined" href="#/inbox">🙋 ดู todo ${state.summary.byProject[p.code]!.open}</wa-button></div>` : ""}
           </div>
         </div>`,
         )
@@ -294,10 +299,8 @@ function renderAttention(): string {
     </div>`;
 }
 
-function reasonClass(reason: string) {
-  if (reason === "Blocked") return "pill-error";
-  if (reason.startsWith("Agent")) return "pill-waiting";
-  return "pill-warning";
+function reasonTone(reason: string) {
+  return reason === "Blocked" ? "danger" : "warning";
 }
 
 /* ===== Actions ===== */
@@ -316,28 +319,30 @@ async function act(path: string, body: unknown) {
 
 function onClick(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement>(
-    "[data-inbox-resolve],[data-inbox-option],[data-inbox-changes],[data-inbox-copy],[data-inbox-add]",
+    "[data-inbox-option],[data-inbox-changes],[data-inbox-copy],[data-inbox-add]",
   );
   if (!el) return;
   const d = el.dataset;
-  if (d.inboxResolve) act(`/api/requests/${d.inboxResolve}/resolve`, {});
-  else if (d.inboxOption) {
+  if (d.inboxOption) {
     const [id, i] = d.inboxOption.split(":");
     act(`/api/requests/${id}/resolve`, { option: Number(i) });
   } else if (d.inboxChanges) {
-    const changes = prompt("ต้องแก้อะไร?");
-    if (changes?.trim()) act(`/api/requests/${d.inboxChanges}/resolve`, { changes: changes.trim() });
+    const id = d.inboxChanges;
+    ask("ขอแก้แทนการอนุมัติ", { confirmLabel: "ส่งคำขอแก้", input: { label: "ต้องแก้อะไร?" } }).then(
+      (changes) => void (changes && act(`/api/requests/${id}/resolve`, { changes })),
+    );
   } else if (d.inboxCopy !== undefined) {
     navigator.clipboard?.writeText(d.inboxCopy).then(() => ctx.toast(`คัดลอก ${d.inboxCopy} แล้ว`));
   } else if (d.inboxAdd !== undefined) {
     state.adding = !state.adding;
     ctx.render();
-    if (state.adding) document.querySelector<HTMLInputElement>('[data-inbox-form="add"] [name="title"]')?.focus();
+    if (state.adding) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-inbox-form="add"] [name="title"]')?.focus());
   }
 }
 
 function onChange(e: Event) {
   const el = e.target as HTMLInputElement;
+  if (el.dataset?.inboxResolve && el.checked) return void act(`/api/requests/${el.dataset.inboxResolve}/resolve`, {});
   const key = el.dataset?.inboxCheck;
   if (!key) return;
   const [id, i] = key.split(":");
@@ -356,7 +361,8 @@ async function onSubmit(e: SubmitEvent) {
   }
   if (!form.reportValidity()) return;
   try {
-    await api("/api/requests", { title: text("title"), detail: text("detail"), project: text("project") || undefined });
+    const project = text("project");
+    await api("/api/requests", { title: text("title"), detail: text("detail"), project: project && project !== NONE ? project : undefined });
     state.adding = false;
     ctx.toast("เพิ่ม todo แล้ว");
   } catch (err) {
@@ -366,6 +372,9 @@ async function onSubmit(e: SubmitEvent) {
 }
 
 /* ===== Helpers ===== */
+
+/** `<wa-option value="">` cannot be chosen, so "no ระบบ" gets a value of its own. */
+const NONE = "__none";
 
 function ago(iso: string): string {
   const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));

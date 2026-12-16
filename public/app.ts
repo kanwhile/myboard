@@ -14,6 +14,7 @@ import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, renderActivityEntry, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
 import { inboxChip, inboxViews, initInbox, onInboxChange, renderInboxKpis, renderProjectTodos, resyncInbox } from "./inbox.ts";
+import { countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 
 /* ===== API (the page only talks to the REST adapter) ===== */
 
@@ -78,6 +79,11 @@ function projectRoute(): string | null {
   return match ? decodeURIComponent(match[1]!).toUpperCase() : null;
 }
 
+/** The view tab that belongs to the current route; a ระบบ page sits under Command Center. */
+function routeTab(): string {
+  return projectRoute() ? DEFAULT_VIEW : currentView().id;
+}
+
 window.addEventListener("hashchange", onRoute);
 
 function onRoute() {
@@ -91,6 +97,8 @@ function onRoute() {
     state.page = null;
     load();
   }
+  // Back from a ระบบ page also leaves its Ticket dialog.
+  if (ticketDialog.open && state.page?.code !== code) ticketDialog.open = false;
   render();
 }
 
@@ -98,22 +106,36 @@ function onRoute() {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+type TabGroup = HTMLElement & { active: string };
+const viewTabs = $<TabGroup>("viewTabs");
+viewTabs.innerHTML = VIEWS.map(
+  (v) => `<wa-tab slot="nav" panel="${v.id}">${esc(v.label)}<span class="tab-badge" data-tab-badge="${v.id}"></span></wa-tab>`,
+).join("");
+
+// A tab the user picks becomes the route; syncing `active` to the route below
+// emits the same event with the route's own tab, which is ignored.
+viewTabs.addEventListener("wa-tab-show", (e) => {
+  const name = (e as CustomEvent<{ name: string }>).detail.name;
+  if (e.target === viewTabs && name !== routeTab()) location.hash = `#/${name}`;
+});
+// On a ระบบ page the Command Center tab is already active; clicking it goes back.
+viewTabs.addEventListener("click", (e) => {
+  const tab = (e.target as HTMLElement).closest("wa-tab");
+  if (tab?.getAttribute("panel") === DEFAULT_VIEW && projectRoute()) location.hash = `#/${DEFAULT_VIEW}`;
+});
+
 function render() {
   const code = projectRoute();
   const view = code ? null : currentView();
   if (view && location.hash !== `#/${view.id}`) {
     history.replaceState(null, "", `#/${view.id}`);
   }
-  $("viewTabs").innerHTML = VIEWS.map(
-    (v) =>
-      `<a class="tab" href="#/${v.id}" ${v.id === view?.id ? 'aria-current="page"' : ""}>${esc(v.label)}${tabBadge(v)}</a>`,
-  ).join("");
+  viewTabs.active = routeTab();
+  for (const v of VIEWS) {
+    const n = v.badge?.() ?? 0;
+    viewTabs.querySelector(`[data-tab-badge="${v.id}"]`)!.innerHTML = n ? countBadge("warning", n) : "";
+  }
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
-}
-
-function tabBadge(v: View): string {
-  const n = v.badge?.() ?? 0;
-  return n ? ` <span class="tab-badge">${n}</span>` : "";
 }
 
 function renderOverview(): string {
@@ -125,7 +147,7 @@ function renderOverview(): string {
       <div class="panel empty">
         <h2>ยังไม่มีระบบบนบอร์ด</h2>
         <p class="muted">เพิ่มระบบแรกเพื่อเริ่มติดตามงาน</p>
-        <button type="button" class="btn btn-ghost" data-open-add>เพิ่มระบบใหม่</button>
+        <wa-button variant="brand" appearance="filled" data-open-add>เพิ่มระบบใหม่</wa-button>
       </div>`;
   }
   return `<div class="stack">${renderInboxKpis()}<div class="grid-cards">${state.projects.map(renderProjectCard).join("")}</div></div>`;
@@ -137,15 +159,15 @@ function renderProjectCard(p: Project): string {
     <article class="project-card" data-code="${esc(p.code)}">
       <div class="card-top">
         <div class="card-id">
-          <span class="code-tag">${esc(p.code)}</span>
+          ${codeTag(p.code)}
           ${p.category ? `<span class="category">${esc(p.category)}</span>` : ""}
         </div>
-        <span class="pill ${healthClass(p.health)}"><span class="dot"></span>${esc(p.health)}</span>
+        ${pill(healthTone(p.health), p.health, { dot: true })}
       </div>
       <h3>${esc(p.name)}</h3>
       <div class="pills">
-        <span class="pill ${phaseClass(p.phase)}">${esc(p.phase)}</span>
-        ${p.stale ? `<span class="pill pill-warning">นิ่ง ${p.daysSinceUpdate} วัน</span>` : ""}
+        ${pill(phaseTone(p.phase), p.phase)}
+        ${p.stale ? pill("warning", `นิ่ง ${p.daysSinceUpdate} วัน`) : ""}
         ${inboxChip(p.code)}
       </div>
       ${progressBlock(p)}
@@ -165,36 +187,43 @@ function projectHref(code: string) {
   return `#/p/${encodeURIComponent(code)}`;
 }
 
+function codeTag(code: string) {
+  return `<wa-tag size="s" class="code-tag">${esc(code)}</wa-tag>`;
+}
+
+function progressBar(p: Project, label: string) {
+  return `<wa-progress-bar value="${p.tickets.progress}" label="${esc(label)}" class="bar tone-${healthTone(p.health)}"></wa-progress-bar>`;
+}
+
 function progressBlock(p: Project) {
-  const pct = p.tickets.progress;
   return `
     <div class="progress">
       <div class="progress-head">
         <span class="muted">ความคืบหน้า (${p.tickets.total} Tickets)</span>
-        <b>${pct}%</b>
+        <b>${p.tickets.progress}%</b>
       </div>
-      <div class="bar"><div class="${healthClass(p.health)}-fill" style="width:${pct}%"></div></div>
+      ${progressBar(p, `ความคืบหน้า ${p.name}`)}
     </div>`;
 }
 
 function ticketChips(t: TicketSummary) {
   return `
     <div class="pills">
-      <span class="chip pill-info">ทำอยู่ ${t.active}</span>
-      <span class="chip pill-muted">รอทำ ${t.queued}</span>
-      <span class="chip pill-success">เสร็จ ${t.done}/${t.total}</span>
-      ${t.draft ? `<span class="chip pill-draft">Draft ${t.draft}</span>` : ""}
+      ${pill("brand", `ทำอยู่ ${t.active}`)}
+      ${pill("neutral", `รอทำ ${t.queued}`)}
+      ${pill("success", `เสร็จ ${t.done}/${t.total}`)}
+      ${t.draft ? pill("draft", `Draft ${t.draft}`) : ""}
     </div>`;
 }
 
-function healthClass(h: Health) {
-  return h === "On Track" ? "pill-success" : h === "At Risk" ? "pill-warning" : "pill-error";
+function healthTone(h: Health): Tone {
+  return h === "On Track" ? "success" : h === "At Risk" ? "warning" : "danger";
 }
 
-function phaseClass(phase: Phase) {
-  if (phase === "Deployed / Live") return "pill-success";
-  if (phase === "In Development" || phase === "Testing / UAT") return "pill-info";
-  return "pill-muted";
+function phaseTone(phase: Phase): Tone {
+  if (phase === "Deployed / Live") return "success";
+  if (phase === "In Development" || phase === "Testing / UAT") return "brand";
+  return "neutral";
 }
 
 function updatedLabel(days: number) {
@@ -213,14 +242,9 @@ function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-
-function toast(message: string) {
-  const el = $("toast");
-  el.textContent = message;
-  el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), 2600);
+/** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
+function options(values: readonly string[], label: (v: string) => string = (v) => v) {
+  return values.map((v) => `<wa-option value="${optionValue(v)}">${esc(label(v))}</wa-option>`).join("");
 }
 
 /* ===== หน้าระบบ (#/p/<code>) ===== */
@@ -268,7 +292,7 @@ function renderProjectPage(code: string): string {
   const page = state.page;
   const back = `<a class="back-link" href="#/overview">← Command Center</a>`;
   if (!page || page.code !== code || (!page.project && !page.error)) {
-    return `${back}<div class="panel empty"><p class="muted">กำลังโหลด ${esc(code)}…</p></div>`;
+    return `${back}<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลด ${esc(code)}…</p></div>`;
   }
   if (!page.project) {
     return `${back}<div class="panel empty"><h2>เปิดระบบ ${esc(code)} ไม่ได้</h2><p class="muted">${esc(page.error ?? "")}</p></div>`;
@@ -279,28 +303,23 @@ function renderProjectPage(code: string): string {
       ${back}
       ${renderProjectHead(p)}
       <div class="project-layout">
-        <div class="min-w-0">
-          <nav class="page-tabs" aria-label="ส่วนของหน้าระบบ">
-            ${pageTab(page, "tickets", "Tickets", page.tickets.length)}
-            ${pageTab(page, "timeline", "ไทม์ไลน์", page.activity.length)}
-          </nav>
-          ${page.tab === "tickets" ? renderTicketBoard(page.tickets) : renderTimeline(page.activity)}
-        </div>
+        <wa-tab-group class="min-w-0 page-tabs" active="${page.tab}" aria-label="ส่วนของหน้าระบบ" without-scroll-controls>
+          <wa-tab slot="nav" panel="tickets">Tickets<span class="muted count">${page.tickets.length}</span></wa-tab>
+          <wa-tab slot="nav" panel="timeline">ไทม์ไลน์<span class="muted count">${page.activity.length}</span></wa-tab>
+          <wa-tab-panel name="tickets">${renderTicketBoard(page.tickets)}</wa-tab-panel>
+          <wa-tab-panel name="timeline">${renderTimeline(page.activity)}</wa-tab-panel>
+        </wa-tab-group>
         <aside class="side">${renderSide(p, page.tickets)}</aside>
       </div>
     </div>`;
-}
-
-function pageTab(page: ProjectPage, tab: ProjectTab, label: string, count: number) {
-  return `<button type="button" class="page-tab" data-page-tab="${tab}" ${page.tab === tab ? 'aria-current="true"' : ""}>${label} <span class="muted">${count}</span></button>`;
 }
 
 function renderTimeline(activity: ActivityEntry[]) {
   return `
     <div class="panel feed">
       ${activity.map(renderActivityEntry).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'}
-      <form class="add-ticket timeline-note" data-add-note>
-        <input name="text" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off" aria-label="จดบันทึก" />
+      <form class="inline-add timeline-note" data-add-note>
+        <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
       </form>
     </div>`;
 }
@@ -312,25 +331,25 @@ function renderProjectHead(p: Project) {
       <div class="project-title">
         <div class="title-row">
           <h2>${esc(p.name)}</h2>
-          <select class="inline-select" data-project-field="phase" aria-label="เฟส">
-            ${PHASES.map((ph) => `<option ${ph === p.phase ? "selected" : ""}>${esc(ph)}</option>`).join("")}
-          </select>
-          <select class="inline-select ${healthClass(p.health)}" data-project-field="health" aria-label="สุขภาพงาน">
-            ${HEALTHS.map((h) => `<option ${h === p.health ? "selected" : ""}>${esc(h)}</option>`).join("")}
-          </select>
+          <wa-select size="s" class="inline-select sr-label" label="เฟส" data-project-field="phase" value="${optionValue(p.phase)}">
+            ${options(PHASES)}
+          </wa-select>
+          <wa-select size="s" class="inline-select sr-label tone-${healthTone(p.health)}" label="สุขภาพงาน" data-project-field="health" value="${optionValue(p.health)}">
+            ${options(HEALTHS)}
+          </wa-select>
         </div>
         ${p.category ? `<div class="muted">${esc(p.category)}</div>` : ""}
         <div class="meta">
-          <span class="code-tag">${esc(p.code)}</span>
+          ${codeTag(p.code)}
           ${p.links.repo ? `<span>📁 <code>${esc(p.links.repo)}</code></span>` : ""}
           <span>🗓 กำหนดส่ง ${shortDate(p.targetDate)}</span>
           <span class="${p.stale ? "stale-text" : ""}">🕒 ${updatedLabel(p.daysSinceUpdate)}</span>
-          ${p.stack.map((s) => `<span class="stack-tag">${esc(s)}</span>`).join("")}
+          ${p.stack.map((s) => `<wa-tag size="xs" appearance="outlined">${esc(s)}</wa-tag>`).join("")}
         </div>
       </div>
       <div class="project-progress">
         <div class="progress-head"><span class="muted">ความคืบหน้า</span><b class="big">${t.progress}%</b></div>
-        <div class="bar"><div class="${healthClass(p.health)}-fill" style="width:${t.progress}%"></div></div>
+        ${progressBar(p, "ความคืบหน้า")}
         <div class="muted small">${t.done}/${t.total} Tickets เสร็จ${t.draft ? ` · <span class="draft-text">+${t.draft} draft</span>` : ""}</div>
       </div>
     </header>`;
@@ -343,13 +362,13 @@ function renderTicketBoard(tickets: Ticket[]) {
       ${COLUMNS.map((col) => {
         const list = col.shows.flatMap((s) => tickets.filter((t) => t.status === s));
         return `
-          <section class="ticket-col" data-drop-status="${col.status}">
+          <section class="ticket-col" data-drop-status="${col.status}" aria-label="${STATUS_LABEL[col.status]}">
             <h3><span class="dot status-${col.status}"></span>${STATUS_LABEL[col.status]} <span class="muted">${list.length}</span></h3>
             <div class="ticket-list">${list.map(renderTicketCard).join("")}</div>
             ${
               col.status === "queued"
-                ? `<form class="add-ticket" data-add-ticket>
-                     <input name="title" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" autocomplete="off" aria-label="เพิ่ม Ticket" />
+                ? `<form class="inline-add" data-add-ticket>
+                     <wa-input name="title" size="s" class="sr-label dashed" label="เพิ่ม Ticket" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" autocomplete="off"></wa-input>
                    </form>
                    ${drafts.length ? `<div class="draft-list"><div class="draft-text small">Draft รอตรวจ ${drafts.length}</div>${drafts.map(renderTicketCard).join("")}</div>` : ""}`
                 : ""
@@ -363,12 +382,12 @@ function renderTicketCard(t: Ticket) {
   const acDone = t.ac.filter((a) => a.done).length;
   const waiting = t.blocked && t.status !== "done";
   return `
-    <article class="ticket-card ${waiting ? "is-blocked" : ""}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0">
-      ${t.status === "unclear" || t.status === "draft" ? `<span class="chip ${statusPill(t.status)}">${STATUS_LABEL[t.status]}</span>` : ""}
+    <article class="ticket-card ${waiting ? "is-blocked" : ""}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0" role="button" aria-label="${esc(`${t.ref} ${t.title}`)}">
+      ${t.status === "unclear" || t.status === "draft" ? pill(statusTone(t.status), STATUS_LABEL[t.status]) : ""}
       <div class="ticket-title ${t.status === "done" ? "is-done" : ""}">${esc(t.title)}</div>
       <div class="ticket-meta">
         <span class="mono"><b>${esc(t.ref)}</b></span>
-        <span class="chip ${priorityPill(t.priority)}">${t.priority}</span>
+        ${pill(priorityTone(t.priority), t.priority)}
         ${t.ac.length ? `<span class="muted">AC ${acDone}/${t.ac.length}</span>` : ""}
         ${waiting ? `<span class="muted" title="รอ ${esc(t.blockedBy.join(", "))}">⛓ ${esc(t.blockedBy.join(", "))}</span>` : ""}
         <span class="spacer"></span>
@@ -385,25 +404,24 @@ function renderSide(p: Project, tickets: Ticket[]) {
     ${renderProjectTodos(p.code)}
     ${
       p.blocker
-        ? `<section class="side-box side-error">
+        ? `<wa-callout variant="danger" class="side-box side-error">
              <h3>ติดปัญหา</h3>
              <div>${esc(p.blocker)}</div>
-             <button type="button" class="btn btn-outline btn-sm" data-clear-blocker>✓ แก้แล้ว</button>
-           </section>`
+             <wa-button size="s" appearance="outlined" data-clear-blocker>✓ แก้แล้ว</wa-button>
+           </wa-callout>`
         : ""
     }
     <section class="side-box">
-      <h3>ขั้นถัดไป</h3>
-      <div class="editable" contenteditable="true" spellcheck="false" data-next-focus role="textbox" aria-label="ขั้นถัดไป">${esc(p.nextFocus)}</div>
-      <div class="muted small">คลิกเพื่อแก้ · Agent อ่านค่านี้ตอนเริ่มงาน</div>
+      <wa-textarea class="side-label" label="ขั้นถัดไป" size="s" rows="2" resize="auto" appearance="filled" data-next-focus
+        hint="Agent อ่านค่านี้ตอนเริ่มงาน" value="${esc(p.nextFocus)}"></wa-textarea>
     </section>
     <section class="side-box">
       <h3>Milestones</h3>
       ${PHASES.map((ph, i) => {
         const done = i < phaseIdx;
         const current = i === phaseIdx;
-        return `<button type="button" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}">
-                  <span class="box">${done ? "✓" : ""}</span><span>${esc(ph)}</span>
+        return `<button type="button" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}" ${current ? 'aria-current="step"' : ""}>
+                  <span class="box" aria-hidden="true">${done ? "✓" : ""}</span><span>${esc(ph)}</span>
                 </button>`;
       }).join("")}
     </section>
@@ -417,16 +435,16 @@ function renderSide(p: Project, tickets: Ticket[]) {
     </section>`;
 }
 
-function statusPill(s: TicketStatus) {
-  if (s === "done") return "pill-success";
-  if (s === "unclear") return "pill-warning";
-  if (s === "draft") return "pill-draft";
-  if (s === "queued") return "pill-muted";
-  return "pill-info";
+function statusTone(s: TicketStatus): Tone {
+  if (s === "done") return "success";
+  if (s === "unclear") return "warning";
+  if (s === "draft") return "draft";
+  if (s === "queued") return "neutral";
+  return "brand";
 }
 
-function priorityPill(p: string) {
-  return p === "P1" ? "pill-error" : p === "P2" ? "pill-warning" : "pill-muted";
+function priorityTone(p: string): Tone {
+  return p === "P1" ? "danger" : p === "P2" ? "warning" : "neutral";
 }
 
 async function patchProject(patch: Partial<Project>, message: string) {
@@ -438,9 +456,9 @@ async function patchProject(patch: Partial<Project>, message: string) {
       body: patch,
     });
     if (state.page === page) page.project = project;
-    toast(message);
+    toast(message, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err));
+    toast(err instanceof Error ? err.message : String(err), "danger");
   }
   render();
   await loadProjectPage(page.code);
@@ -449,9 +467,9 @@ async function patchProject(patch: Partial<Project>, message: string) {
 async function patchTicket(ref: string, patch: Record<string, unknown>, message?: string) {
   try {
     await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}`, { method: "PATCH", body: patch });
-    if (message) toast(message);
+    if (message) toast(message, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err));
+    toast(err instanceof Error ? err.message : String(err), "danger");
   }
   // Re-read so progress, Blocked by and the header stay in step with the server.
   if (state.page) await loadProjectPage(state.page.code);
@@ -462,17 +480,12 @@ const mainView = $("mainView");
 mainView.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
   const card = target.closest<HTMLElement>(".project-card");
-  if (card && !target.closest("a, button")) {
+  if (card && !target.closest("a, button, wa-button")) {
     location.hash = projectHref(card.dataset.code!);
     return;
   }
   const ticket = target.closest<HTMLElement>(".ticket-card");
   if (ticket) return openTicket(ticket.dataset.ref!);
-  const tab = target.closest<HTMLElement>("[data-page-tab]");
-  if (tab && state.page) {
-    state.page.tab = tab.dataset.pageTab as ProjectTab;
-    return render();
-  }
   const phase = target.closest<HTMLElement>("[data-set-phase]");
   if (phase) return void patchProject({ phase: phase.dataset.setPhase as Phase }, `เปลี่ยนเฟสเป็น ${phase.dataset.setPhase}`);
   if (target.closest("[data-clear-blocker]")) {
@@ -481,50 +494,51 @@ mainView.addEventListener("click", (e) => {
   }
 });
 
+mainView.addEventListener("wa-tab-show", (e) => {
+  const name = (e as CustomEvent<{ name: string }>).detail.name as ProjectTab;
+  if (state.page && state.page.tab !== name) state.page.tab = name;
+});
+
 mainView.addEventListener("keydown", (e) => {
   const ticket = (e.target as HTMLElement).closest<HTMLElement>(".ticket-card");
-  if (ticket && e.key === "Enter") openTicket(ticket.dataset.ref!);
+  if (ticket && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    openTicket(ticket.dataset.ref!);
+  }
 });
 
 mainView.addEventListener("change", (e) => {
-  const el = e.target as HTMLSelectElement;
+  const el = e.target as HTMLElement & { value: string };
   const field = el.dataset.projectField;
-  if (field === "phase") patchProject({ phase: el.value as Phase }, `เปลี่ยนเฟสเป็น ${el.value}`);
-  if (field === "health") patchProject({ health: el.value as Health }, `เปลี่ยนสุขภาพงานเป็น ${el.value}`);
+  const value = field ? fromOptionValue(el.value) : "";
+  if (field === "phase") patchProject({ phase: value as Phase }, `เปลี่ยนเฟสเป็น ${value}`);
+  if (field === "health") patchProject({ health: value as Health }, `เปลี่ยนสุขภาพงานเป็น ${value}`);
+  if (el.matches("[data-next-focus]")) {
+    const next = el.value.trim();
+    if (next !== state.page?.project?.nextFocus) patchProject({ nextFocus: next }, "บันทึกขั้นถัดไปแล้ว");
+  }
 });
-
-mainView.addEventListener(
-  "blur",
-  (e) => {
-    const el = e.target as HTMLElement;
-    if (!el.matches?.("[data-next-focus]")) return;
-    const value = el.innerText.trim();
-    if (value !== state.page?.project?.nextFocus) patchProject({ nextFocus: value }, "บันทึกขั้นถัดไปแล้ว");
-  },
-  true,
-);
 
 mainView.addEventListener("submit", async (e) => {
   const note = (e.target as HTMLElement).closest<HTMLFormElement>("[data-add-note]");
   if (note && state.page) {
     e.preventDefault();
-    const text = note.querySelector<HTMLInputElement>("input")!.value.trim();
+    const text = inputValue(note);
     if (!text) return;
     const code = state.page.code;
     try {
       await api("/api/activity", { method: "POST", body: { project: code, text } });
     } catch (err) {
-      return toast(err instanceof Error ? err.message : String(err));
+      return toast(err instanceof Error ? err.message : String(err), "danger");
     }
     await loadProjectPage(code);
-    mainView.querySelector<HTMLInputElement>("[data-add-note] input")?.focus();
+    focusLater("[data-add-note] wa-input");
     return;
   }
   const form = (e.target as HTMLElement).closest<HTMLFormElement>("[data-add-ticket]");
   if (!form || !state.page) return;
   e.preventDefault();
-  const input = form.querySelector<HTMLInputElement>("input")!;
-  const title = input.value.trim();
+  const title = inputValue(form);
   if (!title) return;
   const code = state.page.code;
   try {
@@ -533,14 +547,23 @@ mainView.addEventListener("submit", async (e) => {
       method: "POST",
       body: { title, status: "queued" },
     });
-    toast(`เพิ่ม ${ticket.ref} เข้าคิวแล้ว`);
+    toast(`เพิ่ม ${ticket.ref} เข้าคิวแล้ว`, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err));
+    toast(err instanceof Error ? err.message : String(err), "danger");
     return;
   }
   await loadProjectPage(code);
-  mainView.querySelector<HTMLInputElement>("[data-add-ticket] input")?.focus();
+  focusLater("[data-add-ticket] wa-input");
 });
+
+function inputValue(form: HTMLElement) {
+  return (form.querySelector("wa-input") as unknown as { value: string }).value.trim();
+}
+
+/** Focus a kit control in freshly rendered HTML once it has upgraded. */
+function focusLater(selector: string, root: ParentNode = mainView) {
+  requestAnimationFrame(() => root.querySelector<HTMLElement>(selector)?.focus());
+}
 
 // Drag a Ticket onto another column to change its status.
 let draggingRef: string | null = null;
@@ -585,70 +608,52 @@ mainView.addEventListener("drop", (e) => {
 
 /* ===== Ticket dialog ===== */
 
-const ticketDialog = $<HTMLDialogElement>("ticketDialog");
+type Dialog = HTMLElement & { open: boolean };
+const ticketDialog = $<Dialog>("ticketDialog");
+ticketDialog.setAttribute("light-dismiss", "");
 let openRef: string | null = null;
 
 function openTicket(ref: string) {
   openRef = ref;
   renderTicketDialog();
-  if (!ticketDialog.open) ticketDialog.showModal();
+  ticketDialog.open = true;
 }
 
 function renderTicketDialog() {
   const t = state.page?.tickets.find((x) => x.ref === openRef);
   if (!t) {
-    ticketDialog.close();
+    ticketDialog.open = false;
     return;
   }
   const acDone = t.ac.filter((a) => a.done).length;
+  ticketDialog.setAttribute("label", `${t.ref} ${t.title}`);
   ticketDialog.innerHTML = `
-    <div class="dialog-head">
-      <div class="ticket-head">
-        <div class="ticket-meta">
-          <span class="chip ${statusPill(t.status)}">${STATUS_LABEL[t.status]}</span>
-          <span class="mono"><b>${esc(t.ref)}</b></span>
-          ${t.blocked && t.status !== "done" ? `<span class="chip pill-warning">ถูกบล็อก</span>` : ""}
-        </div>
-        <input class="title-input" data-tfield="title" value="${esc(t.title)}" aria-label="ชื่อ Ticket" />
-      </div>
-      <button type="button" class="icon-btn" data-close-ticket aria-label="ปิด">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-      </button>
+    <div slot="label" class="ticket-head">
+      ${pill(statusTone(t.status), STATUS_LABEL[t.status])}
+      <span class="mono">${esc(t.ref)}</span>
+      ${t.blocked && t.status !== "done" ? pill("warning", "ถูกบล็อก") : ""}
     </div>
-    <div class="dialog-body">
-      <label class="field">
-        <span>รายละเอียด</span>
-        <textarea data-tfield="detail" rows="3" placeholder="ยังไม่มีรายละเอียด">${esc(t.detail)}</textarea>
-      </label>
-      <div class="field">
-        <span>Acceptance criteria ${t.ac.length ? `(${acDone}/${t.ac.length})` : ""}</span>
-        ${t.ac.length ? `<ul class="ac-list">${t.ac.map((a, i) => `<li><label><input type="checkbox" data-ac="${i}" ${a.done ? "checked" : ""} /> <span class="${a.done ? "is-done" : ""}">${esc(a.text)}</span></label></li>`).join("")}</ul>` : ""}
-        <form data-add-ac class="add-ticket"><input name="text" placeholder="＋ เพิ่ม AC แล้วกด Enter" autocomplete="off" aria-label="เพิ่ม AC" /></form>
-      </div>
+    <div class="form">
+      <wa-input class="title-input" label="ชื่อ Ticket" data-tfield="title" value="${esc(t.title)}"></wa-input>
+      <wa-textarea label="รายละเอียด" data-tfield="detail" rows="3" resize="auto" placeholder="ยังไม่มีรายละเอียด" value="${esc(t.detail)}"></wa-textarea>
+      <fieldset class="field">
+        <legend>Acceptance criteria ${t.ac.length ? `(${acDone}/${t.ac.length})` : ""}</legend>
+        ${t.ac.length ? `<div class="ac-list">${t.ac.map((a, i) => `<wa-checkbox data-ac="${i}" ${a.done ? "checked" : ""}><span class="${a.done ? "is-done" : ""}">${esc(a.text)}</span></wa-checkbox>`).join("")}</div>` : ""}
+        <form data-add-ac class="inline-add">
+          <wa-input name="text" size="s" class="sr-label dashed" label="เพิ่ม AC" placeholder="＋ เพิ่ม AC แล้วกด Enter" autocomplete="off"></wa-input>
+        </form>
+      </fieldset>
       <div class="grid-2">
-        <label class="field">
-          <span>สถานะ (เปลี่ยนเอง)</span>
-          <select data-tfield="status">${TICKET_STATUSES.map((s) => `<option value="${s}" ${s === t.status ? "selected" : ""}>${STATUS_LABEL[s]} · ${s}</option>`).join("")}</select>
-        </label>
-        <label class="field">
-          <span>Priority</span>
-          <select data-tfield="priority">${PRIORITIES.map((p) => `<option ${p === t.priority ? "selected" : ""}>${p}</option>`).join("")}</select>
-        </label>
-        <label class="field">
-          <span>ผู้วางแผน</span>
-          <input value="${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}" readonly />
-        </label>
-        <label class="field">
-          <span>ผู้ทำ</span>
-          <input data-tfield="by" value="${esc(t.by)}" placeholder="เช่น claude-code" />
-        </label>
+        <wa-select label="สถานะ (เปลี่ยนเอง)" data-tfield="status" value="${optionValue(t.status)}">
+          ${options(TICKET_STATUSES, (s) => `${STATUS_LABEL[s as TicketStatus]} · ${s}`)}
+        </wa-select>
+        <wa-select label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>
+        <wa-input label="ผู้วางแผน" value="${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}" readonly></wa-input>
+        <wa-input label="ผู้ทำ" data-tfield="by" value="${esc(t.by)}" placeholder="เช่น claude-code"></wa-input>
       </div>
-      <label class="field">
-        <span>Blocked by (ref คั่นด้วยจุลภาค)</span>
-        <input data-tfield="blockedBy" class="mono upper" value="${esc(t.blockedBy.join(", "))}" placeholder="เช่น ${esc(t.project)}-1" />
-      </label>
+      <wa-input label="Blocked by (ref คั่นด้วยจุลภาค)" data-tfield="blockedBy" class="code-input" value="${esc(t.blockedBy.join(", "))}" placeholder="เช่น ${esc(t.project)}-1"></wa-input>
       <div class="field">
-        <span>ประวัติสถานะ</span>
+        <span class="field-label">ประวัติสถานะ</span>
         <ol class="history">${t.history
           .slice()
           .reverse()
@@ -658,13 +663,8 @@ function renderTicketDialog() {
     </div>`;
 }
 
-ticketDialog.addEventListener("click", (e) => {
-  const target = e.target as HTMLElement;
-  if (target.closest("[data-close-ticket]") || target === ticketDialog) ticketDialog.close();
-});
-
 ticketDialog.addEventListener("change", (e) => {
-  const el = e.target as HTMLInputElement;
+  const el = e.target as HTMLElement & { value: string; checked: boolean };
   const t = state.page?.tickets.find((x) => x.ref === openRef);
   if (!t) return;
   if (el.dataset.ac !== undefined) {
@@ -678,8 +678,9 @@ ticketDialog.addEventListener("change", (e) => {
     const refs = el.value.split(",").map((s) => s.trim()).filter(Boolean);
     return void patchTicket(t.ref, { blockedBy: refs }, `อัปเดต Blocked by ของ ${t.ref}`);
   }
-  if (field === "status") return void patchTicket(t.ref, { status: el.value }, `${t.ref} → ${STATUS_LABEL[el.value as TicketStatus]}`);
-  patchTicket(t.ref, { [field]: el.value });
+  const value = field === "status" || field === "priority" ? fromOptionValue(el.value) : el.value;
+  if (field === "status") return void patchTicket(t.ref, { status: value }, `${t.ref} → ${STATUS_LABEL[value as TicketStatus]}`);
+  patchTicket(t.ref, { [field]: value });
 });
 
 ticketDialog.addEventListener("submit", (e) => {
@@ -687,44 +688,43 @@ ticketDialog.addEventListener("submit", (e) => {
   const t = state.page?.tickets.find((x) => x.ref === openRef);
   if (!form || !t) return;
   e.preventDefault();
-  const text = form.querySelector<HTMLInputElement>("input")!.value.trim();
-  if (text) patchTicket(t.ref, { ac: [...t.ac, { text, done: false }] });
+  const text = inputValue(form);
+  if (text) patchTicket(t.ref, { ac: [...t.ac, { text, done: false }] }).then(() => focusLater("[data-add-ac] wa-input", ticketDialog));
 });
 
-ticketDialog.addEventListener("close", () => {
-  openRef = null;
+ticketDialog.addEventListener("wa-after-hide", (e) => {
+  if (e.target === ticketDialog) openRef = null;
 });
 
 /* ===== Add ระบบ ===== */
 
-const dialog = $<HTMLDialogElement>("addDialog");
+type FormControl = HTMLElement & { value: string; focus(): void };
+const dialog = $<Dialog>("addDialog");
 const form = $<HTMLFormElement>("addForm");
 const formError = $("addError");
 
-$<HTMLSelectElement>("phaseSelect").innerHTML = PHASES.map((p) => `<option value="${p}">${p}</option>`).join("");
-$<HTMLSelectElement>("healthSelect").innerHTML = HEALTHS.map((h) => `<option value="${h}">${h}</option>`).join("");
+$("phaseSelect").innerHTML = options(PHASES);
+$("healthSelect").innerHTML = options(HEALTHS);
 
 function openAdd() {
   form.reset();
+  (form.querySelector('[name="phase"]') as FormControl).value = optionValue(PHASES[0]);
+  (form.querySelector('[name="health"]') as FormControl).value = optionValue(HEALTHS[0]);
   formError.hidden = true;
-  dialog.showModal();
-  form.querySelector<HTMLInputElement>('[name="name"]')!.focus();
+  dialog.open = true;
 }
 
 $("openAddBtn").addEventListener("click", openAdd);
 document.addEventListener("click", (e) => {
-  const target = e.target as HTMLElement;
-  if (target.closest("[data-open-add]")) openAdd();
-  if (target.closest("[data-close]")) dialog.close();
+  if ((e.target as HTMLElement).closest("[data-open-add]")) openAdd();
 });
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!form.reportValidity()) return;
-  const data = new FormData(form);
-  const text = (k: string) => String(data.get(k) ?? "").trim();
-  const submit = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
-  submit.disabled = true;
+  const text = (k: string) => ((form.querySelector(`[name="${k}"]`) as FormControl).value ?? "").trim();
+  const submit = dialog.querySelector<HTMLElement & { loading: boolean }>('[type="submit"]')!;
+  submit.loading = true;
   try {
     const { project } = await api<{ project: Project }>("/api/projects", {
       method: "POST",
@@ -732,8 +732,8 @@ form.addEventListener("submit", async (e) => {
         code: text("code").toUpperCase(),
         name: text("name"),
         category: text("category"),
-        phase: text("phase"),
-        health: text("health"),
+        phase: fromOptionValue(text("phase")),
+        health: fromOptionValue(text("health")),
         nextFocus: text("nextFocus"),
         blocker: text("blocker"),
         stack: text("stack").split(",").map((s) => s.trim()).filter(Boolean),
@@ -741,27 +741,21 @@ form.addEventListener("submit", async (e) => {
       },
     });
     state.projects.push(project);
-    dialog.close();
-    if (currentView().id !== "overview") location.hash = "#/overview";
+    dialog.open = false;
+    if (currentView().id !== "overview" || projectRoute()) location.hash = "#/overview";
     render();
-    toast(`เพิ่ม ${project.code} เข้าบอร์ดแล้ว`);
+    toast(`เพิ่ม ${project.code} เข้าบอร์ดแล้ว`, "success");
   } catch (err) {
     formError.textContent = err instanceof Error ? err.message : String(err);
     formError.hidden = false;
   } finally {
-    submit.disabled = false;
+    submit.loading = false;
   }
 });
 
 /* ===== Theme ===== */
 
-$("themeBtn").addEventListener("click", () => {
-  const root = document.documentElement;
-  const dark = root.dataset.theme !== "dark";
-  if (dark) root.dataset.theme = "dark";
-  else delete root.dataset.theme;
-  localStorage.setItem("devboard-theme", dark ? "dark" : "light");
-});
+$("themeBtn").addEventListener("click", toggleTheme);
 
 /* ===== Boot ===== */
 
@@ -802,6 +796,8 @@ function refetchPageSoon(code: string) {
 function setLive(online: boolean) {
   const el = $("liveStatus");
   el.dataset.online = String(online);
+  const variant = online ? "success" : "warning";
+  el.setAttribute("variant", variant);
   el.title = online ? "อัปเดตสด" : "ขาดการเชื่อมต่อ — กำลังเชื่อมต่อใหม่";
   el.lastElementChild!.textContent = online ? "สด" : "กำลังเชื่อมต่อใหม่…";
 }
