@@ -24,6 +24,8 @@
 - หน้ากระจก **อ่านอย่างเดียว** และอยู่หลัง Cloudflare Access
 - **ปิดเป็นค่าเริ่มต้น** เปิดด้วย `devboard remote enable`; `disable` สั่งลบ snapshot ของบอร์ดนั้น
 - บอร์ดหลายเครื่องส่งเข้ากระจกเดียวกันได้ ระบุด้วยชื่อเครื่อง
+- **การลงทะเบียนบอร์ด (enrolment)**: กระจกมี secret `ENROLL_KEY` ที่เจ้าของตั้งตอน deploy บอร์ดที่กระจกยังไม่รู้จักต้องส่ง `X-Enroll-Key` ครั้งแรก (`devboard remote enable` รับจาก `--key` หรือ `DEVBOARD_MIRROR_KEY`) แล้วกระจกจำ hash ของ push token ของบอร์ดนั้น ครั้งต่อไปใช้แค่ push token; ไม่ตั้ง `ENROLL_KEY` = ไม่มีบอร์ดใหม่ลงทะเบียนได้ — กันคนที่รู้ URL ส่ง snapshot ปลอมเข้ามา
+- **API ของกระจก**: `PUT /api/boards/:id` (บอร์ดแทน snapshot ของตัวเอง — Bearer push token), `DELETE /api/boards/:id` (ลบ snapshot ของตัวเอง), `GET /api/todos` (snapshot ล่าสุดของทุกบอร์ดเป็น JSON — อ่านอย่างเดียว อยู่หลัง Cloudflare Access เหมือนหน้า `/`); ไม่มี endpoint ใดสั่งบอร์ดได้
 
 ## ผลที่ตามมา
 

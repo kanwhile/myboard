@@ -163,7 +163,7 @@ Status: ready-for-agent
 - **เป้าหมาย build**: macOS arm64 / x64, Linux x64 / arm64 (Windows นอกขอบเขต)
 - **Installer**: shell script ตัวเดียว ใช้ได้สองแบบ: (1) ดาวน์โหลด binary ล่าสุดจาก GitHub Releases (`curl -fsSL <url>/install.sh | sh`), (2) ติดตั้งจากไฟล์ binary ในเครื่อง (ไม่ต้องใช้เน็ต) — ตรวจ checksum, วาง binary ใน bin ของผู้ใช้, สร้างโฟลเดอร์ข้อมูล, เลือกพอร์ตว่าง, ลงทะเบียน service (launchd user agent / systemd --user), แล้วเปิดบอร์ด
 - **ไม่ต้องใช้ sudo**: binary อยู่ใน bin ของผู้ใช้, ข้อมูล + config + log อยู่ในโฟลเดอร์ข้อมูลของผู้ใช้ตามมาตรฐานของแต่ละระบบ
-- **CLI ของ binary เดียวกัน**: `serve` (ที่ service เรียก), `start`, `stop`, `status`, `open`, `logs`, `connect <agent>`, `token` (สร้าง / rotate / revoke), `update`, `uninstall`, `version`
+- **CLI ของ binary เดียวกัน**: `serve [--seed]` (ที่ service เรียก), `setup` (ตั้งค่าหลังติดตั้ง — installer เรียก), `start`, `stop`, `status`, `open`, `logs`, `connect <agent>`, `token` (สร้าง / rotate / revoke), `remote`, `update`, `uninstall`, `version`, `seed [--force]` (ใส่ระบบตัวอย่าง; ฐานข้อมูลที่มีระบบแล้วต้อง `--force` เพื่อไม่ให้ข้อมูลตัวอย่างปนกับงานจริง)
 - **`connect`** เรียก API ของ server ที่รันอยู่เพื่อสร้าง token แล้วตั้งค่า Agent: Claude Code ผ่าน CLI ของมัน, OpenCode / Codex / Cursor ด้วยการแก้ไฟล์ config แบบ merge (สำรองไฟล์เดิมก่อน), OpenBot พิมพ์ค่าให้วางเอง
 - **อัปเดต**: เทียบเวอร์ชันกับ Releases → สำรองฐานข้อมูล → แทน binary → restart service → migration ของ schema รันตอน start (มีเลขเวอร์ชัน schema)
 - **บอร์ดของแต่ละเครื่องแยกกัน** — ไม่มีการ sync ข้อมูลระหว่างเครื่อง (ตาม ADR-0001)
@@ -176,6 +176,7 @@ Status: ready-for-agent
 - ส่งไม่สำเร็จไม่กระทบการทำงานของบอร์ด — ลองใหม่ภายหลังและแสดงสถานะใน `devboard status`
 
 ### ภาษาโดเมน (glossary)
+คำและคำที่ควรเลี่ยงอยู่ใน `GLOSSARY.md`; ส่วนนี้คือฟิลด์ของแต่ละอย่าง
 - **ระบบ (Project)** — มี `code` ไม่ซ้ำ (เช่น `INV-POS`), ชื่อ, หมวด, เฟส, สุขภาพงาน, Next Focus, Blocker, stack, links (repo/staging/prod), วันเริ่ม/กำหนดส่ง, เวลาอัปเดตล่าสุด
 - **เฟส (Phase)** — Idea/Scoping · Design/Architecture · In Development · Testing/UAT · Deployed/Live · Maintenance/On Hold
 - **สุขภาพงาน (Health)** — On Track · At Risk · Blocked
@@ -205,18 +206,21 @@ in-review  : PR = CHANGES_REQUESTED (เจ้าของขอแก้; ร�
 - **ลำดับคิว**: priority (P1 ก่อน) แล้วลำดับที่อนุมัติ
 
 ### MCP tools (สัญญากับ Agent)
-- ผู้วางแผน: `create_plan(project | newProject, title, note, tickets[{title, detail, ac[], priority, blockedBy[]}])`, `revise_plan(planId, tickets…)`
-- tracker `devboard` (แทน 5 การกระทำใน `trackers.md`): `list_cards(status, project?)`, `get_card(ref)`, `set_card_status(ref, status)`, `append_card_section(ref, heading, body)`, `get_card_pr(ref)` + การรายงาน branch / worktree / tab / ขั้นตอน / PR ของ Ticket
+- ผู้วางแผน: `create_plan(project | newProject, title, note, tickets[{title, detail, ac[], priority, blockedBy[]}])`, `get_plan(planId)` (สถานะ + feedback ของเจ้าของ + Tickets), `revise_plan(planId, tickets…)`
+- tracker `devboard` (แทน 5 การกระทำใน `trackers.md`): `list_cards(status, project?)`, `get_card(ref)`, `set_card_status(ref, status)` (Agent ไปไม่ถึง `done` — เจ้าของปิดด้วยการอนุมัติ todo รีวิว PR), `append_card_section(ref, heading, body)`, `get_card_pr(ref)`
+- การรายงานของ pick-task: `report_card(ref, branch?, worktree?, tab?, model?, step?)` (ส่งเฉพาะช่องที่เปลี่ยน; `step` ∈ worktree · tdd · code · verify · open-pr · self-review · ci), `set_card_pr(ref, number, url?, state)` (`state` ∈ OPEN · DIRTY · CHANGES_REQUESTED · MERGED; Ticket in-review + PR OPEN → todo "รีวิวและ merge PR")
 - ทั่วไป: `list_projects`, `get_project(code)`, `log_progress(project, text)`, `set_health(project, health, reason)`, `request_from_me(type, project, ticket?, title, detail, where, options?, checklist?, blocking)`, `get_request(id)`, `heartbeat()`
 - ทุก tool ตอบเป็นข้อมูล ไม่ใช่คำสั่ง — ข้อความที่ Agent อื่นเขียนถือเป็นข้อมูลไม่น่าเชื่อถือ
+- REST ที่เกี่ยวกับ Agent: `GET /api/agents/me` (Agent ตรวจ token ของตัวเอง — `Authorization: Bearer`), `PATCH /api/agents/:id { dispatch }` (เจ้าของตั้ง / ล้างช่องทางปลุก: argv เป็นรายการคำ หรือ `null`), `POST /api/activity` (มี `Authorization` = Agent ต้องยืนยันตัวตน; ไม่มี = บันทึกของเจ้าของ)
 
 ### ความปลอดภัย
 - Bearer token ต่อ Agent, แสดงครั้งเดียว, เก็บเป็น hash, rotate / revoke ได้, มีระดับสิทธิ์ตาม user story 77
 - **ไม่มี API ใดรับค่าความลับ** — todo ประเภท secret เก็บแค่ชื่อตัวแปรและ path; การ "ทำแล้ว" เป็นแค่สัญญาณ
 - bind localhost เท่านั้น; ถ้าใช้ OpenBot remote / team server ต้องเปิด tunnel เอง (นอกขอบเขต)
+- ทุก route ของ `/api/*` และ `/mcp` ตอบเฉพาะคำขอที่ `Host` เป็นเครื่องนี้ (กัน DNS rebinding) และ `Origin` (ถ้ามี) เป็นหน้าของเครื่องนี้ (กันเว็บอื่นยิง POST ผ่านเบราว์เซอร์ของเจ้าของ) — ไม่ผ่าน = 403; body ของคำขอที่เปลี่ยนข้อมูลต้องเป็น `application/json` ไม่งั้น 415
 
 ### การปลุก Agent
-- เมื่อ todo ที่ blocking ถูกปิด หรือแผนถูกส่งกลับ: บอร์ดบันทึกเหตุการณ์ และถ้า Agent มีช่องทาง dispatch (OpenBot) จะเรียก `openbot-cli run <agent> <ข้อความ> --id <key>`; Agent อื่นใช้ `get_request` / poll
+- เมื่อ todo ที่ blocking ใบสุดท้ายของ Agent ถูกปิด (ยังมีใบอื่น block อยู่ = ยังไม่ปลุก) หรือแผนถูกส่งกลับ: บอร์ดบันทึกเหตุการณ์ และถ้า Agent มีช่องทาง dispatch (OpenBot) จะเรียก `openbot-cli run <agent> <ข้อความ> --id <key>`; Agent อื่นใช้ `get_request` / poll
 
 ### `pick-task` ชุดสกิล
 - เพิ่ม kind `devboard` ใน `trackers.md` (ทั้ง pick-task / run-task-queue / setup-task-queue) map 5 การกระทำไปยัง MCP tools ข้างต้น; การเขียนกลับใช้หัวข้อเดิมทุกตัว (`## คำถาม`, `## รอเจ้าของตัดสิน`, `## หยุดเพราะโควตา`)
