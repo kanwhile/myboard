@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { createBoard, type ProjectInput } from "./core/board.ts";
-import type { TicketInput } from "./core/tickets.ts";
+import type { TicketInput, WorkReport } from "./core/tickets.ts";
 
 type SampleProject = ProjectInput & {
   /** How long ago it was last updated. */
   daysAgo: number;
-  tickets?: TicketInput[];
+  tickets?: (TicketInput & { work?: WorkReport })[];
 };
 
 /** Sample ระบบ for local development (from the board.html mockup). */
@@ -25,9 +25,12 @@ const SAMPLE_PROJECTS: SampleProject[] = [
     tickets: [
       { title: "ออกแบบ schema สต็อกหลายคลัง", status: "done", priority: "P1", ac: [{ text: "ERD ผ่านรีวิว", done: true }] },
       { title: "API ตัดสต็อกแบบ real-time", status: "in-review", priority: "P1", by: "claude-code",
-        ac: [{ text: "ล็อกแถวกันขายเกิน", done: true }, { text: "test โหลด 200 rps", done: true }] },
+        ac: [{ text: "ล็อกแถวกันขายเกิน", done: true }, { text: "test โหลด 200 rps", done: true }],
+        work: { branch: "feat/inv-pos-2-stock-api", worktree: ".claude/worktrees/task-2", pr: { number: 41, state: "DIRTY", url: "" } } },
       { title: "เชื่อมเครื่องสแกนบาร์โค้ด", status: "in-progress", priority: "P1", by: "opencode",
-        ac: ["อ่าน EAN-13", "รองรับสแกนต่อเนื่อง", "แจ้งเตือนรหัสไม่พบ"] },
+        ac: ["อ่าน EAN-13", "รองรับสแกนต่อเนื่อง", "แจ้งเตือนรหัสไม่พบ"],
+        work: { branch: "feat/inv-pos-3-scanner", worktree: ".claude/worktrees/task-3", tab: "herdr w2 · task-3",
+          model: "sonnet · gun-work", step: "code" } },
       { title: "หน้ารายงานสต็อกต่ำ", status: "queued", priority: "P2", blockedBy: ["INV-POS-2"] },
       { title: "พิมพ์ใบเสร็จผ่าน Bluetooth", status: "queued", priority: "P3" },
       { title: "รองรับโปรโมชันซื้อ 1 แถม 1", status: "draft", priority: "P2" },
@@ -121,7 +124,10 @@ export function seedBoard(db: Database, now = new Date()): string[] {
     if (existing.has(input.code)) continue;
     const board = createBoard(db, () => new Date(now.getTime() - daysAgo * DAY_MS));
     board.createProject(input);
-    for (const ticket of tickets) board.createTicket(input.code, ticket);
+    for (const { work, ...ticket } of tickets) {
+      const created = board.createTicket(input.code, ticket);
+      if (work) board.recordTicketWork(created.ref, work);
+    }
     added.push(input.code);
   }
   return added;

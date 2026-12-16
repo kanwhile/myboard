@@ -5,7 +5,10 @@ import {
   TICKET_STATUSES,
   type AcItem,
   type Actor,
+  type PickStep,
+  type PrState,
   type Priority,
+  type TicketPr,
   type Ticket,
   type TicketEvent,
   type TicketStatus,
@@ -29,6 +32,16 @@ export type TicketInput = {
 
 export type TicketPatch = Partial<TicketInput>;
 
+/** pick-task's report on its work; absent fields stay as they are. */
+export type WorkReport = {
+  branch?: string;
+  worktree?: string;
+  tab?: string;
+  model?: string;
+  step?: PickStep;
+  pr?: TicketPr;
+};
+
 const DEFAULT_PRIORITY: Priority = "P2";
 
 type TicketRow = {
@@ -46,6 +59,14 @@ type TicketRow = {
   assignee: string;
   created_at: string;
   updated_at: string;
+  branch: string;
+  worktree: string;
+  tab: string;
+  step: PickStep | null;
+  model: string;
+  pr_number: number | null;
+  pr_state: PrState | null;
+  pr_url: string;
 };
 
 type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
@@ -89,6 +110,12 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       plannedBy: row.planned_by,
       planId: row.plan_id,
       by: row.assignee,
+      branch: row.branch,
+      worktree: row.worktree,
+      tab: row.tab,
+      model: row.model,
+      step: row.step,
+      pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       history: events.map(
@@ -114,6 +141,27 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
   function listTickets(code: string): Ticket[] {
     const project = projectRow(code);
     const rows = db.query(`${SELECT_TICKET} WHERE t.project_id = ? ORDER BY t.id`).all(project.id) as TicketRow[];
+    return rows.map(toTicket);
+  }
+
+  /**
+   * Tickets in one status across every ระบบ (or one). `queued` comes in queue
+   * order: priority first (P1 before P3), then the order they were approved
+   * (the latest move into `queued`). Others come oldest first.
+   */
+  function listByStatus(status: TicketStatus, code?: string | null): Ticket[] {
+    const project = code ? projectRow(code) : null;
+    const rows = db
+      .query(
+        `${SELECT_TICKET}
+         WHERE t.status = $status AND ($project IS NULL OR t.project_id = $project)
+         ORDER BY CASE WHEN t.status = 'queued' THEN t.priority END,
+                  CASE WHEN t.status = 'queued' THEN
+                    (SELECT MAX(e.id) FROM ticket_events e WHERE e.ticket_id = t.id AND e.to_status = 'queued')
+                  END,
+                  t.id`,
+      )
+      .all({ status: normalizeStatus(status), project: project?.id ?? null }) as TicketRow[];
     return rows.map(toTicket);
   }
 
@@ -205,12 +253,43 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       if (status !== undefined && status !== row.status) recordStatus(row.id, actor, row.status, status, stamp);
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
-      if (actor !== "owner") return; // the Agent's adapter logs its own Activity
-      if (status !== undefined && status !== row.status) {
-        recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
+      // Only the owner's edits are logged here; an Agent's moves are logged by the tracker as that Agent.
+      if (actor === "owner") {
+        if (status !== undefined && status !== row.status) {
+          recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });
+        }
+        const edited = describeTicketEdit(row, columns);
+        if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
       }
-      const edited = describeTicketEdit(row, columns);
-      if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
+    })();
+    return getTicket(row.ref);
+  }
+
+  /**
+   * Store what pick-task reports about its work on a Ticket. Values arrive
+   * validated by the tracker; Activity is the tracker's job too.
+   */
+  function recordWork(ref: string, work: WorkReport): Ticket {
+    const row = requireRow(ref);
+    const columns: Record<string, string | number | null> = {};
+    for (const key of ["branch", "worktree", "tab", "model", "step"] as const) {
+      if (work[key] !== undefined) columns[key] = work[key]!;
+    }
+    if (work.pr !== undefined) {
+      columns.pr_number = work.pr.number;
+      columns.pr_state = work.pr.state;
+      columns.pr_url = work.pr.url;
+    }
+    const stamp = now().toISOString();
+    columns.updated_at = stamp;
+    db.transaction(() => {
+      const names = Object.keys(columns);
+      db.query(`UPDATE tickets SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE id = $id`).run({
+        ...columns,
+        id: row.id,
+      });
+      const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
+      touchProject(project.project_id, stamp);
     })();
     return getTicket(row.ref);
   }
@@ -253,7 +332,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
     return refs;
   }
 
-  return { listTickets, getTicket, createTicket, updateTicket, deleteDraft, summarize };
+  return { listTickets, listByStatus, getTicket, createTicket, updateTicket, recordWork, deleteDraft, summarize };
 }
 
 /** Which non-status fields of a Ticket changed, in words; "" if none did. */

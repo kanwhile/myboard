@@ -199,6 +199,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     desk.recordActivity({ actor: "me", project: request.project, text: `✓ ${request.title} → ${answer}` });
     const closed = get(request.id);
     board.changes.publish({ type: "todo.resolved", project: closed.project, data: closed });
+    for (const listener of resolvedListeners) listener(closed);
 
     let agent: Agent | null = null;
     if (request.blocking && request.agent) {
@@ -215,16 +216,59 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     return { request: closed, agent };
   }
 
+  /** Other Board Core rules react to a closed todo here (e.g. the tracker's owner confirmation). */
+  const resolvedListeners: ((request: InboxRequest) => void)[] = [];
+  function onResolved(listener: (request: InboxRequest) => void) {
+    resolvedListeners.push(listener);
+  }
+
+  /**
+   * The board itself asks the owner to approve something an Agent may not do
+   * alone (scope `write-confirm`). One open request per `source` + Ticket.
+   */
+  function requestConfirmation(
+    agentId: string,
+    input: { project: string; ticket: string; title: string; detail: string; source: string },
+  ): InboxRequest {
+    const open = db
+      .query("SELECT id FROM requests WHERE status = 'open' AND source = ? AND ticket_ref = ?")
+      .get(input.source, input.ticket) as { id: number } | null;
+    if (open) return get(open.id);
+    const request = get(
+      insert({
+        type: "approve",
+        project: input.project,
+        ticket: input.ticket,
+        title: input.title,
+        detail: input.detail,
+        where: {},
+        options: [],
+        checklist: [],
+        blocking: false,
+        agentId,
+        source: input.source,
+      }),
+    );
+    board.changes.publish({
+      type: "todo.created",
+      project: request.project,
+      data: request,
+      toast: `✅ ${request.agent?.name ?? "Agent"} ขอให้ยืนยัน: ${request.title}`,
+    });
+    return request;
+  }
+
   type Fields = ReturnType<typeof normalize>;
 
-  function insert(f: Fields & { agentId: string | null }): number {
+  function insert(f: Fields & { agentId: string | null; source?: string | null }): number {
     const result = db
       .query(
         `INSERT INTO requests (type, agent_id, project_code, ticket_ref, title, detail, where_json, options_json,
-                               checklist_json, blocking, created_at)
-         VALUES ($type, $agent, $project, $ticket, $title, $detail, $where, $options, $checklist, $blocking, $at)`,
+                               checklist_json, blocking, source, created_at)
+         VALUES ($type, $agent, $project, $ticket, $title, $detail, $where, $options, $checklist, $blocking, $source, $at)`,
       )
       .run({
+        source: f.source ?? null,
         type: f.type,
         agent: f.agentId,
         project: f.project,
@@ -278,7 +322,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     return out;
   }
 
-  return { get, list, summary, requestFromAgent, addOwnTodo, resolve, checkItem };
+  return { get, list, summary, requestFromAgent, addOwnTodo, resolve, checkItem, requestConfirmation, onResolved };
 }
 
 const SELECT = `

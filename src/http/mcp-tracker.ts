@@ -1,0 +1,101 @@
+import { PICK_STEPS, PR_STATES, TICKET_STATUSES } from "../core/domain.ts";
+import type { ToolDef } from "./mcp.ts";
+
+/**
+ * MCP tools of the `devboard` tracker (the five actions of trackers.md plus
+ * pick-task's progress report). Thin: every rule lives in core/tracker.ts.
+ */
+
+const refArg = { type: "string", description: "ref ของ Ticket เช่น PAY-GW-6" };
+
+export const TRACKER_TOOLS: ToolDef[] = [
+  {
+    name: "list_cards",
+    group: "tracker",
+    description:
+      "อ่านคิว: Ticket ตามสถานะ (ทุกระบบ หรือระบบเดียว) — queued เรียง priority แล้วลำดับที่อนุมัติ และข้าม Ticket ที่ยังถูกบล็อก ใบแรกคือใบที่ควรหยิบ",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: [...TICKET_STATUSES] },
+        project: { type: "string", description: "รหัสระบบ เช่น INV-POS (ไม่ใส่ = ทุกระบบ)" },
+      },
+      required: ["status"],
+      additionalProperties: false,
+    },
+    readOnly: true,
+    run: (args, { tracker }) => ({ cards: tracker.listCards(args.status, args.project) }),
+  },
+  {
+    name: "get_card",
+    group: "tracker",
+    description:
+      "อ่านการ์ด: รายละเอียด AC Blocked by (พร้อมสถานะของแต่ละใบ) branch worktree PR และ repo / ขั้นถัดไปของระบบ — พอสำหรับสร้าง task.md",
+    inputSchema: { type: "object", properties: { ref: refArg }, required: ["ref"], additionalProperties: false },
+    readOnly: true,
+    run: (args, { tracker }) => tracker.getCard(args.ref),
+  },
+  {
+    name: "set_card_status",
+    group: "tracker",
+    description:
+      "เปลี่ยนสถานะตาม state machine: queued → in-progress (ห้ามถ้ายังถูกบล็อก) → in-review (เปิด PR แล้ว) → done, หรือ in-progress → unclear " +
+      "— ทางอื่นถูกปฏิเสธ; token แบบ write-confirm ขอปิดงาน (done) จะได้ confirmation (todo อนุมัติ) และ Ticket ปิดเมื่อเจ้าของอนุมัติ",
+    inputSchema: {
+      type: "object",
+      properties: { ref: refArg, status: { type: "string", enum: [...TICKET_STATUSES] } },
+      required: ["ref", "status"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.setCardStatus(agent.id, args.ref, args.status),
+  },
+  {
+    name: "report_card",
+    group: "tracker",
+    description:
+      "รายงานความคืบหน้าของ pick-task บน Ticket: branch, worktree, herdr tab, บัญชี/โมเดล และขั้นตอนปัจจุบัน " +
+      "(worktree → tdd → code → verify → open-pr → self-review → ci) — ส่งเฉพาะช่องที่เปลี่ยน",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        branch: { type: "string", description: "เช่น feat/pay-gw-6-webhook" },
+        worktree: { type: "string", description: "เช่น .claude/worktrees/task-6" },
+        tab: { type: "string", description: "herdr tab เช่น herdr w3 · task-6" },
+        model: { type: "string", description: "บัญชี / โมเดล เช่น opus · gun-work" },
+        step: { type: "string", enum: [...PICK_STEPS], description: "ขั้นตอนที่กำลังทำ" },
+      },
+      required: ["ref"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.reportCard(agent.id, args.ref, args),
+  },
+  {
+    name: "set_card_pr",
+    group: "tracker",
+    description: "ผูก PR กับ Ticket หรืออัปเดตสถานะ PR: OPEN · DIRTY (ชน base) · CHANGES_REQUESTED · MERGED",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        number: { type: "integer", minimum: 1, description: "เลข PR" },
+        state: { type: "string", enum: [...PR_STATES] },
+        url: { type: "string", description: "ลิงก์ PR (ไม่บังคับ)" },
+      },
+      required: ["ref", "number", "state"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.setCardPr(agent.id, args.ref, args),
+  },
+  {
+    name: "get_card_pr",
+    group: "tracker",
+    description: "หา PR ของ Ticket: { ref, status, pr: { number, state, url } | null } — ใช้ตัดสินว่ารอบนี้ต้องแก้ conflict / แก้ตามรีวิว",
+    inputSchema: { type: "object", properties: { ref: refArg }, required: ["ref"], additionalProperties: false },
+    readOnly: true,
+    run: (args, { tracker }) => tracker.getCardPr(args.ref),
+  },
+];

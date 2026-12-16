@@ -122,6 +122,26 @@ describe("create_plan (more)", () => {
     expect(project.tickets).toMatchObject({ total: 1, done: 1, queued: 0, draft: 2, progress: 100 });
   });
 
+  test("drafts are not in list_cards(queued) until approved, then follow plan order", async () => {
+    const { token } = await boardWithPlanner();
+    const plan = await sendPlan(token, {
+      project: "PAY-GW",
+      title: "สองงาน",
+      tickets: [{ title: "หนึ่ง" }, { title: "สอง" }],
+    });
+    const queued = async () =>
+      (await callTool(board, token, "list_cards", { status: "queued", project: "PAY-GW" })).structuredContent.cards.map(
+        (c: any) => c.ref,
+      );
+
+    expect(await queued()).toEqual([]);
+
+    await board.post(`/api/plans/${plan.id}/order`, { refs: ["PAY-GW-2", "PAY-GW-1"] });
+    await board.post(`/api/plans/${plan.id}/approve`, {});
+
+    expect(await queued()).toEqual(["PAY-GW-2", "PAY-GW-1"]);
+  });
+
   test("lands in the ระบบ's Activity as the Agent and opens the plan bar", async () => {
     const { token } = await boardWithPlanner();
 

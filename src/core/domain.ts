@@ -49,8 +49,26 @@ export type Priority = (typeof PRIORITIES)[number];
 
 export type AcItem = { text: string; done: boolean };
 
-/** Who changed a Ticket: "owner", or the name of the Agent that did it. */
+/** Who changed a Ticket: `"owner"`, or the name of the Agent that did it. */
 export type Actor = "owner" | (string & {});
+
+/** The steps of `/pick-task`, in order; a running Ticket reports which one it is on. */
+export const PICK_STEPS = ["worktree", "tdd", "code", "verify", "open-pr", "self-review", "ci"] as const;
+export type PickStep = (typeof PICK_STEPS)[number];
+export const PICK_STEP_LABELS: Record<PickStep, string> = {
+  worktree: "เข้า worktree",
+  tdd: "เขียน test (TDD)",
+  code: "แก้โค้ดให้ผ่าน",
+  verify: "verify",
+  "open-pr": "เปิด PR",
+  "self-review": "self-review",
+  ci: "CI เขียว",
+};
+
+/** PR states as GitHub reports them (DIRTY = conflicts with the base branch). */
+export const PR_STATES = ["OPEN", "DIRTY", "CHANGES_REQUESTED", "MERGED"] as const;
+export type PrState = (typeof PR_STATES)[number];
+export type TicketPr = { number: number; state: PrState; url: string };
 
 export type TicketEvent = {
   at: string;
@@ -78,6 +96,16 @@ export type Ticket = {
   planId: number | null;
   /** ผู้ทำ — who is working on the Ticket. */
   by: string;
+  /** Reported by pick-task while it works; "" until reported. */
+  branch: string;
+  worktree: string;
+  /** herdr tab, e.g. "herdr w3 · task-2". */
+  tab: string;
+  /** บัญชี / โมเดล, e.g. "opus · gun-work". */
+  model: string;
+  /** Current pick-task step, or null before the Agent reports one. */
+  step: PickStep | null;
+  pr: TicketPr | null;
   createdAt: string;
   updatedAt: string;
   /** Every status change, oldest first. */
@@ -96,4 +124,37 @@ export type TicketSummary = {
   draft: number;
   /** done ÷ total as a whole percent; 0 when there are no non-draft Tickets. */
   progress: number;
+};
+
+/**
+ * Search + filters for the overview views (ticket 10). Search matches name,
+ * code or Blocker text, ignoring case. Absent fields filter nothing.
+ * Shared: Board Core filters REST results with it, the page filters live state.
+ */
+export type ProjectFilter = { q?: string; phase?: Phase; health?: Health; stale?: boolean };
+
+export function matchesFilter(p: Project, f: ProjectFilter): boolean {
+  if (f.phase && p.phase !== f.phase) return false;
+  if (f.health && p.health !== f.health) return false;
+  if (f.stale && !p.stale) return false;
+  const q = f.q?.trim().toLowerCase();
+  if (q && ![p.name, p.code, p.blocker].some((s) => s.toLowerCase().includes(q))) return false;
+  return true;
+}
+
+/**
+ * What the next /run-task-queue round does with a Ticket in review:
+ * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·
+ * owner-review (OPEN, waits for the owner) · close (MERGED, owner marks done) · no-pr.
+ */
+export const REVIEW_NEXT = ["fix-conflict", "address-review", "owner-review", "close", "no-pr"] as const;
+export type ReviewNext = (typeof REVIEW_NEXT)[number];
+
+/** The คิว tab (GET /api/queue). */
+export type QueueView = {
+  /** in-progress Tickets, oldest first. */
+  running: Ticket[];
+  /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
+  queued: (Ticket & { waitingOn: string[] })[];
+  review: (Ticket & { next: ReviewNext })[];
 };

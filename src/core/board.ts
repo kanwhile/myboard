@@ -1,5 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { HEALTHS, PHASES, type Actor, type Health, type Links, type Phase, type Project, type Ticket } from "./domain.ts";
+import {
+  HEALTHS,
+  PHASES,
+  matchesFilter,
+  type Actor,
+  type Health,
+  type Links,
+  type Phase,
+  type Project,
+  type ProjectFilter,
+  type Ticket,
+} from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
@@ -115,9 +126,9 @@ export function createBoard(
     return toProject(row);
   }
 
-  function listProjects(): Project[] {
+  function listProjects(filter: ProjectFilter = {}): Project[] {
     const rows = db.query("SELECT * FROM projects ORDER BY id").all() as ProjectRow[];
-    return rows.map(toProject);
+    return rows.map(toProject).filter((p) => matchesFilter(p, filter));
   }
 
   function createProject(input: ProjectInput): Project {
@@ -209,6 +220,35 @@ export function createBoard(
     return project;
   }
 
+  /**
+   * "บันทึก Check-in วันนี้" from Attention Needed: the owner looked at the ระบบ
+   * today. Refreshes its last update (so it is no longer นิ่ง) and logs Activity.
+   */
+  function checkIn(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    db.query("UPDATE projects SET updated_at = ? WHERE code = ?").run(now().toISOString(), row.code);
+    recordActivity({ project: row.code, text: "บันทึก Check-in วันนี้" });
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
+  /** "ปลดล็อกเป็น On Track" from Attention Needed: clear the Blocker and set On Track. */
+  function unblock(code: string): Project {
+    const row = findRow(code);
+    if (!row) throw projectNotFound(code);
+    db.query("UPDATE projects SET health = 'On Track', blocker = '', updated_at = ? WHERE code = ?").run(
+      now().toISOString(),
+      row.code,
+    );
+    const text = ["ปลดล็อกเป็น On Track", row.blocker ? "เคลียร์ Blocker แล้ว" : ""].filter(Boolean).join(" · ");
+    recordActivity({ project: row.code, text });
+    const project = getProject(row.code);
+    changes.publish({ type: "project.updated", project: row.code, data: project });
+    return project;
+  }
+
   /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
   function ticketChanged(type: "ticket.created" | "ticket.updated" | "ticket.deleted", ticket: Ticket): Ticket {
     changes.publish({ type, project: ticket.project, data: ticket });
@@ -221,12 +261,17 @@ export function createBoard(
     getProject,
     createProject,
     updateProject,
+    checkIn,
+    unblock,
     listTickets: tickets.listTickets,
+    listTicketsByStatus: tickets.listByStatus,
     getTicket: tickets.getTicket,
     createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
       ticketChanged("ticket.created", tickets.createTicket(...args)),
     updateTicket: (...args: Parameters<typeof tickets.updateTicket>) =>
       ticketChanged("ticket.updated", tickets.updateTicket(...args)),
+    recordTicketWork: (...args: Parameters<typeof tickets.recordWork>) =>
+      ticketChanged("ticket.updated", tickets.recordWork(...args)),
     deleteDraftTicket: (...args: Parameters<typeof tickets.deleteDraft>) =>
       ticketChanged("ticket.deleted", tickets.deleteDraft(...args)),
     changes,
@@ -261,6 +306,31 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
 /** Keep Activity lines short. */
 export function clip(text: string, max = 200) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/**
+ * Read `?q=&phase=&health=&stale=1` into a ProjectFilter. Empty values filter
+ * nothing; an unknown phase or health is rejected rather than matching nothing.
+ */
+export function parseProjectFilter(params: URLSearchParams): ProjectFilter {
+  const filter: ProjectFilter = {};
+  const q = params.get("q")?.trim();
+  if (q) filter.q = q;
+  const phase = params.get("phase");
+  if (phase) {
+    if (!PHASES.includes(phase as Phase)) throw new BoardError("invalid", `phase ต้องเป็นหนึ่งใน: ${PHASES.join(", ")}`);
+    filter.phase = phase as Phase;
+  }
+  const health = params.get("health");
+  if (health) {
+    if (!HEALTHS.includes(health as Health)) {
+      throw new BoardError("invalid", `health ต้องเป็นหนึ่งใน: ${HEALTHS.join(", ")}`);
+    }
+    filter.health = health as Health;
+  }
+  const stale = params.get("stale");
+  if (stale === "1" || stale === "true") filter.stale = true;
+  return filter;
 }
 
 function projectNotFound(code: string) {
