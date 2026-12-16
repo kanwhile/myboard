@@ -12,6 +12,8 @@ const STATUS: Record<BoardErrorKind, number> = {
   invalid: 400,
   "not-found": 404,
   conflict: 409,
+  unauthorized: 401,
+  forbidden: 403,
 };
 
 export function restRoutes(board: Board) {
@@ -55,7 +57,7 @@ export function apiNotFound() {
   return Response.json({ error: { kind: "not-found", message: "ไม่พบ endpoint นี้" } }, { status: 404 });
 }
 
-async function handle(fn: () => Response | Promise<Response>): Promise<Response> {
+export async function handle(fn: () => Response | Promise<Response>): Promise<Response> {
   try {
     return await fn();
   } catch (err) {
@@ -67,7 +69,7 @@ async function handle(fn: () => Response | Promise<Response>): Promise<Response>
   }
 }
 
-async function readJson(req: Request): Promise<any> {
+export async function readJson(req: Request): Promise<any> {
   try {
     const body = await req.json();
     if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error();
