@@ -8,7 +8,7 @@
 
 - [ ] `public/notes.ts` + route `#/notes` + ลิงก์ในเมนู
 - [ ] dialog จดเร็ว (คีย์ลัด, ชนิด, ระบบ, tag, visibility) แสดงคำเตือนความลับจาก API
-- [ ] แสดง markdown อย่างปลอดภัย (escape HTML)
+- [ ] แสดง markdown ด้วย `renderMarkdown` ใน `public/markdown.ts` (ของ ticket 16 — ปลอดภัยอยู่แล้ว ไม่เขียนตัวใหม่)
 - [ ] แท็บโน้ตในหน้าระบบ
 - [ ] ตัวเลข "ยังไม่ตรวจ n" และอัปเดตสดจาก SSE
 - [ ] ตรวจในเบราว์เซอร์กับ server ที่ seed แล้ว
