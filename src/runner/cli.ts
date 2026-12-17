@@ -1,19 +1,31 @@
+import { mkdirSync, renameSync } from "node:fs";
+import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { CliError } from "../cli/commands.ts";
-import { resolvePaths } from "../cli/paths.ts";
+import type { ServiceManager } from "../cli/config.ts";
+import { resolvePaths, type Paths } from "../cli/paths.ts";
+import { detectManager, ourHealth, register, runnerUnit, startBoard, stopBoard, unregister, writeUnitFile } from "../cli/service.ts";
 import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
 import { HEARTBEAT_MS } from "./protocol.ts";
+import { installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
+import { clearRunnerState, commandOf, liveRunner, readRunnerState, writeRunnerState, type RunnerState } from "./state.ts";
+import { forwardSpec, localPort, openTunnel, sshOf, validTarget, type SshConfig } from "./tunnel.ts";
 
 /**
  * `devboard runner …` — the ตัวรันประจำเครื่อง (ADR-0007). It only ever calls
- * out to the board; it has no database and never touches the board's own
- * config, database or service on this machine.
+ * out to the board and has no database. `setup` leaves a board installed on
+ * this machine alone unless the owner agrees to turn the machine into a runner
+ * (then the board stops; its database stays).
  */
 
-const USAGE = "ใช้: devboard runner setup --board <url> --token <token> [--no-check] | devboard runner";
+const USAGE = [
+  "ใช้: devboard runner setup --board <url> --token <token> [--ssh <user@host> [--port <พอร์ตของบอร์ดที่เครื่อง server>]]",
+  "                          [--no-ssh] [--no-check] [--no-service] [--yes]",
+  "     devboard runner",
+].join("\n");
 const RETRY_MS = 5000;
 
 type Beat = { machine: Machine; protocol: number };
@@ -26,7 +38,7 @@ export async function runner(args: string[]) {
 }
 
 /** Why the board did not accept this runner, in the owner's words. */
-function explain(reply: Extract<RunnerReply<unknown>, { ok: false }>, board: string): string {
+export function explain(reply: Extract<RunnerReply<unknown>, { ok: false }>, board: string): string {
   switch (reply.reason) {
     case "unreachable":
       return `ต่อบอร์ดไม่ได้ที่ ${board} (${reply.message}) — ตรวจว่าบอร์ดที่เครื่อง server รันอยู่ และ SSH tunnel มาที่เครื่องนี้เปิดอยู่`;
@@ -41,43 +53,170 @@ function explain(reply: Extract<RunnerReply<unknown>, { ok: false }>, board: str
 
 // --- setup ---------------------------------------------------------------------------
 
+type SetupFlags = {
+  board?: string;
+  token?: string;
+  ssh?: string;
+  port?: string;
+  "no-ssh"?: boolean;
+  "no-check"?: boolean;
+  "no-service"?: boolean;
+  yes?: boolean;
+};
+
+/** Ask the board who this machine is; with a tunnel configured, through a tunnel opened just for the question. */
+async function check(config: RunnerConfig, ssh: SshConfig | null): Promise<RunnerReply<Beat>> {
+  const ask = (timeoutMs: number) => callBoard<Beat>(config, "/api/runner/me", { method: "GET", timeoutMs });
+  if (!ssh) return ask(5000);
+  const tunnel = openTunnel(config.board, ssh);
+  if (!tunnel) return { ok: false, reason: "unreachable", message: "ไม่พบคำสั่ง ssh ในเครื่องนี้" };
+  try {
+    let ended: string | null = null;
+    void tunnel.ended.then((why) => (ended = why));
+    const end = Date.now() + 15_000;
+    for (;;) {
+      const reply = await ask(2000);
+      if (reply.ok || reply.reason !== "unreachable") return reply;
+      if (ended !== null) {
+        return { ok: false, reason: "unreachable", message: `เปิด SSH tunnel ไป ${ssh.target} ไม่ได้: ${ended}` };
+      }
+      if (Date.now() > end) return reply;
+      await Bun.sleep(150);
+    }
+  } finally {
+    tunnel.close();
+    await tunnel.ended;
+  }
+}
+
 async function setup(args: string[]) {
-  let values: { board?: string; token?: string; "no-check"?: boolean };
+  let values: SetupFlags;
   try {
     ({ values } = parseArgs({
       args,
-      options: { board: { type: "string" }, token: { type: "string" }, "no-check": { type: "boolean" } },
+      options: {
+        board: { type: "string" },
+        token: { type: "string" },
+        ssh: { type: "string" },
+        port: { type: "string" },
+        "no-ssh": { type: "boolean" },
+        "no-check": { type: "boolean" },
+        "no-service": { type: "boolean" },
+        yes: { type: "boolean" },
+      },
     }));
   } catch (err) {
     throw new CliError(`${err instanceof Error ? err.message : err}\n${USAGE}`);
   }
-  if (!values.board || !values.token) throw new CliError(USAGE);
-  const board = boardOrigin(values.board);
-  if (!board) throw new CliError(`--board ต้องเป็น URL ของบอร์ด เช่น http://127.0.0.1:4545 (ได้ "${values.board}")`);
-
   const paths = resolvePaths();
-  const config: RunnerConfig = { ...readRunnerConfig(paths), board, token: values.token };
+  const old = readRunnerConfig(paths);
+
+  // --- what the owner asked for (a second setup keeps what the first one saved) ---
+  const serverPort = values.port === undefined ? null : Number(values.port);
+  if (serverPort !== null && !(Number.isInteger(serverPort) && serverPort > 0 && serverPort < 65536)) {
+    throw new CliError(`--port ต้องเป็นเลขพอร์ตของบอร์ดที่เครื่อง server (ได้ "${values.port}")`);
+  }
+  if (values.ssh !== undefined && !validTarget(values.ssh)) {
+    throw new CliError(`--ssh ต้องเป็น user@host หรือชื่อ Host ใน ~/.ssh/config (ได้ "${values.ssh}")`);
+  }
+  const given = values.board ?? old?.board ?? (values.ssh ? `http://127.0.0.1:${serverPort ?? 4545}` : undefined);
+  const token = values.token ?? old?.token;
+  if (!given || !token) throw new CliError(USAGE);
+  const board = boardOrigin(given);
+  if (!board) throw new CliError(`--board ต้องเป็น URL ของบอร์ด เช่น http://127.0.0.1:4545 (ได้ "${given}")`);
+
+  const config: RunnerConfig = { ...old, board, token };
+  const oldSsh = old ? sshOf(old) : null;
+  if (values["no-ssh"]) delete config.ssh;
+  else if (values.ssh !== undefined || (serverPort !== null && oldSsh)) {
+    const local = localPort(board);
+    if (local === null) {
+      throw new CliError(`ใช้ --ssh ได้เมื่อ --board เป็นพอร์ตของเครื่องนี้ เช่น http://127.0.0.1:4545 (ได้ ${board}) — tunnel เปิดพอร์ตนั้นไปหาบอร์ดที่เครื่อง server`);
+    }
+    config.ssh = { target: values.ssh ?? oldSsh!.target, port: serverPort ?? (values.ssh ? local : oldSsh!.port) } satisfies SshConfig;
+  } else if (serverPort !== null) throw new CliError(`--port ใช้คู่กับ --ssh\n${USAGE}`);
+  const ssh = sshOf(config);
+
+  const withService = !values["no-service"] && !process.env.DEVBOARD_RUNNER_NO_SERVICE;
+  let service: ServiceManager = "none";
+  if (withService) {
+    service = (process.env.DEVBOARD_SERVICE as ServiceManager | undefined) || detectManager(paths);
+    if (!["launchd", "systemd", "none"].includes(service)) throw new CliError(`DEVBOARD_SERVICE ไม่รู้จัก: ${service}`);
+  }
+
+  // --- a board installed here: the machine becomes a runner only when the owner says so ---
+  const localBoard = withService ? installedBoard(paths) : null;
+  if (localBoard) {
+    const notice = [
+      `เครื่องนี้มีบอร์ดติดตั้งอยู่ (พอร์ต ${localBoard.port}) — ถ้าเปลี่ยนเป็นตัวรัน บอร์ดในเครื่องนี้จะหยุดและ service ของบอร์ดจะถูกถอน`,
+      `ฐานข้อมูลเดิมไม่ถูกลบ: ${paths.dbPath}`,
+    ].join("\n");
+    if (!values.yes) {
+      const answer = process.stdin.isTTY ? (prompt(`${notice}\nเปลี่ยนเครื่องนี้เป็นตัวรันไหม? [y/N]`) ?? "") : "";
+      if (!/^y(es)?$/i.test(answer.trim())) {
+        throw new CliError(`${notice}\nยังไม่ได้เปลี่ยนอะไร — ถ้าตั้งใจ รันคำสั่งเดิมอีกครั้งพร้อม --yes`);
+      }
+    } else console.log(notice);
+  }
+
+  // --- pause what holds the tunnel's port, ask the board, and put things back if it says no ---
+  const oldRunner = withService && old && liveRunner(paths) ? old : null;
+  if (oldRunner) await stopRunner(paths, oldRunner);
+  const boardWasRunning = localBoard !== null && (await ourHealth(paths, localBoard.port)) !== null;
+  if (localBoard && boardWasRunning) await stopBoard(paths, localBoard);
 
   let name: string | null = null;
   if (!values["no-check"]) {
     // Asking who we are does not make the machine look connected; only the running runner does.
-    const reply = await callBoard<Beat>(config, "/api/runner/me", { method: "GET", timeoutMs: 5000 });
+    const reply = await check(config, ssh);
     if (!reply.ok) {
+      if (oldRunner) await startRunner(paths, oldRunner);
+      if (localBoard && boardWasRunning) startBoard(paths, localBoard);
       const hint = reply.reason === "unreachable" ? " (หรือใช้ --no-check เพื่อบันทึกโดยยังไม่ตรวจ)" : "";
-      throw new CliError(`${explain(reply, board)}${hint} — ยังไม่ได้บันทึกอะไร`);
+      const back = localBoard && boardWasRunning ? " บอร์ดในเครื่องนี้เปิดกลับแล้ว" : "";
+      throw new CliError(`${explain(reply, board)}${hint} — ยังไม่ได้บันทึกอะไร${back}`);
     }
     name = reply.data.machine.name;
   }
 
+  const lines: string[] = [];
+  if (localBoard) {
+    unregister(paths, localBoard.service);
+    renameSync(paths.configFile, boardConfigBackup(paths));
+    lines.push(`หยุดบอร์ดในเครื่องนี้และถอน service ของบอร์ดแล้ว — ฐานข้อมูลเดิมยังอยู่ที่ ${paths.dbPath}`);
+  }
+
+  if (withService) {
+    config.service = service;
+    config.bin = process.execPath;
+  }
   writeRunnerConfig(paths, config);
-  console.log(
-    [
-      name ? `ตั้งค่าตัวรันของเครื่อง ${name} แล้ว — บอร์ด ${board}` : `บันทึกการตั้งค่าตัวรันแล้ว (ยังไม่ได้ตรวจกับบอร์ด) — บอร์ด ${board}`,
-      `  config: ${paths.runnerConfigFile}`,
-      "  รัน `devboard runner` ค้างไว้เพื่อให้เครื่องนี้ต่ออยู่กับบอร์ด",
-    ].join("\n"),
+  lines.push(
+    name ? `ตั้งค่าตัวรันของเครื่อง ${name} แล้ว — บอร์ด ${board}` : `บันทึกการตั้งค่าตัวรันแล้ว (ยังไม่ได้ตรวจกับบอร์ด) — บอร์ด ${board}`,
+    `  config: ${paths.runnerConfigFile}`,
   );
+  if (ssh) lines.push(`  SSH tunnel: ${ssh.target} (${forwardSpec(board, ssh)}) — ตัวรันเปิดและต่อใหม่เอง`);
+
+  if (!withService) {
+    lines.push("  รัน `devboard runner` ค้างไว้เพื่อให้เครื่องนี้ต่ออยู่กับบอร์ด");
+    console.log(lines.join("\n"));
+    return;
+  }
+
+  const unit = runnerUnit(paths);
+  mkdirSync(dirname(unit.logFile), { recursive: true });
+  writeUnitFile(paths, unit, runnerCommand(paths, config));
+  register(service, unit);
+  if (!(await startRunner(paths, config))) throw new CliError(`ตั้งค่าแล้วแต่ตัวรันไม่ขึ้น — ดู log: ${unit.logFile}`);
+  lines.push(
+    `  service: ${service === "none" ? "background process (ไม่มี service manager)" : `${service} — เปิดเครื่องแล้วตัวรันขึ้นเอง`}`,
+    `  หน้าบอร์ด: ${board}  (devboard open · devboard status)`,
+  );
+  console.log(lines.join("\n"));
 }
+
+/** Where the board's `config.json` goes when its machine becomes a runner (kept, so nothing is lost). */
+export const boardConfigBackup = (paths: Paths) => `${paths.configFile}.board`;
 
 // --- run -----------------------------------------------------------------------------
 
@@ -97,6 +236,8 @@ async function run() {
       `ยังไม่ได้ตั้งค่าตัวรันของเครื่องนี้ (ไม่พบ ${paths.runnerConfigFile}) — รัน devboard runner setup --board <url> --token <token> ก่อน`,
     );
   }
+  const other = liveRunner(paths);
+  if (other) throw new CliError(`ตัวรันของเครื่องนี้รันอยู่แล้ว (pid ${other.pid}) — devboard stop ก่อนถ้าจะรันเอง`);
   const heartbeatMs = ms("DEVBOARD_RUNNER_HEARTBEAT_MS", HEARTBEAT_MS);
   const retryMs = ms("DEVBOARD_RUNNER_RETRY_MS", RETRY_MS);
 
@@ -114,6 +255,50 @@ async function run() {
     });
 
   log(`devboard runner ${VERSION} — บอร์ด ${config.board}`);
+
+  const ssh = sshOf(config);
+  // A tunnel left by a runner that was killed still holds the port: it is ours (same forward), so close it.
+  const stale = readRunnerState(paths)?.tunnel?.pid;
+  if (ssh && stale && /\bssh\b/.test(commandOf(stale) ?? "") && commandOf(stale)!.includes(forwardSpec(config.board, ssh))) {
+    process.kill(stale, "SIGTERM");
+  }
+  const state: RunnerState = {
+    pid: process.pid,
+    version: VERSION,
+    startedAt: new Date().toISOString(),
+    connected: false,
+    problem: null,
+    tunnel: ssh ? { pid: null, problem: null } : null,
+  };
+  const save = () => writeRunnerState(paths, state);
+  save();
+
+  /** Keep `ssh -N -L` open for as long as the runner lives; when it drops, open it again. */
+  const tunnelling = ssh ? keepTunnel(ssh) : Promise.resolve();
+  async function keepTunnel(ssh: SshConfig) {
+    let said = "";
+    let failures = 0;
+    while (!stopping.signal.aborted) {
+      const tunnel = openTunnel(config!.board, ssh);
+      let why = "ไม่พบคำสั่ง ssh ในเครื่องนี้";
+      if (tunnel) {
+        state.tunnel = { pid: tunnel.pid, problem: null };
+        save();
+        const opened = Date.now();
+        const close = () => tunnel.close();
+        stopping.signal.addEventListener("abort", close);
+        why = await tunnel.ended;
+        stopping.signal.removeEventListener("abort", close);
+        if (stopping.signal.aborted) break;
+        if (Date.now() - opened > 30_000) failures = 0;
+      }
+      state.tunnel = { pid: null, problem: why };
+      save();
+      const line = `SSH tunnel ไป ${ssh.target} ไม่อยู่ (${why}) — จะต่อใหม่เอง`;
+      if (said !== line) log((said = line));
+      await sleep(retryMs * Math.min(6, 2 ** failures++));
+    }
+  }
   /** The last thing logged about the connection, so a long outage is one line, not thousands. */
   let said = "";
   let failures = 0;
@@ -123,14 +308,27 @@ async function run() {
     if (reply.ok) {
       const line = `ต่อบอร์ดแล้ว — เครื่อง ${reply.data.machine.name}`;
       if (said !== line) log((said = line));
+      if (!state.connected) {
+        state.connected = true;
+        state.problem = null;
+        save();
+      }
       failures = 0;
       await sleep(heartbeatMs);
     } else {
       const line = `${explain(reply, config.board)} — จะลองใหม่เอง`;
       if (said !== line) log((said = line));
+      const problem = explain(reply, config.board);
+      if (state.connected || state.problem !== problem) {
+        state.connected = false;
+        state.problem = problem;
+        save();
+      }
       // Back off to 6x (30 s by default) while it keeps failing.
       await sleep(retryMs * Math.min(6, 2 ** failures++));
     }
   }
+  await tunnelling;
+  clearRunnerState(paths);
   log("ตัวรันหยุดแล้ว");
 }

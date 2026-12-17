@@ -18,10 +18,17 @@ export type Paths = {
   /** The service kind this OS uses and where its file goes. */
   serviceKind: ServiceKind;
   serviceFile: string;
+  /** The ตัวรันประจำเครื่อง has its own service, log and state file; it never shares the board's. */
+  runnerServiceFile: string;
+  runnerLogFile: string;
+  /** Written by the running `devboard runner` (pid, tunnel); read by `status` / `stop`. */
+  runnerStateFile: string;
 };
 
 export const LAUNCHD_LABEL = "dev.devboard";
 export const SYSTEMD_UNIT = "devboard.service";
+export const RUNNER_LAUNCHD_LABEL = "dev.devboard.runner";
+export const RUNNER_SYSTEMD_UNIT = "devboard-runner.service";
 
 /**
  * macOS: ~/Library/Application Support/devboard (data + config), ~/Library/Logs/devboard.
@@ -46,6 +53,9 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, platform = pr
       logFile: join(home, "Library/Logs/devboard/devboard.log"),
       serviceKind: "launchd",
       serviceFile: join(home, "Library/LaunchAgents", `${LAUNCHD_LABEL}.plist`),
+      runnerServiceFile: join(home, "Library/LaunchAgents", `${RUNNER_LAUNCHD_LABEL}.plist`),
+      runnerLogFile: join(home, "Library/Logs/devboard/runner.log"),
+      runnerStateFile: join(dataDir, "runner-state.json"),
     };
   }
 
@@ -65,5 +75,8 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, platform = pr
     logFile: join(stateHome, "devboard/devboard.log"),
     serviceKind: "systemd",
     serviceFile: join(configHome, "systemd/user", SYSTEMD_UNIT),
+    runnerServiceFile: join(configHome, "systemd/user", RUNNER_SYSTEMD_UNIT),
+    runnerLogFile: join(stateHome, "devboard/runner.log"),
+    runnerStateFile: join(stateHome, "devboard/runner-state.json"),
   };
 }

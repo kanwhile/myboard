@@ -51,14 +51,43 @@ devboard remote disable       หยุดส่งและสั่งลบ�
 devboard remote status        ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
 devboard machine add <ชื่อ> | list | remove <ชื่อ>
                               (ที่เครื่อง server) เพิ่ม / ดู / ถอดเครื่องอื่น — add แสดง token ของเครื่องครั้งเดียว
-devboard runner setup --board <url> --token <token>
-                              (ที่เครื่องอื่น) ตั้งค่าตัวรันประจำเครื่อง เขียนแค่ runner.json (0600) ไม่สร้างบอร์ดในเครื่องนั้น
-devboard runner               รันตัวรันค้างไว้ เครื่องนั้นขึ้น "ต่ออยู่" ในหน้า Agents; ต่อบอร์ดไม่ได้ก็ลองใหม่เอง
+devboard runner setup --board <url> --token <token> [--ssh <user@host> [--port <n>]] [--yes]
+                              (ที่เครื่องอื่น) ตั้งเครื่องนั้นเป็นตัวรันประจำเครื่อง: เขียน runner.json (0600) และลง service
+                              ที่รัน `devboard runner` — ไม่สร้างบอร์ดในเครื่องนั้น (ดู "เพิ่มเครื่องที่สอง")
+devboard runner               รันตัวรันเอง (ที่ service เรียก) เครื่องนั้นขึ้น "ต่ออยู่" ในหน้า Agents; ต่อบอร์ดไม่ได้ก็ลองใหม่เอง
 devboard version
 devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
 devboard seed [--force]       ใส่ระบบตัวอย่าง — ฐานข้อมูลที่มีระบบอยู่แล้วต้องใส่ --force
 devboard setup                ตั้งค่าหลังติดตั้ง (install.sh เรียกเอง)
 ```
+
+### เพิ่มเครื่องที่สอง (ตัวรันประจำเครื่อง)
+
+บอร์ดมีตัวเดียวที่เครื่อง server เครื่องอื่นไม่มีฐานข้อมูลของตัวเอง แต่ติดตั้ง `devboard` ในโหมดตัวรัน: เปิดเครื่องมาตัวรันต่อบอร์ดกลางเอง เปิด SSH tunnel ให้เอง และหน้าบอร์ดเปิดได้ที่ URL เดิมทุกครั้ง (ADR-0007) ทำครั้งเดียว:
+
+1. **ที่เครื่อง server** เปิดรับ SSH: macOS → System Settings › General › Sharing › Remote Login (Linux: เปิด `sshd`) แล้วลองจากเครื่องที่สองว่า `ssh <user@server> true` ผ่านโดยไม่ถามรหัสผ่าน (ใช้ key หรือ ssh-agent — ครั้งแรกนี้ยังเป็นการรับ host key ของ server ด้วย)
+2. **ที่เครื่อง server** `devboard machine add macbook` — ได้ token ของเครื่อง (แสดงครั้งเดียว) และบรรทัดคำสั่งสำหรับขั้นถัดไป
+3. **ที่เครื่องที่สอง** ติดตั้งเป็นตัวรัน (ถ้ามี `devboard` อยู่แล้วใช้ `devboard runner setup …` ด้วย option เดียวกัน):
+
+   ```sh
+   sh install.sh --runner --board http://127.0.0.1:4545 --token dvm_… --ssh <user@server>
+   ```
+
+   `--board` คือ URL ที่เครื่องนี้ใช้เปิดบอร์ด (พอร์ตในเครื่องนี้) · `--ssh` ให้ตัวรันเปิด `ssh -N -L` ไปที่พอร์ตของบอร์ดบนเครื่อง server และต่อใหม่เองเมื่อหลุด · `--port <n>` ถ้าพอร์ตของบอร์ดที่ server ไม่ตรงกับพอร์ตใน `--board` · พอร์ต SSH ที่ไม่ใช่ 22 หรือ key เฉพาะ ตั้งใน `~/.ssh/config` แล้วใช้ชื่อ Host แทน `user@server`
+   ไม่มีการเก็บรหัสผ่าน และตัวรันไม่ถามอะไรตอนรัน (`BatchMode`) — key ที่มี passphrase ต้องอยู่ใน ssh-agent / Keychain
+4. **ที่เครื่องที่สอง** เชื่อม Agent กับบอร์ดกลาง: `devboard connect opencode --board http://127.0.0.1:4545` (และ `claude-code` ถ้าใช้) — ตัวรันไม่รับงานถ้า OpenCode ของเครื่องนั้นยังไม่ได้เชื่อม
+5. **ที่เครื่องที่สอง** บอกว่า repo ของระบบไหนอยู่ที่ไหน: `devboard runner repo add <code> <path>`
+
+จากนั้นบนเครื่องที่สอง `devboard status` บอก URL ของบอร์ด, ต่อได้ไหม, tunnel อยู่ไหม, ระบบที่ประกาศ และการรันที่ค้าง · `devboard open` เปิดหน้าบอร์ดกลางผ่าน tunnel · `start` / `stop` / `logs` / `update` / `uninstall` หมายถึงตัวรัน (`update` ไม่มีฐานข้อมูลให้สำรอง — อัปเดตให้เวอร์ชันตรงกับเครื่อง server)
+
+| ของตัวรัน | macOS | Linux |
+|---|---|---|
+| config | `~/Library/Application Support/devboard/runner.json` | `~/.config/devboard/runner.json` |
+| log | `~/Library/Logs/devboard/runner.log` | `~/.local/state/devboard/runner.log` |
+| service | `~/Library/LaunchAgents/dev.devboard.runner.plist` | `~/.config/systemd/user/devboard-runner.service` |
+
+เครื่องที่ติดตั้งบอร์ดไว้แล้วเปลี่ยนเป็นตัวรันได้ด้วยคำสั่งเดียวกัน: คำสั่งจะบอกว่าบอร์ดในเครื่องนั้นจะหยุดและถามก่อน (หรือใส่ `--yes`) service ของบอร์ดถูกถอน แต่ฐานข้อมูลเดิมไม่ถูกลบ (config เดิมย้ายไปเป็น `config.json.board`) — ข้อมูลในฐานข้อมูลเดิมไม่ได้ถูกรวมเข้าบอร์ดกลาง
+บน Linux ที่รันเป็น `systemd --user` service จะไม่มี `SSH_AUTH_SOCK` ของ session: ใช้ key ที่ไม่มี passphrase สำหรับ tunnel นี้ หรือตั้ง `IdentityAgent` ใน `~/.ssh/config`
 
 ### รัน Ticket จากบอร์ด
 
