@@ -51,6 +51,8 @@ export const MAX_CODE_LENGTH = 16;
 
 // BoardError lives in domain.ts (shared input checks need it); re-exported for the adapters.
 export { BoardError, type BoardErrorKind } from "./domain.ts";
+import { clip } from "./domain.ts";
+export { clip };
 
 export type Board = ReturnType<typeof createBoard>;
 
@@ -323,10 +325,6 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
   return parts.join(" · ");
 }
 
-/** Keep Activity lines short. */
-export function clip(text: string, max = 200) {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
 
 /**
  * Read `?q=&phase=&health=&stale=1` into a ProjectFilter. Empty values filter
