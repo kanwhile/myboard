@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] หัวหน้าตาม pattern ใหม่; แถว sub-tab + ช่องค้น + ตัวกรองเฟส / สุขภาพงาน ที่คงค่าเมื่อสลับ sub-tab
 - [x] การ์ดระบบใหม่: เฟส, สุขภาพงาน, วงแหวนความคืบหน้าสีตามสุขภาพงาน, รหัส, ชื่อ, Next Focus serif หรือ Blocker สี coral, ท้ายการ์ด (Agent / Ticket / กำหนดส่ง) — เป็น component ที่หน้าวันนี้ใช้ซ้ำ
@@ -24,3 +24,5 @@
 - เมนูที่หน้าวาด sub-tab เอง: ตั้ง `pageTabs: true` ใน `MENUS` (`public/nav.ts`) แถว sub-tab กลางจะซ่อน — ticket 10 ใช้ได้ถ้าต้องการ
 - `overview.ts` เหลือเฉพาะต้องโฟกัส (KPI + ตัวกรองของตัวเอง ไม่ใช้ร่วมกับเมนูระบบแล้ว) · แถบ "OpenBot ส่งแผน" ยังอยู่ใต้ตัวกรองของ sub-tab การ์ด / ตาราง จนกว่า ticket 03 / 04 จะย้าย
 
+
+- 2026-12-17: Merged into redesign/daily-brief (a1e27fd). Closed by the coordinator. Not checked by hand: dragging a card with the mouse, the dark theme at 1440px, and the "no ระบบ yet" empty state.
