@@ -117,6 +117,7 @@ test("a start the board gave up on is stopped once the board can say so, however
   const res = await board.post("/api/tickets/POS-1/run", {});
 
   expect(res.status).toBe(409);
+  await eventually(async () => link!.faults().length >= 1); // the runner says "started" only after it kept its record
   const pending = m.records()["POS-1"].pending;
   expect(alive(pending.pid)).toBe(true);
   link!.heal();
