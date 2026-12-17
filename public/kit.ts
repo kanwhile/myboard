@@ -84,6 +84,7 @@ const ICONS: Record<string, string> = {
   code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
   terminal: '<path d="M4 6l6 6-6 6M12 18h8"/>',
   "arrow-pointer": '<path d="M5 3l14 8-6 2-3 6z"/>',
+  desktop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
 };
 

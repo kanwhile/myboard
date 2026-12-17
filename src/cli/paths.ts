@@ -12,6 +12,8 @@ export type Paths = {
   dbPath: string;
   backupDir: string;
   configFile: string;
+  /** Config of this machine's ตัวรันประจำเครื่อง (ADR-0007); next to `configFile`, separate from it. */
+  runnerConfigFile: string;
   logFile: string;
   /** The service kind this OS uses and where its file goes. */
   serviceKind: ServiceKind;
@@ -40,6 +42,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, platform = pr
       dbPath: join(dataDir, "devboard.sqlite"),
       backupDir: join(dataDir, "backups"),
       configFile: join(dataDir, "config.json"),
+      runnerConfigFile: join(dataDir, "runner.json"),
       logFile: join(home, "Library/Logs/devboard/devboard.log"),
       serviceKind: "launchd",
       serviceFile: join(home, "Library/LaunchAgents", `${LAUNCHD_LABEL}.plist`),
@@ -58,6 +61,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, platform = pr
     dbPath: join(dataDir, "devboard.sqlite"),
     backupDir: join(dataDir, "backups"),
     configFile: join(configHome, "devboard/config.json"),
+    runnerConfigFile: join(configHome, "devboard/runner.json"),
     logFile: join(stateHome, "devboard/devboard.log"),
     serviceKind: "systemd",
     serviceFile: join(configHome, "systemd/user", SYSTEMD_UNIT),

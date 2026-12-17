@@ -201,6 +201,18 @@ const MIGRATIONS: string[] = [
      note       TEXT NOT NULL DEFAULT ''
    );
    CREATE INDEX ticket_runs_by_ticket ON ticket_runs (ticket_id, id)`,
+  // เครื่อง (ADR-0007): computers whose `devboard runner` may take runs. A removed row stays
+  // for the runs that refer to it; only its name becomes free again.
+  `CREATE TABLE machines (
+     id             INTEGER PRIMARY KEY AUTOINCREMENT,
+     name           TEXT NOT NULL,
+     token_hash     TEXT NOT NULL UNIQUE,
+     last_seen_at   TEXT,
+     runner_version TEXT NOT NULL DEFAULT '',
+     created_at     TEXT NOT NULL,
+     removed_at     TEXT
+   );
+   CREATE UNIQUE INDEX machines_by_name ON machines (name COLLATE NOCASE) WHERE removed_at IS NULL`,
 ];
 
 export function openDatabase(path: string): Database {

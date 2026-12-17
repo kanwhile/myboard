@@ -11,6 +11,7 @@
 - รันได้หลายเครื่อง: spec `.scratch/multi-machine-runs/spec.md` · tickets `.scratch/multi-machine-runs/issues/01…07`
 - รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck` · `bun run build` (binary → `dist/`) · `bun run smoke` (installer + CLI, ticket 12) · `bun run test:mirror` (Todo Mirror Worker ใน `mirror/`, ticket 14 — deploy เอง ดู `mirror/README.md`)
 - **UI kit**: component ใหม่ในหน้าเว็บต้องใช้ Web Awesome (bundle ในตัว ห้ามโหลดจาก CDN, ธีมตาม `DESIGN.md`) — CSS เขียนเองเฉพาะ layout และสิ่งที่ kit ไม่มี (ADR-0004) · import component และ helper (`pill`, `toast`, `ask`, `optionValue`) จาก `public/kit.ts` ธีมอยู่ที่ `public/theme.css` — วิธีใช้ดู Comments ของ ticket 15
+- เครื่อง + ตัวรันประจำเครื่อง (ADR-0007): Board Core `src/core/machines.ts` · REST `src/http/machines-rest.ts` (`/api/machines*` ของเจ้าของ, `/api/runner/*` ของตัวรัน — route ใหม่ของตัวรันต้องห่อด้วย `runnerRoute`) · สัญญาบอร์ด↔ตัวรันและเลข protocol `src/runner/protocol.ts` · ตัวรัน `src/runner/` (`devboard runner`, config `runner.json` แยกจาก `config.json`) · test ใช้ `test/machine-helpers.ts` (HOME ชั่วคราว + ตัวรันจริงเป็น process)
 - โครง: Board Core `src/core/` (กฎโดเมนทั้งหมด) · REST `src/http/rest.ts` (ตัวแปลงบาง ๆ) · หน้าเว็บ `public/` · test ผ่าน HTTP เท่านั้น `test/`
 
 ## Agent skills

@@ -302,6 +302,11 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .select-sm { min-width: 220px; }
 .feed-item { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--card-border); }
 .feed-item:first-child { border-top: 0; }
+/* เครื่อง (Agents page): rows inside a section panel */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.machine-list { border: 1px solid var(--card-border); border-radius: var(--radius-cards); }
+.machine-row { align-items: center; }
+.machine-row .push-end { margin-left: auto; flex: none; }
 .feed-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* "เก็บเป็นโน้ต" sits at the end of a timeline line or a done todo. */
 .feed-item > :is([data-note-lift], [data-note-view]), .todo > :is([data-note-lift], [data-note-view]) { margin-left: auto; flex: none; align-self: flex-start; }

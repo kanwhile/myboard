@@ -15,6 +15,7 @@ import {
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, projectAgents, renderActivityEntry, renderProjectAgents, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
+import { initMachines, onMachineChange, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
   blockingTodo,
@@ -1169,6 +1170,7 @@ initOverview({
 });
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
+initMachines({ render, liveRender, toast, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
 initQueue({
   render,
@@ -1194,6 +1196,7 @@ connectLive({
     }
     if (state.page && change.project === state.page.code) refetchPageSoon(state.page.code);
     onAgentChange(change);
+    onMachineChange(change);
     onInboxChange(change);
     onQueueChange(change);
     onPlanChange(change);
@@ -1203,6 +1206,7 @@ connectLive({
     if (state.page) loadProjectPage(state.page.code, true);
     load(true);
     resyncAgents();
+    resyncMachines();
     resyncInbox();
     resyncQueue();
     resyncPlans();

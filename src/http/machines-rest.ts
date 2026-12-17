@@ -1,0 +1,72 @@
+import type { Machines } from "../core/machines.ts";
+import type { Machine } from "../core/machine-domain.ts";
+import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../runner/protocol.ts";
+import { bearer } from "./mcp.ts";
+import { apiNotFound, handle, readJson } from "./rest.ts";
+
+/**
+ * REST adapter for เครื่อง (ADR-0007).
+ *
+ *   /api/machines*   the owner (page and `devboard machine …`); no token, loopback only
+ *   /api/runner/*    a ตัวรันประจำเครื่อง; the contract is in src/runner/protocol.ts
+ */
+
+type NameRequest = Request & { params: { name: string } };
+
+export function machineRoutes(machines: Machines) {
+  return {
+    "/api/machines": {
+      GET: () => handle(() => Response.json({ machines: machines.listMachines() })),
+      POST: (req: Request) =>
+        handle(async () => Response.json(machines.addMachine(await readJson(req)), { status: 201 })),
+    },
+    "/api/machines/:name": {
+      GET: (req: NameRequest) => handle(() => Response.json({ machine: machines.getMachine(req.params.name) })),
+      DELETE: (req: NameRequest) =>
+        handle(() => {
+          machines.removeMachine(req.params.name);
+          return new Response(null, { status: 204 });
+        }),
+    },
+  };
+}
+
+/**
+ * Wrap a `/api/runner/*` handler: Bearer token of a เครื่อง that is not removed,
+ * then the protocol number, then the เครื่อง counts as seen. The handler gets
+ * the เครื่อง the request came from. Every runner route goes through this.
+ */
+export function runnerRoute<R extends Request = Request>(
+  machines: Machines,
+  handler: (machine: Machine, req: R) => Response | Promise<Response>,
+) {
+  return (req: R) =>
+    handle(() => {
+      const machine = machines.authenticate(bearer(req));
+      if (req.headers.get(RUNNER_PROTOCOL_HEADER) !== String(RUNNER_PROTOCOL)) {
+        return Response.json(
+          {
+            error: {
+              kind: PROTOCOL_MISMATCH,
+              protocol: RUNNER_PROTOCOL,
+              message: `ตัวรันของเครื่อง ${machine.name} ใช้ protocol คนละรุ่นกับบอร์ด (บอร์ดใช้ ${RUNNER_PROTOCOL}) — รัน devboard update ทั้งที่เครื่องนี้และเครื่อง server ให้เป็นเวอร์ชันเดียวกัน`,
+            },
+          },
+          { status: 426 },
+        );
+      }
+      const version = (req.headers.get(RUNNER_VERSION_HEADER) ?? "").slice(0, 40);
+      return handler(machines.seen(machine.id, version), req);
+    });
+}
+
+export function runnerRoutes(machines: Machines) {
+  return {
+    /** "I am still here." Any other runner request counts as one too. */
+    "/api/runner/heartbeat": {
+      POST: runnerRoute(machines, (machine) => Response.json({ machine, protocol: RUNNER_PROTOCOL })),
+    },
+    // Unknown runner routes: 401 without a token, like the known ones.
+    "/api/runner/*": runnerRoute(machines, () => apiNotFound()),
+  };
+}

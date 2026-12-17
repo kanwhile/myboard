@@ -49,6 +49,11 @@ devboard remote enable <url> [--name <ชื่อเครื่อง>]
                               ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY จาก DEVBOARD_MIRROR_KEY หรือ --key)
 devboard remote disable       หยุดส่งและสั่งลบข้อมูลของเครื่องนี้ที่กระจก
 devboard remote status        ผลการส่งล่าสุด (ค่าเริ่มต้น: ปิด)
+devboard machine add <ชื่อ> | list | remove <ชื่อ>
+                              (ที่เครื่อง server) เพิ่ม / ดู / ถอดเครื่องอื่น — add แสดง token ของเครื่องครั้งเดียว
+devboard runner setup --board <url> --token <token>
+                              (ที่เครื่องอื่น) ตั้งค่าตัวรันประจำเครื่อง เขียนแค่ runner.json (0600) ไม่สร้างบอร์ดในเครื่องนั้น
+devboard runner               รันตัวรันค้างไว้ เครื่องนั้นขึ้น "ต่ออยู่" ในหน้า Agents; ต่อบอร์ดไม่ได้ก็ลองใหม่เอง
 devboard version
 devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
 devboard seed [--force]       ใส่ระบบตัวอย่าง — ฐานข้อมูลที่มีระบบอยู่แล้วต้องใส่ --force

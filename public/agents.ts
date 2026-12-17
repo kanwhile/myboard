@@ -13,6 +13,7 @@ import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, pill, type Tone } from "./kit.ts";
 import { api, esc } from "./format.ts";
+import { renderMachines } from "./machines.ts";
 
 /**
  * Agents page, connect-an-Agent dialog and the Activity feed.
@@ -179,6 +180,7 @@ function renderAgents(): string {
           <wa-icon slot="start" name="bolt"></wa-icon>เชื่อมต่อ Agent ใหม่
         </wa-button>
       </div>
+      ${renderMachines()}
       <section class="panel section">
         <h2 class="section-title">MCP Tools ที่ Agent ใช้ได้</h2>
         <p class="muted small">Endpoint <code>${esc(mcpUrl())}</code> · Streamable HTTP · ส่ง <code>Authorization: Bearer &lt;token&gt;</code></p>

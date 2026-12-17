@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
 import { createInbox } from "./core/inbox.ts";
+import { createMachines, type MachineOptions } from "./core/machines.ts";
 import { createNotes } from "./core/notes.ts";
 import { createNoteBridges } from "./core/note-bridges.ts";
 import { createPlans } from "./core/plans.ts";
@@ -15,6 +16,7 @@ import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
 import { attachmentRoutes } from "./http/attachments-rest.ts";
 import { inboxRoutes } from "./http/inbox-rest.ts";
+import { machineRoutes, runnerRoutes } from "./http/machines-rest.ts";
 import { noteRoutes } from "./http/notes-rest.ts";
 import { noteBridgeRoutes } from "./http/note-bridges-rest.ts";
 import { planRoutes } from "./http/plans-rest.ts";
@@ -44,6 +46,8 @@ export type ServerOptions = {
   run?: RunOptions;
   /** The gh executable and poll interval for PRs in review (tests). */
   github?: GithubOptions;
+  /** When a เครื่อง counts as dropped out, and how often the board checks (tests). */
+  machines?: MachineOptions;
 };
 
 export type RunningServer = {
@@ -66,6 +70,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const runner = createRunner(db, board, desk, join(dirname(options.dbPath), "runs"), options.now, options.run);
   const prSync = createPrSync(board, desk, inbox, tracker, options.github);
+  const machines = createMachines(db, board.changes, options.now, options.machines);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
@@ -89,6 +94,8 @@ export function startServer(options: ServerOptions): RunningServer {
         ...trackerRoutes(tracker, runner),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
+        ...machineRoutes(machines),
+        ...runnerRoutes(machines),
         ...events.routes,
         "/api/*": apiNotFound,
       }),
@@ -104,6 +111,7 @@ export function startServer(options: ServerOptions): RunningServer {
       stopped ??= (async () => {
         events.closeAll();
         remote.stop();
+        machines.stop();
         runner.stop();
         prSync.stop();
         await waker.stop();
