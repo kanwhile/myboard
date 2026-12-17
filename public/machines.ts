@@ -1,5 +1,5 @@
 import type { PublishedChange } from "../src/core/changes.ts";
-import { SERVER_MACHINE, type Machine } from "../src/core/machine-domain.ts";
+import { SERVER_MACHINE, type Machine, type RunTarget } from "../src/core/machine-domain.ts";
 import { ask, pill } from "./kit.ts";
 import { api, esc } from "./format.ts";
 
@@ -70,11 +70,8 @@ export function resyncMachines() {
 
 /* ===== Where a ระบบ can run ===== */
 
-/** A machine "รัน" may go to; `name` is what the run request takes ("server" = the board's own machine). */
-export type RunTarget = { name: string; connected: boolean };
-
-/** The server (when the ระบบ has a repo path there) and every เครื่อง that declared the ระบบ. */
-export function runTargets(project: { code: string; repoPath: string }): RunTarget[] {
+/** For display on a ระบบ page; where one Ticket's run goes is the board's answer (`GET /api/tickets/:ref/run`). */
+function runTargets(project: { code: string; repoPath: string }): RunTarget[] {
   return [
     ...(project.repoPath ? [{ name: SERVER_MACHINE, connected: true }] : []),
     ...state.machines

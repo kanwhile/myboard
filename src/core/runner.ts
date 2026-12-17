@@ -3,7 +3,7 @@ import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
 import { BoardError, prNeedsFix, type Ticket } from "./domain.ts";
 import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched } from "./launcher.ts";
-import { SERVER_MACHINE, type Machine } from "./machine-domain.ts";
+import { SERVER_MACHINE, type Machine, type RunPlacement, type RunTarget } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
 import { isBranchName, isSessionId, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
@@ -158,25 +158,46 @@ export function createRunner(
   }
 
   /**
-   * Which machine runs it: null = the server, else a เครื่อง (ADR-0007).
-   * A Ticket in progress that ran before continues where its last run was —
-   * its session and unpushed commits are in that worktree. Anything else
-   * (also a PR to fix: its branch is pushed) goes where the owner says, or to
-   * the only machine that can run the ระบบ.
+   * Where the Ticket's next run may go (ADR-0007): the server when the ระบบ has a
+   * repo path there, and every เครื่อง that declared the ระบบ. A Ticket in
+   * progress that ran before is pinned to the machine of its last run — its
+   * session and unpushed commits are in that worktree. A removed เครื่อง no
+   * longer holds the Ticket (one added again under the same name is another
+   * machine), and a PR to fix is not pinned: its branch is pushed.
    */
+  function candidates(card: Ticket, code: string, repoPath: string) {
+    const remote = machines.machinesFor(code);
+    const targets: RunTarget[] = [
+      ...(repoPath ? [{ name: SERVER_MACHINE, connected: true }] : []),
+      ...remote.map((m) => ({ name: m.name, connected: m.connected })),
+    ];
+    const last = card.status === "in-progress" ? latestRunRow(db, ticketId(card.ref)) : null;
+    const lastMachine = last && last.machine_id !== null ? machines.machineById(last.machine_id) : null;
+    const pinned = last ? (last.machine_id === null ? SERVER_MACHINE : lastMachine && !lastMachine.removed ? lastMachine.machine.name : null) : null;
+    return { pinned, targets, remote };
+  }
+
+  /**
+   * What "รัน" would do with this Ticket, for whoever is about to ask for it (the
+   * page): `choose` = the request must name one of `targets`. The one place this
+   * rule lives — `start` decides with the same `candidates`.
+   */
+  function where(ref: string): RunPlacement {
+    const card = board.getTicket(ref);
+    const project = board.getProject(card.project);
+    const { pinned, targets } = candidates(card, project.code, project.repoPath);
+    return { project: project.code, pinned, targets, choose: pinned === null && targets.length > 1 };
+  }
+
+  /** Which machine runs it: null = the server, else a เครื่อง. Pinned work stays; otherwise where the owner says, or the only machine there is. */
   function chooseMachine(card: Ticket, code: string, repoPath: string, wanted: unknown): Machine | null {
     if (wanted !== undefined && wanted !== null && typeof wanted !== "string") {
       throw new BoardError("invalid", "machine ต้องเป็นชื่อเครื่อง");
     }
     const asked = typeof wanted === "string" && wanted.trim() ? wanted.trim() : null;
-    const remote = machines.machinesFor(code);
-    const names = [...(repoPath ? [SERVER_MACHINE] : []), ...remote.map((m) => m.name)];
+    const { pinned, targets, remote } = candidates(card, code, repoPath);
+    const names = targets.map((t) => t.name);
     const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-    const last = card.status === "in-progress" ? latestRunRow(db, ticketId(card.ref)) : null;
-    // A removed เครื่อง no longer holds the Ticket: it may go on elsewhere.
-    const lastMachine = last && last.machine_id !== null ? machines.machineById(last.machine_id) : null;
-    const pinned = last ? (last.machine_id === null ? SERVER_MACHINE : lastMachine && !lastMachine.removed ? lastMachine.machine.name : null) : null;
 
     let name: string;
     if (pinned) {
@@ -491,7 +512,7 @@ export function createRunner(
     pending.clear();
   }
 
-  return { start, nextJob, reportStarted, reportFailed, reportEnded, stop };
+  return { start, where, nextJob, reportStarted, reportFailed, reportEnded, stop };
 }
 
 function text(value: unknown, field: string, max: number): string {

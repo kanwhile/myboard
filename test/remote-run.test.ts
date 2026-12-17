@@ -410,6 +410,74 @@ describe("choosing the machine", () => {
   });
 });
 
+describe("where the next run of a Ticket goes", () => {
+  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[] };
+
+  test("the board says which machines can take it and whether the owner has to choose", async () => {
+    await setup({ server: true });
+    await addTicket();
+    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }] });
+
+    const { token } = await addMachine(board, "asleep");
+    await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
+    await rawMachine("macbook");
+
+    expect(await where("POS-1")).toEqual({
+      project: "POS",
+      pinned: null,
+      choose: true,
+      targets: [
+        { name: "server", connected: true },
+        { name: "asleep", connected: false },
+        { name: "macbook", connected: true },
+      ],
+    });
+    expect((await board.get("/api/tickets/POS-99/run")).status).toBe(404);
+  });
+
+  test("work in progress stays on the machine of its last run: nothing to choose", async () => {
+    await setup({ server: true });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const there = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    await a.report(job.id, "started", started);
+    await there;
+    await a.report(job.id, "ended", { failed: false, note: "" });
+
+    expect(await where("POS-1")).toMatchObject({ pinned: "macbook", choose: false });
+    // What the board says is what it does: no machine named, and it goes there.
+    const again = run("POS-1");
+    expect((await eventually(a.poll)).ref).toBe("POS-1");
+    void again.catch(() => {});
+  });
+
+  test("a machine removed and added again under its old name does not hold the Ticket: the owner chooses", async () => {
+    await setup({ server: true });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const there = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    await a.report(job.id, "started", started);
+    await there;
+    await board.delete("/api/machines/macbook");
+    expect((await ticket("POS-1")).run).toMatchObject({ machine: "macbook", state: "failed" });
+    const b = await rawMachine("macbook");
+
+    // The run's machine name matches a machine again, but it is not that machine.
+    const next = await where("POS-1");
+    expect(next).toMatchObject({ pinned: null, choose: true });
+    expect(next.targets.map((t) => t.name)).toEqual(["server", "macbook"]);
+    expect((await run("POS-1")).status).toBe(400);
+
+    const chosen = run("POS-1", { machine: "macbook" });
+    const fresh = await eventually(b.poll);
+    expect(fresh).toMatchObject({ ref: "POS-1", previousSessionId: null });
+    expect((await b.report(fresh.id, "started", { ...started, sessionId: "ses_devboardnew" })).status).toBe(200);
+    expect((await chosen).status).toBe(200);
+  });
+});
+
 describe("what a runner may and may not do", () => {
   test("a machine reports only its own runs", async () => {
     await setup();
@@ -522,4 +590,6 @@ test("the page bundle lets the owner choose the machine and shows where a Ticket
   ).join("\n");
 
   for (const text of ["data-run-machine", "devboard-run-machine:", "รันได้ที่", "session อยู่ที่เครื่องนั้น"]) expect(bundle).toContain(text);
+  // Whether to ask is the board's answer (GET /api/tickets/:ref/run), not a rule the page repeats.
+  expect(bundle).toMatch(/\.choose\b/);
 });
