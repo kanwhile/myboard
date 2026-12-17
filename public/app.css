@@ -881,7 +881,11 @@ kbd {
 .pile-empty h2 { font-size: 30px; }
 .pile-empty .lede { font-family: var(--font-serif); font-size: 17px; color: var(--ink-2); }
 .pile-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 84px; }
-.pile-box { align-items: stretch; }
+.pile-box {
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-cards);
+  padding: 16px; font-size: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.pile-box h3 { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
 .pile-list { display: flex; flex-direction: column; gap: 2px; }
 .pile-row {
   border: 0; background: none; text-align: left; padding: 7px 8px; border-radius: 8px; width: 100%;

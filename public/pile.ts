@@ -425,7 +425,7 @@ function sideList(order: Sheet[], front: string | null): string {
       </button>`,
     )
     .join("");
-  return `<section class="side-box pile-box"><h3>กองของคุณ · ${order.length}</h3><div class="pile-list">${rows || '<span class="muted small">ว่าง</span>'}</div></section>`;
+  return `<section class="pile-box"><h3>กองของคุณ · ${order.length}</h3><div class="pile-list">${rows || '<span class="muted small">ว่าง</span>'}</div></section>`;
 }
 
 function doneRow(title: string, note: string, extra = ""): string {
@@ -443,7 +443,7 @@ function sideDone(today: InboxRequest[]): string {
     .filter((r) => r.status === "done" && !isToday(r.resolvedAt))
     .sort((a, b) => Date.parse(b.resolvedAt ?? b.createdAt) - Date.parse(a.resolvedAt ?? a.createdAt));
   return `
-    <section class="side-box pile-box">
+    <section class="pile-box">
       <h3>เสร็จวันนี้</h3>
       <div class="pile-list">${rows || '<span class="muted small">ยังไม่มี</span>'}</div>
       ${older.length ? `<details class="pile-older"><summary class="muted small">ก่อนหน้านี้ · ${older.length}</summary><div class="pile-list">${older.map(todoDoneRow).join("")}</div></details>` : ""}
@@ -461,7 +461,7 @@ function addForm(): string {
     .map((p) => `<wa-option value="${esc(p.code)}">${esc(p.code)} · ${esc(p.name)}</wa-option>`)
     .join("");
   return `
-    <form class="side-box pile-box form" data-pile-key="add" data-pile-add>
+    <form class="pile-box form" data-pile-key="add" data-pile-add>
       <h3>จด todo เอง</h3>
       <wa-input size="s" name="title" data-pile-field="title" label="ต้องทำอะไร" class="sr-label" required maxlength="200" placeholder="เช่น ขอ API key จาก HRIS" value="${val(d, "title")}"></wa-input>
       <wa-textarea size="s" rows="1" resize="auto" name="detail" data-pile-field="detail" label="รายละเอียด (ไม่บังคับ)" class="sr-label" maxlength="2000" placeholder="รายละเอียด (ไม่บังคับ)" value="${val(d, "detail")}"></wa-textarea>
