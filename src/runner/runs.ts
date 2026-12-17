@@ -70,7 +70,7 @@ export function runRecord(paths: Paths, board: string, ref: string): RunRecord |
 }
 
 /** Every record of this board with a run still to report (for a restarted runner). */
-export function pendingRuns(paths: Paths, board: string): RunRecord[] {
+export function recordsWithPendingRun(paths: Paths, board: string): RunRecord[] {
   return Object.values(read(paths).runs).filter((r) => r.board === board && r.pending);
 }
 

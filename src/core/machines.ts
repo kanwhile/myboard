@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { ChangeFeed } from "./changes.ts";
 import { BoardError } from "./domain.ts";
 import { MAX_MACHINE_NAME, RESERVED_MACHINE_NAMES, seenWithin, type Machine, type MachineProject } from "./machine-domain.ts";
-import { MACHINE_TOKEN_PREFIX, OFFLINE_AFTER_MS } from "./runner-protocol.ts";
+import { MACHINE_TOKEN_PREFIX } from "./runner-protocol.ts";
 
 /**
  * Board Core — เครื่อง (ADR-0007): the computers registered to take runs, each
@@ -15,8 +15,8 @@ import { MACHINE_TOKEN_PREFIX, OFFLINE_AFTER_MS } from "./runner-protocol.ts";
  */
 
 export type MachineOptions = {
-  /** A เครื่อง not seen for longer than this is not connected (tests). */
-  offlineAfterMs?: number;
+  /** A เครื่อง not seen for longer than this is not connected — the board's value (`board.offlineAfterMs`), so "ต่ออยู่" and a `lost` run never disagree. */
+  offlineAfterMs: number;
   /** How often the board looks for machines that dropped out, to tell open pages (tests). */
   sweepMs?: number;
 };
@@ -39,9 +39,9 @@ export function createMachines(
   db: Database,
   changes: ChangeFeed,
   now: () => Date = () => new Date(),
-  options: MachineOptions = {},
+  options: MachineOptions,
 ) {
-  const offlineAfterMs = options.offlineAfterMs ?? OFFLINE_AFTER_MS;
+  const { offlineAfterMs } = options;
   /** Machines open pages currently believe are connected. */
   const shownConnected = new Set<number>();
 

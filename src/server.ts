@@ -47,7 +47,7 @@ export type ServerOptions = {
   /** The gh executable and poll interval for PRs in review (tests). */
   github?: GithubOptions;
   /** When a เครื่อง counts as dropped out, and how often the board checks (tests). */
-  machines?: MachineOptions;
+  machines?: Partial<MachineOptions>;
 };
 
 export type RunningServer = {
@@ -59,7 +59,7 @@ export type RunningServer = {
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
   // Owner edits land in the shared Activity feed; `desk` exists by the time an edit happens.
-  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry), undefined, options.machines?.offlineAfterMs);
+  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry), { offlineAfterMs: options.machines?.offlineAfterMs });
   const desk = createAgentDesk(db, board, options.now);
   const inbox = createInbox(db, board, desk, options.now);
   const plans = createPlans(db, board, desk, options.now);
@@ -68,7 +68,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
-  const machines = createMachines(db, board.changes, options.now, options.machines);
+  const machines = createMachines(db, board.changes, options.now, { offlineAfterMs: board.offlineAfterMs, sweepMs: options.machines?.sweepMs });
   const runner = createRunner(db, board, desk, machines, join(dirname(options.dbPath), "runs"), options.now, options.run);
   const prSync = createPrSync(board, desk, inbox, tracker, machines, options.github);
   const events = createEventHub(board.changes);

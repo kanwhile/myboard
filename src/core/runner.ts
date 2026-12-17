@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
 import { BoardError, prNeedsFix, type Ticket } from "./domain.ts";
-import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched } from "./launcher.ts";
+import { endedWithin, isAlive, launch, LaunchError, runOutcome, START_GRACE_MS, WATCH_POLL_MS, type Launched } from "./launcher.ts";
 import { SERVER_MACHINE, type Machine, type RunPlacement, type RunTarget } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
@@ -64,7 +64,7 @@ export function createRunner(
   now: () => Date = () => new Date(),
   options: RunOptions = {},
 ) {
-  const graceMs = options.graceMs ?? 3000;
+  const graceMs = options.graceMs ?? START_GRACE_MS;
   const startTimeoutMs = options.startTimeoutMs ?? START_TIMEOUT_MS;
   const holdMs = options.holdMs ?? POLL_HOLD_MS;
   /** ระบบ with a run being set up, before there is a row for it. */
@@ -89,7 +89,7 @@ export function createRunner(
   });
 
   const adopted = new Set(liveRuns().filter((r) => r.machine_id === null).map((r) => r.id));
-  const poll = adopted.size ? setInterval(checkAdopted, options.pollMs ?? 5000) : undefined;
+  const poll = adopted.size ? setInterval(checkAdopted, options.pollMs ?? WATCH_POLL_MS) : undefined;
   checkAdopted();
 
   /** Every run that has not ended, on any machine. */
@@ -312,15 +312,10 @@ export function createRunner(
       previousSessionId: previous?.session_id || null,
     };
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pending.delete(job.id);
-        reject(
-          new BoardError(
-            "conflict",
-            `เครื่อง ${machine.name} ไม่ตอบว่าเริ่มรัน ${card.ref} ได้ภายใน ${Math.round(startTimeoutMs / 1000)} วินาที — ยกเลิกแล้ว ตรวจ devboard runner ที่เครื่องนั้น แล้วกดรันใหม่`,
-          ),
-        );
-      }, startTimeoutMs);
+      const timer = setTimeout(
+        () => callOff(entry, `เครื่อง ${machine.name} ไม่ตอบว่าเริ่มรัน ${card.ref} ได้ภายใน ${Math.round(startTimeoutMs / 1000)} วินาที — ยกเลิกแล้ว ตรวจ devboard runner ที่เครื่องนั้น แล้วกดรันใหม่`),
+        startTimeoutMs,
+      );
       const entry: Pending = { job, machine, card, taken: false, timer, resolve, reject };
       pending.set(job.id, entry);
       const waiter = waiters.get(machine.id);
@@ -365,6 +360,18 @@ export function createRunner(
     });
   }
 
+  /** The job's wait is over, one way or the other: its clock stops and no poll or report finds it any more. */
+  function noLongerWaiting(entry: Pending) {
+    clearTimeout(entry.timer);
+    pending.delete(entry.job.id);
+  }
+
+  /** The job will not become a run: the "รัน" request waiting for it fails with the reason. */
+  function callOff(entry: Pending, why: string) {
+    noLongerWaiting(entry);
+    entry.reject(new BoardError("conflict", why));
+  }
+
   /** The job as this machine may report on it; anyone else's is refused, an unknown one is gone. */
   function pendingOf(machine: Machine, jobId: string): Pending | null {
     const entry = pending.get(jobId);
@@ -400,8 +407,7 @@ export function createRunner(
     if (!isSessionId(sessionId)) throw new BoardError("invalid", "sessionId ไม่ถูกต้อง");
     if (!isBranchName(branch)) throw new BoardError("invalid", "ชื่อ branch ไม่ถูกต้อง");
     const worktree = text(input.worktree, "worktree", 1000);
-    clearTimeout(entry.timer);
-    pending.delete(jobId);
+    noLongerWaiting(entry);
     try {
       db.query(
         "INSERT INTO ticket_runs (ticket_id, session_id, worktree, started_at, machine_id, job_id) VALUES (?, ?, ?, ?, ?, ?)",
@@ -419,9 +425,7 @@ export function createRunner(
     const entry = pendingOf(machine, jobId);
     if (!entry) throw gone();
     const reason = typeof input.reason === "string" && input.reason.trim() ? clip(input.reason.trim(), 1000) : "ไม่ทราบเหตุผล";
-    clearTimeout(entry.timer);
-    pending.delete(jobId);
-    entry.reject(new BoardError("conflict", `เริ่มรัน ${entry.card.ref} บนเครื่อง ${machine.name} ไม่สำเร็จ: ${reason}`));
+    callOff(entry, `เริ่มรัน ${entry.card.ref} บนเครื่อง ${machine.name} ไม่สำเร็จ: ${reason}`);
   }
 
   /** The runner says the run is over, and how. */
@@ -449,11 +453,8 @@ export function createRunner(
    */
   function machineRemoved(machine: { id: number; name: string }) {
     waiters.get(machine.id)?.give(null, false);
-    for (const [id, entry] of pending) {
-      if (entry.machine.id !== machine.id) continue;
-      clearTimeout(entry.timer);
-      pending.delete(id);
-      entry.reject(new BoardError("conflict", `เครื่อง ${machine.name} ถูกถอด — ยกเลิกการรัน ${entry.card.ref}`));
+    for (const entry of [...pending.values()]) {
+      if (entry.machine.id === machine.id) callOff(entry, `เครื่อง ${machine.name} ถูกถอด — ยกเลิกการรัน ${entry.card.ref}`);
     }
     for (const run of liveRuns()) {
       if (run.machine_id !== machine.id) continue;
@@ -513,11 +514,7 @@ export function createRunner(
     unsubscribe();
     clearInterval(poll);
     for (const waiter of [...waiters.values()]) waiter.give(null);
-    for (const entry of pending.values()) {
-      clearTimeout(entry.timer);
-      entry.reject(new BoardError("conflict", "บอร์ดกำลังปิด"));
-    }
-    pending.clear();
+    for (const entry of [...pending.values()]) callOff(entry, "บอร์ดกำลังปิด");
   }
 
   return { start, where, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };

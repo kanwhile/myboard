@@ -6,7 +6,7 @@ import { callBoard } from "./client.ts";
 import { readRunnerConfig, type RunnerConfig } from "./config.ts";
 import { isBranchName, isSessionId, type RunnerJob } from "../core/runner-protocol.ts";
 import { repoPaths } from "./repos.ts";
-import { pendingRuns, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
+import { recordsWithPendingRun, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
 
 /**
  * One run on this machine, from the job the board handed over to the report
@@ -199,7 +199,7 @@ async function reportEnd(ctx: JobContext, config: RunnerConfig, ref: string, job
  */
 export function resumeRuns(ctx: JobContext, config: RunnerConfig): Promise<void> {
   return Promise.all(
-    pendingRuns(ctx.paths, config.board).map((record) =>
+    recordsWithPendingRun(ctx.paths, config.board).map((record) =>
       resume(ctx, config, record).catch((err) => ctx.log(`ดูต่อ ${record.ref} ผิดพลาด: ${err instanceof Error ? err.message : String(err)}`)),
     ),
   ).then(() => {});

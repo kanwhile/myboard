@@ -12,7 +12,7 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, pill, type Tone } from "./kit.ts";
-import { api, esc } from "./format.ts";
+import { ago, api, esc, snippet } from "./format.ts";
 import { renderMachines } from "./machines.ts";
 
 /**
@@ -626,13 +626,6 @@ function avatar(kind: AgentKind) {
   return `<span class="av" style="background:${k.color}" title="${esc(k.label)}"><wa-icon name="${k.icon}"></wa-icon></span>`;
 }
 
-let snippetId = 0;
-
-function snippet(code: string) {
-  const id = `snip-${++snippetId}`;
-  return `<div class="snip"><wa-copy-button class="copy" from="${id}" copy-label="คัดลอก" success-label="คัดลอกแล้ว"></wa-copy-button><pre><code id="${id}">${esc(code)}</code></pre></div>`;
-}
-
 function roleTag(label: string) {
   return `<wa-tag size="xs" appearance="outlined" class="role-tag">${esc(label)}</wa-tag>`;
 }
@@ -642,13 +635,5 @@ const ALL = "__all";
 
 function errorPanel() {
   return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
-}
-
-function ago(iso: string) {
-  const d = Date.now() - Date.parse(iso);
-  if (d < 60_000) return "เมื่อกี้";
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)} นาทีที่แล้ว`;
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)} ชม.ที่แล้ว`;
-  return `${Math.floor(d / 86_400_000)} วันที่แล้ว`;
 }
 
