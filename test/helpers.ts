@@ -10,7 +10,8 @@ export type TestBoard = {
   patch(path: string, body: unknown): Promise<Response>;
   delete(path: string): Promise<Response>;
   /** Stop the server and start a new one on the same SQLite file (`port`: listen there instead of a random port). */
-  restart(options?: { port?: number }): Promise<void>;
+  /** `down` runs while nothing is listening: what happens while the board is off. */
+  restart(options?: { port?: number; down?: () => Promise<void> }): Promise<void>;
   stop(): Promise<void>;
 };
 
@@ -57,6 +58,7 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     delete: (path) => send("DELETE", path),
     async restart(opts = {}) {
       await server.stop();
+      await opts.down?.();
       server = start(opts.port);
     },
     async stop() {

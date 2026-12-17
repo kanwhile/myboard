@@ -87,8 +87,10 @@ export function createBoard(
   recordActivity: ActivityRecorder = () => {},
   /** Every write publishes here; see changes.ts. */
   changes: ChangeFeed = createChangeFeed(now),
+  /** When a เครื่อง counts as dropped out (same value as machines.ts gets); default as in the runner protocol. */
+  offlineAfterMs?: number,
 ) {
-  const tickets = createTicketRules(db, now, recordActivity);
+  const tickets = createTicketRules(db, now, recordActivity, offlineAfterMs);
   const attachments = createAttachmentRules(db, now, recordActivity);
 
   /** An attachment write changes its Ticket: push the Ticket (and its ระบบ) like any other edit. */

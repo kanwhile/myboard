@@ -9,7 +9,7 @@ import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
-import { handleJob } from "./jobs.ts";
+import { handleJob, resumeRuns, type JobContext } from "./jobs.ts";
 import { POLL_HOLD_MS } from "./protocol.ts";
 import { announceRepos, repo } from "./repos.ts";
 import { compiled, installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
@@ -255,6 +255,7 @@ async function run() {
   if (other) throw new CliError(`ตัวรันของเครื่องนี้รันอยู่แล้ว (pid ${other.pid}) — devboard stop ก่อนถ้าจะรันเอง`);
   const retryMs = ms("DEVBOARD_RUNNER_RETRY_MS", RETRY_MS);
   const graceMs = ms("DEVBOARD_RUNNER_GRACE_MS", 3000);
+  const pollMs = ms("DEVBOARD_RUNNER_POLL_MS", 5000);
 
   const stopping = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => stopping.abort());
@@ -314,6 +315,10 @@ async function run() {
       await sleep(retryMs * Math.min(6, 2 ** failures++));
     }
   }
+  const jobs: JobContext = { paths, graceMs, retryMs, pollMs, stopping: stopping.signal, log };
+  // Runs the runner before this one left unfinished: watch them again and report how they end.
+  void resumeRuns(jobs, config);
+
   /** The last thing logged about the connection, so a long outage is one line, not thousands. */
   let said = "";
   let failures = 0;
@@ -349,7 +354,7 @@ async function run() {
       failures = 0;
       // Not awaited: the next poll goes out at once, so the machine stays connected while a run starts.
       if (reply.data.job) {
-        void handleJob({ paths, graceMs, retryMs, stopping: stopping.signal, log }, reply.data.job).catch((err) =>
+        void handleJob(jobs, reply.data.job).catch((err) =>
           log(`งานผิดพลาด: ${err instanceof Error ? err.message : String(err)}`),
         );
       }

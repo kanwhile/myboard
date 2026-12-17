@@ -179,10 +179,13 @@ async function add() {
 }
 
 async function remove(name: string) {
-  const ok = await ask(`ถอดเครื่อง ${name}? token ของเครื่องนี้จะใช้ไม่ได้ทันที และตัวรันบนเครื่องนั้นจะต่อบอร์ดไม่ได้อีก`, {
-    confirmLabel: "ถอดเครื่อง",
-    danger: true,
-  });
+  const ok = await ask(
+    `ถอดเครื่อง ${name}? token ของเครื่องนี้จะใช้ไม่ได้ทันที และตัวรันบนเครื่องนั้นจะต่อบอร์ดไม่ได้อีก — การรันที่ค้างอยู่บนเครื่องนี้จะถูกปิดเป็นล้มเหลว และงานที่ยังไม่ push บนเครื่องนั้นจะไม่ตามมา (รันต่อที่เครื่องอื่นจะเริ่ม session และ worktree ใหม่)`,
+    {
+      confirmLabel: "ถอดเครื่อง",
+      danger: true,
+    },
+  );
   if (ok === null) return;
   try {
     await api(`/api/machines/${encodeURIComponent(name)}`, { method: "DELETE" });

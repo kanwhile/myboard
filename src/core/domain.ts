@@ -120,11 +120,17 @@ export type QuotaStop = { at: string; note: string };
  * finished, not whether the work is done: that is the Ticket's status.
  */
 export type TicketRun = {
-  state: "running" | "ended" | "failed";
+  /**
+   * `lost` = it has not ended as far as the board knows, but the เครื่อง it runs on
+   * is not connected: nobody can say how it is doing until that machine's runner is back.
+   */
+  state: "running" | "lost" | "ended" | "failed";
   sessionId: string;
   worktree: string;
   startedAt: string;
   endedAt: string | null;
+  /** When its เครื่อง was last heard from; set only while `state` is `lost`. */
+  lostSince: string | null;
   /** The error, or the Agent's last words; "" while running. */
   note: string;
   /** Shell command that opens the session in OpenCode — on the machine named in `machine`. */

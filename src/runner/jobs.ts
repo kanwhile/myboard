@@ -1,12 +1,12 @@
 import type { Paths } from "../cli/paths.ts";
 import { connectedAgent } from "../cli/connect.ts";
 import { clip } from "../core/domain.ts";
-import { endedWithin, launch, LaunchError, runOutcome, type Launched, type RunJob } from "../core/launcher.ts";
+import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched, type RunJob } from "../core/launcher.ts";
 import { callBoard } from "./client.ts";
-import { readRunnerConfig } from "./config.ts";
+import { readRunnerConfig, type RunnerConfig } from "./config.ts";
 import { START_TIMEOUT_MS, type RunnerJob } from "./protocol.ts";
 import { repoPaths } from "./repos.ts";
-import { runLogDir, runRecord, saveRunRecord, updatePending } from "./runs.ts";
+import { pendingRuns, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
 
 /**
  * One run on this machine, from the job the board handed over to the report
@@ -22,6 +22,8 @@ export type JobContext = {
   graceMs: number;
   /** First delay before telling the board again when it did not answer. */
   retryMs: number;
+  /** How often to look at a run this process did not start itself (picked up after a restart). */
+  pollMs: number;
   /** The runner is stopping: runs go on, this process stops waiting for them. */
   stopping: AbortSignal;
   log(text: string): void;
@@ -138,17 +140,78 @@ export async function handleJob(ctx: JobContext, raw: unknown): Promise<void> {
 
   const code = await Promise.race([run.exited, aborted(ctx.stopping)]);
   if (code === null) return; // the runner stops; the run goes on and its record stays pending
-  const outcome = runOutcome(run.logPath, code);
-  outcome.note = clip(outcome.note, 1000);
-  updatePending(ctx.paths, job.ref, job.id, { outcome });
-  ctx.log(`${job.ref} จบการรัน${outcome.failed ? " (ไม่สำเร็จ)" : ""}`);
+  await reportEnd(ctx, config, job.ref, job.id, runOutcome(run.logPath, code));
+}
 
-  // Keep telling the board until it has heard (it may be restarting, or the tunnel is down).
+/**
+ * The run is over: write how it ended next to its record first, then keep
+ * telling the board until it has heard (it may be down, or the tunnel is).
+ * Saying it twice changes nothing on the board, so a runner that restarts in
+ * between just says it again.
+ */
+async function reportEnd(ctx: JobContext, config: RunnerConfig, ref: string, jobId: string, outcome: { failed: boolean; note: string }, known = false) {
+  if (!known) {
+    outcome = { failed: outcome.failed, note: clip(outcome.note, 1000) };
+    updatePending(ctx.paths, ref, jobId, { outcome });
+    ctx.log(`${ref} จบการรัน${outcome.failed ? " (ไม่สำเร็จ)" : ""}`);
+  }
   for (let wait = ctx.retryMs; !ctx.stopping.aborted; wait = Math.min(wait * 2, ctx.retryMs * 6)) {
-    const reply = await report("ended", outcome);
-    if (reply.ok || reply.reason === "refused") return forget();
+    const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/ended`, { body: outcome });
+    // Refused = the board no longer waits for it (the run was closed there): nothing left to say.
+    if (reply.ok || reply.reason === "refused") return updatePending(ctx.paths, ref, jobId, null);
     await Promise.race([Bun.sleep(wait), aborted(ctx.stopping)]);
   }
+}
+
+/**
+ * A runner that starts again takes over the runs the one before it left
+ * unfinished (`runner-runs.json`): OpenCode is its own process and went on
+ * without a runner. Each is watched until its process is gone — the pid counts
+ * only while its command line still carries the run's session id, as the board
+ * does for its own runs — and then reported. The exit code is unknown by then,
+ * so the log decides how it ended.
+ */
+export function resumeRuns(ctx: JobContext, config: RunnerConfig): Promise<void> {
+  return Promise.all(
+    pendingRuns(ctx.paths, config.board).map((record) =>
+      resume(ctx, config, record).catch((err) => ctx.log(`ดูต่อ ${record.ref} ผิดพลาด: ${err instanceof Error ? err.message : String(err)}`)),
+    ),
+  ).then(() => {});
+}
+
+async function resume(ctx: JobContext, config: RunnerConfig, record: RunRecord) {
+  const pending = record.pending!;
+  const { ref } = record;
+  const jobId = pending.jobId;
+  if (pending.outcome) {
+    ctx.log(`${ref} จบไปแล้วแต่บอร์ดยังไม่รู้ — รายงานต่อ`);
+    return reportEnd(ctx, config, ref, jobId, pending.outcome, true);
+  }
+  const proc = { pid: pending.pid, sessionId: record.last.sessionId };
+
+  if (!pending.accepted) {
+    // The runner before this one went away before it knew whether the board took "started".
+    // Say it again: the board answers yes if it has the run, and no if it gave up on the job.
+    for (let wait = ctx.retryMs; ; wait = Math.min(wait * 2, ctx.retryMs * 6)) {
+      const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/started`, { body: record.last });
+      if (reply.ok) break;
+      if (reply.reason === "refused") {
+        ctx.log(`บอร์ดไม่ได้รอ ${ref} แล้ว (${reply.message}) — หยุด OpenCode ที่ค้างอยู่`);
+        if (isAlive(proc)) kill(pending.pid);
+        return updatePending(ctx.paths, ref, jobId, null);
+      }
+      await Promise.race([Bun.sleep(wait), aborted(ctx.stopping)]);
+      if (ctx.stopping.aborted) return;
+    }
+    updatePending(ctx.paths, ref, jobId, { accepted: true });
+  }
+
+  ctx.log(`รับช่วงดู ${ref} ต่อ (pid ${pending.pid})`);
+  while (isAlive(proc)) {
+    await Promise.race([Bun.sleep(ctx.pollMs), aborted(ctx.stopping)]);
+    if (ctx.stopping.aborted) return; // it goes on; the next runner picks it up the same way
+  }
+  await reportEnd(ctx, config, ref, jobId, runOutcome(pending.logPath, null));
 }
 
 function aborted(signal: AbortSignal): Promise<null> {

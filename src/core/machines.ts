@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import type { ChangeFeed } from "./changes.ts";
 import { BoardError } from "./domain.ts";
-import { MAX_MACHINE_NAME, RESERVED_MACHINE_NAMES, type Machine, type MachineProject } from "./machine-domain.ts";
+import { MAX_MACHINE_NAME, RESERVED_MACHINE_NAMES, seenWithin, type Machine, type MachineProject } from "./machine-domain.ts";
 import { MACHINE_TOKEN_PREFIX, OFFLINE_AFTER_MS } from "../runner/protocol.ts";
 
 /**
@@ -46,7 +46,7 @@ export function createMachines(
   const shownConnected = new Set<number>();
 
   function isConnected(row: MachineRow): boolean {
-    return row.last_seen_at !== null && now().getTime() - Date.parse(row.last_seen_at) <= offlineAfterMs;
+    return seenWithin(row.last_seen_at, now(), offlineAfterMs);
   }
 
   function toMachine(row: MachineRow): Machine {
