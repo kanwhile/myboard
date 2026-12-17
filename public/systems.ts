@@ -2,7 +2,8 @@ import { keepTicket, viewQuery } from "./ticket-route.ts";
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
 import { THAI_MONTHS, api, errorText, esc, projectHref, shortDate } from "./format.ts";
 import { fromOptionValue, optionValue, pageHead, pill } from "./kit.ts";
-import { dueLabel, focusLine, healthHue, healthPill, phasePill, progressRing, systemCard } from "./system-card.ts";
+import { healthHue } from "./meaning.ts";
+import { dueLabel, focusLine, healthPill, phasePill, progressRing, systemCard } from "./system-card.ts";
 
 /**
  * The ระบบ menu (redesign ticket 06): one page with four sub-tabs — การ์ด,

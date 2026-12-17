@@ -9,6 +9,7 @@
 import "@awesome.me/webawesome/dist/styles/themes/default.css";
 import "./theme.css";
 import { esc } from "./format.ts";
+import { MEANING, type Meaning, type Tone } from "./meaning.ts";
 import { PICK_STEPS, PICK_STEP_LABELS, type PickStep } from "../src/core/domain.ts";
 import type { AgentKind } from "../src/core/agent-domain.ts";
 
@@ -148,36 +149,8 @@ registerIconLibrary("default", {
 
 /* ===== Status pills: one colour set for statuses everywhere ===== */
 
-/**
- * Kit variants plus the board's own hues. With the Daily Brief theme the kit
- * variants carry DESIGN.md's colours: success = mint, warning = sun,
- * danger = coral, brand = the primary blue, neutral = ink on sunk paper.
- * `draft` = lilac, `sky` = sky, `ink` = solid ink (drawn on `neutral`).
- */
-export type Tone = "success" | "warning" | "danger" | "brand" | "neutral" | "draft" | "sky" | "ink";
-
-/**
- * What a colour means (DESIGN.md "ความหมายของสี"). Pick a pill by meaning
- * with `meaningPill`, so the same thing has the same colour on every page.
- */
-export const MEANING = {
-  /** An Agent is stopped waiting on the owner */
-  waiting: "danger",
-  blocked: "danger",
-  atRisk: "warning",
-  /** The current step / the ระบบ named in a heading */
-  current: "warning",
-  onTrack: "success",
-  done: "success",
-  working: "success",
-  plan: "draft",
-  draft: "draft",
-  decision: "draft",
-  login: "sky",
-  reference: "sky",
-  idle: "neutral",
-} as const satisfies Record<string, Tone>;
-export type Meaning = keyof typeof MEANING;
+/* Tones and what each colour means live in meaning.ts (no DOM, so tests can import them). */
+export { MEANING, NOTE_KIND_MEANING, type Meaning, type Tone } from "./meaning.ts";
 
 const OWN_TONES: Partial<Record<Tone, string>> = { draft: "tone-draft", sky: "tone-sky", ink: "tone-ink" };
 

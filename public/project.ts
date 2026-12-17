@@ -1,6 +1,6 @@
 import { HEALTHS, PHASES, type Project, type Ticket, type TicketStatus } from "../src/core/domain.ts";
 import type { ActivityEntry, Agent, AgentStatus } from "../src/core/agent-domain.ts";
-import { NOTE_KIND_LABELS, type Note, type NoteKind } from "../src/core/note-domain.ts";
+import { NOTE_KIND_LABELS, type Note } from "../src/core/note-domain.ts";
 import { REQUEST_TYPE_LABELS } from "../src/core/request-domain.ts";
 import { projectAgents } from "./agents.ts";
 import { kindOf } from "./drawer.ts";
@@ -9,7 +9,8 @@ import { liftButton, projectNotes } from "./notes.ts";
 import { draftApproveButton, projectPlans } from "./plans.ts";
 import { prPill, runStatus } from "./queue.ts";
 import { renderRunTargets } from "./machines.ts";
-import { avatar, meaningPill, optionValue, pill, stepBar, type Meaning } from "./kit.ts";
+import { NOTE_KIND_MEANING, avatar, meaningPill, optionValue, pill, stepBar, type Meaning } from "./kit.ts";
+import { healthHue, meaningHue } from "./meaning.ts";
 import { ago, esc, shortDate, THAI_MONTHS } from "./format.ts";
 
 /**
@@ -79,8 +80,6 @@ export function renderProjectView(d: ProjectPageData): string {
 
 /* ===== The sun band ===== */
 
-const HEALTH_DOT: Record<string, string> = { "On Track": "var(--mint)", "At Risk": "var(--sun-ink)", Blocked: "var(--coral)" };
-
 function renderBand(p: Project): string {
   const t = p.tickets;
   const eyebrow = [p.code, p.category, `กำหนดส่ง ${shortDate(p.targetDate)}`].filter(Boolean).map(esc).join(" · ");
@@ -94,8 +93,7 @@ function renderBand(p: Project): string {
       ${p.blocker ? `<div class="band-blocker"><b>Blocker:</b> ${esc(p.blocker)}</div>` : ""}
       <div class="band-row">
         <wa-select size="s" pill class="band-select sr-label" label="เฟส" data-project-field="phase" value="${optionValue(p.phase)}">${options(PHASES)}</wa-select>
-        <wa-select size="s" pill class="band-select sr-label" label="สุขภาพงาน" data-project-field="health" value="${optionValue(p.health)}"
-          style="--dot:${HEALTH_DOT[p.health] ?? "var(--ink-3)"}"><span slot="start" class="band-dot" aria-hidden="true"></span>${options(HEALTHS)}</wa-select>
+        <wa-select size="s" pill class="band-select sr-label hue-${healthHue(p.health)}" label="สุขภาพงาน" data-project-field="health" value="${optionValue(p.health)}"><span slot="start" class="band-dot" aria-hidden="true"></span>${options(HEALTHS)}</wa-select>
         ${p.stack.map((s) => `<span class="band-pill">${esc(s)}</span>`).join("")}
         <div class="band-track" role="progressbar" aria-label="ความคืบหน้า" aria-valuenow="${t.progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${t.progress}%"></i></div>
         <b class="band-pct">${t.progress}%</b>
@@ -208,7 +206,6 @@ function renderTimeline(activity: ActivityEntry[]): string {
 
 /* ===== โน้ต ===== */
 
-const NOTE_HUE: Record<NoteKind, string> = { decision: "lilac", lesson: "mint", idea: "sun", reference: "sky", general: "plain" };
 
 /** A line of plain text from a note's markdown. */
 function plainText(body: string): string {
@@ -227,7 +224,7 @@ function renderNotes(code: string, notes: Note[]): string {
   const card = (n: Note) => {
     const k = NOTE_KIND_LABELS[n.kind];
     return `
-      <article class="pnote hue-${NOTE_HUE[n.kind]}" data-note-open="${n.id}" tabindex="0" role="button" aria-label="${esc(`${k.label}: ${n.title}`)}">
+      <article class="pnote hue-${meaningHue(NOTE_KIND_MEANING[n.kind])}" data-note-open="${n.id}" tabindex="0" role="button" aria-label="${esc(`${k.label}: ${n.title}`)}">
         <div class="pnote-by">
           ${n.pinned ? '<wa-icon name="thumbtack" label="ปักหมุด"></wa-icon>' : ""}
           ${n.unreviewed ? meaningPill("waiting", "ยังไม่ตรวจ") : ""}

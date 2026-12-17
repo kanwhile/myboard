@@ -54,14 +54,14 @@ The meaning is a rule. Use the same colour for the same meaning everywhere, and 
 | Colour | Means | Examples |
 |---|---|---|
 | coral | An Agent waits on you, or something is blocked | The รอคุณ count, a blocking todo card, Blocked health, a Blocker line, a stopped step |
-| sun | At risk, the current step, or the ระบบ named in a heading | At Risk health, the current pick-task step, the ระบบ band |
-| mint | On track, done, or working | On Track health, done steps, an Agent at work, the live dot |
+| sun | At risk, the current step, the ระบบ named in a heading, or an idea | At Risk health, the current pick-task step, the ระบบ band, idea notes |
+| mint | On track, done, working, or a lesson | On Track health, done steps, an Agent at work, the live dot, lesson notes |
 | lilac | A plan, a draft, or a decision | Plans to review, draft Tickets, decision notes |
 | sky | A login or a reference | Login todos, reference notes |
 | blue | The primary action | "รัน", "อนุมัติทั้งหมดเข้าคิว", links |
 | ink | The strongest action in the header, or a command box | "ระบบใหม่", the `/run-task-queue` box |
 
-The kit variants carry the same meaning: `success` is mint, `warning` is sun, `danger` is coral, `brand` is blue, and `neutral` is ink on sunk paper. `pill()` adds `draft` (lilac), `sky`, and `ink`. To pick a pill by meaning instead of by tone, use `meaningPill("waiting", …)` and the `MEANING` map in `kit.ts`.
+The kit variants carry the same meaning: `success` is mint, `warning` is sun, `danger` is coral, `brand` is blue, and `neutral` is ink on sunk paper. `pill()` adds `draft` (lilac), `sky`, and `ink`. To pick a pill by meaning instead of by tone, use `meaningPill("waiting", …)` from `kit.ts`. The maps live in `public/meaning.ts`: `MEANING` for every meaning, `NOTE_KIND_MEANING` for note kinds, and `HEALTH_MEANING` with `healthHue()` for สุขภาพงาน. Use them instead of a ternary of your own.
 
 ## Typography
 

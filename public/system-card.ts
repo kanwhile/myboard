@@ -2,7 +2,8 @@ import type { Health, Project } from "../src/core/domain.ts";
 import { workingAgents } from "./agents.ts";
 import { esc, projectHref, shortDate } from "./format.ts";
 import { inboxSummary } from "./inbox.ts";
-import { meaningPill, pill, type Meaning } from "./kit.ts";
+import { meaningPill, pill } from "./kit.ts";
+import { HEALTH_MEANING, healthHue } from "./meaning.ts";
 
 /**
  * The ระบบ card (spec story 9, DESIGN.md colours): เฟส, สุขภาพงาน, a progress
@@ -12,22 +13,6 @@ import { meaningPill, pill, type Meaning } from "./kit.ts";
  * Used by the ระบบ menu (systems.ts) and the วันนี้ page. The card is a link to
  * the ระบบ page, so it needs no click handler wherever it is placed.
  */
-
-/** What a สุขภาพงาน means, for pills and anything coloured by it. */
-export const HEALTH_MEANING: Record<Health, Meaning> = {
-  "On Track": "onTrack",
-  "At Risk": "atRisk",
-  Blocked: "blocked",
-};
-
-/**
- * The accent hue of a สุขภาพงาน (mint / sun / coral). CSS classes
- * `.hue-mint`, `.hue-sun`, `.hue-coral` in app.css set `--hue`, `--hue-soft`
- * and `--hue-ink` from it.
- */
-export function healthHue(h: Health): "mint" | "sun" | "coral" {
-  return h === "On Track" ? "mint" : h === "At Risk" ? "sun" : "coral";
-}
 
 /** A สุขภาพงาน pill coloured by meaning. */
 export function healthPill(h: Health): string {

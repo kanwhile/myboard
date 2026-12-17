@@ -12,7 +12,7 @@ import {
   type NoteWrite,
 } from "../src/core/note-domain.ts";
 import { codeTag, api, errorText, esc, latestOnly, projectHref, refProject, ticketHref } from "./format.ts";
-import { ask, avatar, choiceChips, type Tone, fromOptionValue, hl, optionValue, pageHead, pill } from "./kit.ts";
+import { NOTE_KIND_MEANING, ask, avatar, choiceChips, fromOptionValue, hl, meaningPill, optionValue, pageHead, pill } from "./kit.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 /**
@@ -412,7 +412,7 @@ function renderReader(n: Note): string {
   return `
     <aside class="panel note-reader" data-note-reader="${n.id}" aria-label="อ่านโน้ต">
       <div class="row">
-        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
+        ${meaningPill(NOTE_KIND_MEANING[n.kind], k.label, { icon: k.icon })}
         ${n.unreviewed ? pill("danger", "ยังไม่ตรวจ") : ""}
         ${n.pinned ? pill("ink", "ปักหมุด", { icon: "thumbtack" }) : ""}
         ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
@@ -452,11 +452,6 @@ function renderReader(n: Note): string {
         <wa-button size="s" appearance="plain" variant="danger" data-note-delete title="ลบโน้ตถาวร"><wa-icon name="trash" label="ลบโน้ต"></wa-icon></wa-button>
       </div>
     </aside>`;
-}
-
-function kindTone(kind: NoteKind): Tone {
-  // Spec colours: decision lilac · lesson mint · idea sun · reference sky.
-  return kind === "decision" ? "draft" : kind === "lesson" ? "success" : kind === "idea" ? "warning" : kind === "reference" ? "sky" : "neutral";
 }
 
 /** A line of plain-ish text from markdown for the list. */
@@ -613,7 +608,7 @@ function renderDialog() {
     <div class="stack-sm">
       ${warningCallout(dialogState.warnings)}
       <div class="note-head">
-        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
+        ${meaningPill(NOTE_KIND_MEANING[n.kind], k.label, { icon: k.icon })}
         ${n.pinned ? pill("neutral", "ปักหมุด", { icon: "thumbtack" }) : ""}
         ${n.unreviewed ? pill("warning", "ยังไม่ตรวจ") : ""}
         ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}

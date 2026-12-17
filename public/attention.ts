@@ -2,7 +2,9 @@ import { keepTicket, viewQuery } from "./ticket-route.ts";
 import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
 import { ago, api, errorText, codeTag, esc, phaseTone, projectHref, shortDate } from "./format.ts";
-import { hl, meaningPill, pageHead, pill, type Meaning } from "./kit.ts";
+import { hl, pageHead, pill, type Highlight } from "./kit.ts";
+import { byHealth, healthHue } from "./meaning.ts";
+import { healthPill } from "./system-card.ts";
 import { requeueButton } from "./queue.ts";
 
 /**
@@ -78,8 +80,7 @@ function renderAttention(): string {
     return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(ctx.loadError())}</p></div>`;
   }
   // Same order as the heading: Blocked, then At Risk, then the rest.
-  const rank = { Blocked: 0, "At Risk": 1, "On Track": 2 };
-  const items = [...ctx.attention()].sort((a, b) => rank[a.health] - rank[b.health]);
+  const items = [...ctx.attention()].sort(byHealth);
   const shown = items.filter(FILTERS.find((f) => f.id === filter)!.match);
   return `
     <div class="page focus-page">
@@ -112,9 +113,9 @@ function heading(items: AttentionItem[]): string {
   const parts: string[] = [];
   if (blocked.length) {
     const days = blocked.length === 1 ? blocked[0]!.daysSinceUpdate : 0;
-    parts.push(`${names(blocked, "coral")} ${days > 0 ? `ติดมา ${days} วัน` : "ติดอยู่"}`);
+    parts.push(`${names(blocked, healthHue("Blocked"))} ${days > 0 ? `ติดมา ${days} วัน` : "ติดอยู่"}`);
   }
-  if (risk.length) parts.push(`${names(risk, "sun")} เริ่มเสี่ยง`);
+  if (risk.length) parts.push(`${names(risk, healthHue("At Risk"))} เริ่มเสี่ยง`);
   if (!parts.length) {
     // All On Track: here because an Agent waits, the ระบบ went quiet, or pick-task hit its quota.
     const waiting = items.filter((p) => ctx.openTodos(p.code).some((t) => t.blocking));
@@ -133,7 +134,7 @@ function heading(items: AttentionItem[]): string {
 }
 
 /** Up to two names highlighted, then "และอีก n ระบบ". */
-function names(list: AttentionItem[], hue: "coral" | "sun"): string {
+function names(list: AttentionItem[], hue: Highlight): string {
   const head = list.slice(0, 2).map((p) => hl(hue, p.name));
   const more = list.length - head.length;
   return head.join(", ") + (more ? ` และอีก ${more} ระบบ` : "");
@@ -152,16 +153,15 @@ function filterBar(items: AttentionItem[]): string {
 
 /* ===== One ระบบ ===== */
 
-const HEALTH_MEANING: Record<Project["health"], Meaning> = { Blocked: "blocked", "At Risk": "atRisk", "On Track": "onTrack" };
-
 function card(p: AttentionItem): string {
-  const tone = p.health === "Blocked" ? "is-blocked" : p.health === "At Risk" ? "is-risk" : "is-other";
+  // An On Track ระบบ is here for another reason (a waiting Agent, นิ่ง, quota): no health colour.
+  const tone = p.health === "On Track" ? "is-other" : `hue-${healthHue(p.health)}`;
   const draft = drafts.get(p.code) ?? "";
   const unblock = p.health !== "On Track" || p.blocker;
   return `
     <article class="focus-card ${tone}" aria-label="${esc(`${p.code} ${p.name}`)}">
       <div class="focus-main">
-        <div class="row">${codeTag(p.code)}${pill(phaseTone(p.phase), p.phase)}${meaningPill(HEALTH_MEANING[p.health], p.health, { dot: true })}</div>
+        <div class="row">${codeTag(p.code)}${pill(phaseTone(p.phase), p.phase)}${healthPill(p.health)}</div>
         <h3><a class="link-plain" href="${projectHref(p.code)}">${esc(p.name)}</a></h3>
         <ul class="focus-reasons">${reasons(p).join("")}</ul>
         ${p.quotaStopped.length ? `<div class="row">${p.quotaStopped.map((ref) => requeueButton(ref, `ใส่ ${ref} กลับเข้าคิว`)).join("")}</div>` : ""}

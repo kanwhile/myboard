@@ -174,7 +174,8 @@ wa-progress-bar.bar { --track-height: 8px; --track-color: var(--subtle); }
 .band-select[data-project-field="health"] { width: 136px; }
 .band-select::part(combobox) { min-height: 28px; padding-inline: 12px 8px; font-size: 13px; }
 .band-select::part(expand-icon) { color: var(--on-accent); }
-.band-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-inline-end: 6px; }
+/* The สุขภาพงาน hue (meaning.ts); ringed so a sun dot still shows on the sun band */
+.band-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hue, var(--ink-3)); box-shadow: 0 0 0 1.5px var(--on-accent); margin-inline-end: 6px; }
 .band-track { flex: 1; min-width: 160px; height: 8px; border-radius: var(--radius-pills); background: rgb(0 0 0 / 0.08); overflow: hidden; }
 .band-track i { display: block; height: 100%; border-radius: inherit; background: var(--on-accent); }
 .band-pct { font-variant-numeric: tabular-nums; }
@@ -890,8 +891,8 @@ kbd {
   border-radius: var(--radius-cards);
 }
 @media (min-width: 900px) { .focus-card { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; } }
-.focus-card.is-blocked { border-left-color: var(--coral); }
-.focus-card.is-risk { border-left-color: var(--sun); }
+/* The สุขภาพงาน hue (meaning.ts); an On Track ระบบ is here for another reason */
+.focus-card[class*="hue-"] { border-left-color: var(--hue); }
 .focus-card.is-other { border-left-color: var(--ink-3); }
 .focus-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .focus-main h3 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
