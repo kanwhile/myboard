@@ -1,3 +1,4 @@
+import { keepTicket, viewQuery } from "./ticket-route.ts";
 import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
 import { ago, api, codeTag, esc, phaseTone, projectHref, shortDate } from "./format.ts";
@@ -55,16 +56,16 @@ export function initAttention(context: AttentionContext) {
 /* ===== The filter lives in the hash, as the old ระบบ filter did: ?health=Blocked · ?health=At%20Risk · ?stale=1 ===== */
 
 function readHash() {
-  const i = location.hash.indexOf("?");
-  if (i < 0) return;
-  const params = new URLSearchParams(location.hash.slice(i + 1));
+  // An open Ticket (`ticket=`) is not a filter.
+  const params = viewQuery(location.hash);
+  if (!params) return;
   const health = params.get("health");
   filter = params.get("stale") === "1" ? "stale" : health === "Blocked" ? "blocked" : health === "At Risk" ? "risk" : "all";
 }
 
 function writeHash() {
   const query = { all: "", blocked: "?health=Blocked", risk: "?health=At%20Risk", stale: "?stale=1" }[filter];
-  const hash = `#/attention${query}`;
+  const hash = keepTicket(`#/attention${query}`);
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 

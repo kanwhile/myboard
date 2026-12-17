@@ -1,3 +1,4 @@
+import { keepTicket, viewQuery } from "./ticket-route.ts";
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
 import { THAI_MONTHS, api, esc, projectHref, shortDate } from "./format.ts";
 import { fromOptionValue, optionValue, pageHead, pill } from "./kit.ts";
@@ -134,9 +135,9 @@ function noMatch(): string {
 
 /** Take the filters (and layout) from the hash when it carries a `?query`. Unknown values are ignored. */
 function readHash() {
-  const i = location.hash.indexOf("?");
-  if (i < 0) return;
-  const params = new URLSearchParams(location.hash.slice(i + 1));
+  // An open Ticket (`ticket=`) is not a filter.
+  const params = viewQuery(location.hash);
+  if (!params) return;
   const f: ProjectFilter = {};
   const q = params.get("q")?.trim();
   if (q) f.q = q;
@@ -160,7 +161,7 @@ function writeHash(view: ViewId) {
   if (f.q) params.set("q", f.q);
   if (f.stale) params.set("stale", "1");
   const query = params.toString();
-  const hash = `#/${view}${query ? `?${query}` : ""}`;
+  const hash = keepTicket(`#/${view}${query ? `?${query}` : ""}`);
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 

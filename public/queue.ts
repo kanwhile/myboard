@@ -102,7 +102,7 @@ export async function pickTicket(ref: string): Promise<boolean> {
 const startingRuns = new Set<string>();
 
 /** May the owner press รัน now? Same rules as the board, which has the last word. */
-function canRun(t: Ticket): boolean {
+export function canRun(t: Ticket): boolean {
   // A lost run has not ended: its machine may still be working on it.
   if (t.run?.state === "running" || t.run?.state === "lost" || t.quotaStop || t.blocked) return false;
   return t.status === "queued" || t.status === "in-progress" || (t.status === "in-review" && prNeedsFix(t));
@@ -112,8 +112,13 @@ function canRun(t: Ticket): boolean {
 export function runButton(t: Ticket, look: "accent" | "filled" = "accent", size: "s" | "l" = "s"): string {
   if (!canRun(t)) return "";
   const busy = startingRuns.has(t.ref);
-  const label = t.pr?.state === "DIRTY" ? "รันแก้ conflict" : prNeedsFix(t) ? "รันแก้ตามรีวิว" : t.run ? "รันอีกครั้ง" : "รัน";
+  const label = runLabel(t);
   return `<wa-button size="${size}" variant="brand" appearance="${look}" class="${size === "l" ? "run-button" : ""}" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
+}
+
+/** What the รัน button says for this Ticket. */
+export function runLabel(t: Ticket): string {
+  return t.pr?.state === "DIRTY" ? "รันแก้ conflict" : prNeedsFix(t) ? "รันแก้ตามรีวิว" : t.run ? "รันอีกครั้ง" : "รัน";
 }
 
 /** Where the latest run stands; "" for a Ticket never run from the board. */
@@ -145,8 +150,12 @@ export function runCommand(t: Ticket): string {
     <wa-copy-button value="${esc(t.run.command)}" copy-label="คัดลอกคำสั่ง" success-label="คัดลอกแล้ว"></wa-copy-button></div></div>`;
 }
 
-/** Start OpenCode on a Ticket; asks for the repo's folder the first time a ระบบ runs. */
-async function runTicket(ref: string, unknown: boolean) {
+/**
+ * Start OpenCode on a Ticket; asks for the repo's folder the first time a ระบบ
+ * runs. `machine` = the owner already chose one (the Ticket drawer's picker);
+ * otherwise a dialog asks when the board says there is a choice.
+ */
+export async function runTicket(ref: string, unknown: boolean, chosen?: string) {
   if (startingRuns.has(ref)) return;
   if (unknown) {
     const ok = await ask(`${ref} อยู่ในสถานะกำลังทำ แต่บอร์ดไม่ได้เป็นคนรัน ถ้ามี Agent ทำอยู่ที่อื่นจะทำงานซ้ำกัน`, { confirmLabel: "รันเลย" });
@@ -163,7 +172,7 @@ async function runTicket(ref: string, unknown: boolean) {
     if (!where.targets.length) {
       if (!(await ensureRepoPath(code))) return;
     } else if (where.choose) {
-      machine = await chooseMachine(ref, code, where.targets);
+      machine = chosen ?? (await chooseMachine(ref, code, where.targets));
       if (machine === null) return;
     }
     const result = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/run`, { body: machine ? { machine } : {} });

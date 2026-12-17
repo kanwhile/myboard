@@ -1,14 +1,10 @@
 import {
   HEALTHS,
   PHASES,
-  PRIORITIES,
-  TICKET_STATUSES,
-  isImageType,
   type Health,
   type Phase,
   type Project,
   type Ticket,
-  type TicketAttachment,
   type TicketStatus,
 } from "../src/core/domain.ts";
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
@@ -29,11 +25,11 @@ import { initSystems, systemsViews } from "./systems.ts";
 import { attentionViews, initAttention } from "./attention.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
 import { todayViews } from "./today.ts";
+import { initDrawer, markOpenCard, onDrawerChange, openTicket, openTicketRef, refreshDrawer, resyncDrawer, syncDrawer } from "./drawer.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
-import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
-import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
-import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, runButton, runCommand, runStatus, stepBar } from "./queue.ts";
-import { api, apiText, codeTag, esc, healthTone, projectHref, refProject, shortDate, ticketHref, updatedLabel } from "./format.ts";
+import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme } from "./kit.ts";
+import { initQueue, onQueueChange, pickTicket, prPill, queueViews, resyncQueue, runStatus, stepBar } from "./queue.ts";
+import { STATUS_LABEL, api, codeTag, esc, healthTone, priorityTone, refProject, shortDate, statusTone, updatedLabel } from "./format.ts";
 
 
 
@@ -86,12 +82,6 @@ function projectRoute(): string | null {
   return match ? decodeURIComponent(match[1]!).toUpperCase() : null;
 }
 
-/** The Ticket ref when the hash is `#/p/<code>/<ref>`, else null. */
-function ticketRoute(): string | null {
-  const ref = location.hash.match(PROJECT_ROUTE)?.[2];
-  return ref ? decodeURIComponent(ref).toUpperCase() : null;
-}
-
 /** The view the route shows; "project" on a ระบบ page. */
 function routeView(): string {
   return projectRoute() ? "project" : currentView().id;
@@ -99,14 +89,8 @@ function routeView(): string {
 
 window.addEventListener("hashchange", onRoute);
 
-/** The Ticket page last shown, so opening another one starts fresh. */
-let shownRef: string | null = null;
-/** The open Ticket was reached from its ระบบ page (a history entry Back can return to). */
-let cameFromBoard = false;
-
 function onRoute() {
   const code = projectRoute();
-  const wasBoard = !!state.page && !shownRef && state.page.code === code;
   if (code) {
     if (state.page?.code !== code) {
       state.page = { code, tickets: [], activity: [], tab: "tickets" };
@@ -115,13 +99,6 @@ function onRoute() {
   } else {
     state.page = null;
     load();
-  }
-  const ref = ticketRoute();
-  const opened = ref !== shownRef;
-  if (opened) {
-    if (!shownRef) cameFromBoard = wasBoard;
-    shownRef = ref;
-    detailMode = null;
   }
   render();
 }
@@ -187,18 +164,21 @@ function renderNav() {
 
 function render() {
   renderPage();
-  renderTicketDrawer();
+  syncDrawer();
 }
 
 /** Everything but the Ticket drawer: the menu (counts, sub-tabs) and the view (or ระบบ page) in mainView. */
 function renderPage() {
   const code = projectRoute();
   const view = code ? null : currentView();
-  if (view && location.hash.split("?")[0] !== `#/${view.id}`) {
-    history.replaceState(null, "", `#/${view.id}`);
+  const [path, query] = location.hash.split("?");
+  if (view && path !== `#/${view.id}`) {
+    // Keep the query: an open Ticket (ticket-route.ts) or a view's filters.
+    history.replaceState(null, "", `#/${view.id}${query ? `?${query}` : ""}`);
   }
   renderNav();
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
+  markOpenCard();
 }
 
 /** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
@@ -208,14 +188,6 @@ function options(values: readonly string[], label: (v: string) => string = (v) =
 
 /* ===== หน้าระบบ (#/p/<code>) ===== */
 
-const STATUS_LABEL: Record<TicketStatus, string> = {
-  draft: "Draft",
-  queued: "ต้องทำ",
-  "in-progress": "กำลังทำ",
-  "in-review": "รอรีวิว PR",
-  unclear: "รอคุณตัดสิน",
-  done: "เสร็จ",
-};
 
 async function loadProjectPage(code: string, live = false) {
   try {
@@ -232,7 +204,6 @@ async function loadProjectPage(code: string, live = false) {
   }
   if (live) {
     liveRender();
-    liveRenderTicket();
     return;
   }
   render();
@@ -247,7 +218,7 @@ function renderProjectPage(code: string): string {
   if (!page.project) {
     return `${back}<div class="panel empty"><h2>เปิดระบบ ${esc(code)} ไม่ได้</h2><p class="muted">${esc(page.error ?? "")}</p></div>`;
   }
-  return renderProjectView({ project: page.project, tickets: page.tickets, activity: page.activity, tab: page.tab, openRef: ticketRoute() });
+  return renderProjectView({ project: page.project, tickets: page.tickets, activity: page.activity, tab: page.tab, openRef: openTicketRef() });
 }
 
 
@@ -284,7 +255,7 @@ const mainView = $("mainView");
 mainView.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
   const ticket = target.closest<HTMLElement>(".ticket-card");
-  if (ticket) return openTicket(ticket.dataset.ref!);
+  if (ticket) return openTicket(ticket.dataset.ref!, { from: ticket });
   const phase = target.closest<HTMLElement>("[data-set-phase]");
   if (phase) return void patchProject({ phase: phase.dataset.setPhase as Phase }, `เปลี่ยนเฟสเป็น ${phase.dataset.setPhase}`);
   if (target.closest("[data-clear-blocker]")) {
@@ -326,7 +297,7 @@ mainView.addEventListener("keydown", (e) => {
   const ticket = (e.target as HTMLElement).closest<HTMLElement>(".ticket-card");
   if (ticket && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
-    openTicket(ticket.dataset.ref!);
+    openTicket(ticket.dataset.ref!, { from: ticket });
   }
   // Enter in the band's Next Focus saves it (the textarea only grows to fit).
   const focusLine = (e.target as HTMLElement).closest?.<HTMLElement>(".band-focus");
@@ -445,601 +416,6 @@ mainView.addEventListener("drop", (e) => {
   patchTicket(ref, { status }, `ย้าย ${ref} → ${STATUS_LABEL[status]}`);
 });
 
-/* ===== หน้า Ticket (#/p/<code>/<ref>) ===== */
-
-function openTicket(ref: string) {
-  if (!state.page) return;
-  const hash = ticketHref(state.page.code, ref);
-  // Switching between Tickets replaces the entry, so Back (and ✕) still lands on the ระบบ page.
-  if (ticketRoute()) location.replace(hash);
-  else location.hash = hash;
-}
-
-/** The Ticket on the page being shown, if any. */
-function shownTicket(): Ticket | undefined {
-  const ref = ticketRoute();
-  return ref ? state.page?.tickets.find((x) => x.ref === ref) : undefined;
-}
-
-/** Which tab of the Ticket panel is open; kept while the page re-renders and across Tickets. */
-let ticketTab = "ac";
-
-type Drawer = HTMLElement & { open: boolean };
-/** `#/p/<code>/<ref>`: the ระบบ page stays underneath, the Ticket opens in a drawer on the right. */
-const ticketDrawer = $<Drawer>("ticketDrawer");
-
-/** Fill the drawer for the Ticket in the route, or close it when there is none. */
-function renderTicketDrawer() {
-  const code = projectRoute();
-  const ref = ticketRoute();
-  if (!code || !ref) {
-    ticketDrawer.open = false;
-    return;
-  }
-  ticketDrawer.setAttribute("label", ref);
-  ticketDrawer.innerHTML = ticketDrawerContent(code, ref);
-  ticketDrawer.open = true;
-}
-
-function ticketDrawerContent(code: string, ref: string): string {
-  const page = state.page;
-  if (!page || page.code !== code || (!page.project && !page.error)) {
-    return `<div class="empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลด ${esc(ref)}…</p></div>`;
-  }
-  if (!page.project) {
-    return `<div class="empty"><h2>เปิดระบบ ${esc(code)} ไม่ได้</h2><p class="muted">${esc(page.error ?? "")}</p></div>`;
-  }
-  const t = page.tickets.find((x) => x.ref === ref);
-  if (t) detailMode ??= t.detail ? "view" : "edit"; // read what is written; write straight away when empty
-  return t ? renderTicketPanel(page.project, t) : renderTicketMissing(page.project, ref);
-}
-
-function panelBar(p: Project, crumb: string, link = ""): string {
-  return `
-    <div class="tp-bar">
-      <nav class="tp-crumb small" aria-label="ตำแหน่ง"><a href="${projectHref(p.code)}">${esc(p.name)}</a><span aria-hidden="true">/</span>${crumb}</nav>
-      ${link}
-      <wa-button size="s" appearance="plain" class="tp-close" data-close-ticket><wa-icon name="xmark" label="ปิด Ticket (Esc)"></wa-icon></wa-button>
-    </div>`;
-}
-
-function renderTicketMissing(p: Project, ref: string): string {
-  return `${panelBar(p, `<span class="mono">${esc(ref)}</span>`)}
-    <div class="empty"><h2>ไม่พบ Ticket ${esc(ref)}</h2><p class="muted">อาจไม่ได้อยู่ในระบบ ${esc(p.code)} — ปิดแล้วเลือก Ticket อื่นจากบอร์ด</p></div>`;
-}
-
-/** One property row: icon · label · value, like a document's properties. */
-function propRow(icon: string, label: string, value: string): string {
-  return `<div class="tp-prop"><dt><wa-icon name="${icon}" aria-hidden="true"></wa-icon>${label}</dt><dd>${value}</dd></div>`;
-}
-
-function renderTicketPanel(p: Project, t: Ticket): string {
-  const acDone = t.ac.filter((a) => a.done).length;
-  const link = `<wa-copy-button value="${esc(`${location.origin}${location.pathname}${ticketHref(t.project, t.ref)}`)}" copy-label="คัดลอกลิงก์ Ticket" success-label="คัดลอกลิงก์แล้ว"></wa-copy-button>`;
-  const props = [
-    propRow("circle-dot", "สถานะ", `<wa-select size="s" class="tp-control sr-label" label="สถานะ (เปลี่ยนเอง)" data-tfield="status" value="${optionValue(t.status)}">
-        ${options(TICKET_STATUSES, (s) => `${STATUS_LABEL[s as TicketStatus]} · ${s}`)}
-      </wa-select>`),
-    propRow("flag", "Priority", `<wa-select size="s" class="tp-control sr-label" label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>`),
-    propRow("user", "ผู้ทำ", `<wa-input size="s" class="tp-control sr-label" label="ผู้ทำ" data-tfield="by" value="${esc(t.by)}" placeholder="ยังไม่มี — เช่น claude-code"></wa-input>`),
-    propRow("pencil", "ผู้วางแผน", `<span class="tp-static">${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}</span>`),
-    propRow("link", "Blocked by", `<wa-input size="s" class="tp-control code-input sr-label" label="Blocked by (ref คั่นด้วยจุลภาค)" data-tfield="blockedBy" value="${esc(t.blockedBy.join(", "))}" placeholder="ไม่มี — เช่น ${esc(t.project)}-1"></wa-input>`),
-    t.pr ? propRow("git-pull-request", "PR", prPill(t.pr)) : "",
-  ].join("");
-  const tab = (name: string, label: string, count = "") =>
-    `<wa-tab slot="nav" panel="${name}">${label}${count ? `<span class="tab-count">${count}</span>` : ""}</wa-tab>`;
-  return `
-    ${panelBar(p, `<span class="mono">${esc(t.ref)}</span><span aria-hidden="true">/</span><span>${STATUS_LABEL[t.status]}</span>`, link)}
-    <div class="tp-body">
-      <div class="tp-head">
-        ${t.blocked && t.status !== "done" ? pill("warning", "ถูกบล็อก") : ""}
-        <wa-textarea class="tp-title sr-label" label="ชื่อ Ticket" data-tfield="title" rows="1" resize="auto" value="${esc(t.title)}"></wa-textarea>
-      </div>
-      <dl class="tp-props">${props}</dl>
-      ${renderRunAction(t)}
-      ${renderDetail(t)}
-      <wa-tab-group class="tp-tabs" active="${ticketTab}" without-scroll-controls>
-        ${tab("ac", "Acceptance criteria", t.ac.length ? `${acDone}/${t.ac.length}` : "")}
-        ${tab("agent", "Agent", t.sections.length ? String(t.sections.length) : "")}
-        ${tab("history", "ประวัติ", String(t.history.length))}
-        <wa-tab-panel name="ac">${renderAc(t, acDone)}</wa-tab-panel>
-        <wa-tab-panel name="agent">${renderTicketWork(t) || '<div class="empty-sm muted">ยังไม่มี Agent ทำ Ticket นี้</div>'}</wa-tab-panel>
-        <wa-tab-panel name="history">
-          <ol class="history">${t.history
-            .slice()
-            .reverse()
-            .map((h) => `<li>${h.from ? `${STATUS_LABEL[h.from]} → ` : "สร้างเป็น "}${STATUS_LABEL[h.to]} <span class="muted">· ${h.actor === "owner" ? "คุณ" : esc(h.actor)} · ${new Date(h.at).toLocaleString("th-TH")}</span></li>`)
-            .join("")}</ol>
-        </wa-tab-panel>
-      </wa-tab-group>
-    </div>`;
-}
-
-/** The AC checklist: each criterion a row, with progress like a subtask list. */
-function renderAc(t: Ticket, acDone: number): string {
-  const total = t.ac.length;
-  return `
-    <div class="ac-head">
-      <span class="field-label">เกณฑ์ตรวจรับ</span>
-      ${total ? `<span class="ac-progress"><wa-progress-ring value="${Math.round((acDone / total) * 100)}" label="AC เสร็จ ${acDone} จาก ${total}"></wa-progress-ring>${acDone}/${total}</span>` : ""}
-    </div>
-    ${total ? `<div class="ac-list">${t.ac.map((a, i) => `<wa-checkbox class="ac-row ${a.done ? "is-done" : ""}" data-ac="${i}" ${a.done ? "checked" : ""}>${esc(a.text)}</wa-checkbox>`).join("")}</div>` : ""}
-    <form data-add-ac class="inline-add">
-      <wa-input name="text" size="s" class="sr-label dashed" label="เพิ่ม AC" placeholder="＋ เพิ่ม AC แล้วกด Enter" autocomplete="off"></wa-input>
-    </form>`;
-}
-
-/** Under the run box: what running (again) means in each status; draft and done have no run box. */
-const RUN_HINT: Record<TicketStatus, string> = {
-  draft: "",
-  queued: "รัน = OpenCode ทำเบื้องหลังจนเปิด PR · หรือคัดลอกคำสั่งไปรันเองใน repo นี้",
-  "in-progress": "session หลุด? รันอีกครั้ง หรือวางคำสั่งเพื่อทำต่อ",
-  "in-review": "รันอีกครั้งเพื่อแก้ conflict / แก้ตามรีวิว",
-  unclear: `ตอบที่ <a href="#/inbox">รอคุณ</a> ก่อน แล้วรันต่อ`,
-  done: "",
-};
-
-/**
- * The panel's main action, under the properties: รัน (OpenCode in the background,
- * ADR-0006) as the one primary button, where the latest run stands, and the
- * command to run it yourself — /pick-task, or the run's own session once there is one.
- */
-function renderRunAction(t: Ticket): string {
-  if (t.status === "done") return "";
-  if (t.status === "draft") return `<section class="run-action">${draftApproveButton(t)}<span class="muted small">อนุมัติเข้าคิวก่อน แล้วจึงรันได้</span></section>`;
-  const waiting = t.status === "queued" && t.blocked;
-  // Refs on this page that are done no longer block; refs from another ระบบ are listed as they are.
-  const waitingOn = t.blockedBy.filter((r) => state.page?.tickets.find((x) => x.ref === r)?.status !== "done");
-  const run = waiting
-    ? `<wa-button size="l" variant="brand" class="run-button" disabled><wa-icon slot="start" name="play"></wa-icon>รัน</wa-button>`
-    : runButton(t, "accent", "l");
-  const canPick = t.status === "queued" && !t.blocked;
-  const yourself = t.run
-    ? runCommand(t)
-    : `<div class="stack-sm">
-        <span class="muted small">คัดลอกไปรันเองใน Claude Code / herdr tab ของ repo นี้</span>
-        <div class="command-box">
-          <code>/pick-task ${esc(t.ref)}</code>
-          <wa-copy-button value="/pick-task ${esc(t.ref)}" copy-label="คัดลอกคำสั่ง" success-label="คัดลอกแล้ว"></wa-copy-button>
-        </div>
-      </div>`;
-  const hint = waiting
-    ? `รอ ${waitingOn.map((r) => `<a class="mono" href="${ticketHref(refProject(r), r)}">${esc(r)}</a>`).join(", ")} เสร็จก่อน`
-    : RUN_HINT[t.status];
-  return `
-    <section class="run-action ${waiting ? "is-blocked" : ""}" aria-label="รัน Ticket นี้">
-      ${runStatus(t)}
-      ${run ? `<div class="run-main">${run}${canPick ? `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>` : ""}</div>` : ""}
-      ${
-        t.quotaStop
-          ? `<wa-callout variant="warning" size="small"><span class="small"><wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>`
-          : ""
-      }
-      ${yourself}
-      ${hint ? `<span class="muted small run-hint">${hint}</span>` : ""}
-    </section>`;
-}
-
-/* ----- รายละเอียด (markdown) + รูปแนบ (ticket 16) ----- */
-
-/** Edit the markdown or see it rendered; kept while the page re-renders, reset (null) when another Ticket opens. */
-let detailMode: "edit" | "view" | null = null;
-
-/** What the file picker offers; the board checks each file again. */
-const PICKER_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,.md,.markdown,.html,.htm,text/markdown,text/html";
-
-/** Text files by extension (the board decides the same way). */
-const TEXT_TYPE: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", html: "text/html", htm: "text/html" };
-
-function renderDetail(t: Ticket): string {
-  const body =
-    detailMode === "edit"
-      ? `<wa-textarea class="sr-label detail-input" label="รายละเอียด" data-tfield="detail" rows="6" resize="auto"
-           placeholder="เขียนเป็น markdown ได้ · วางหรือลากรูป / ไฟล์ .md .html มาวางที่นี่" value="${esc(t.detail)}"></wa-textarea>`
-      : t.detail
-        ? `<div class="markdown-body" data-detail-view>${renderMarkdown(t.detail, t.attachments.map((a) => a.url))}</div>`
-        : `<div class="markdown-body is-empty muted" data-detail-view>ยังไม่มีรายละเอียด — กด แก้ไข เพื่อเขียน</div>`;
-  return `
-    <div class="field detail-field" data-detail-drop>
-      <div class="detail-head">
-        <span class="field-label tp-label"><wa-icon name="align-left" aria-hidden="true"></wa-icon>รายละเอียด</span>
-        <wa-radio-group size="s" orientation="horizontal" class="sr-label" label="โหมดรายละเอียด" data-detail-mode value="${detailMode}">
-          <wa-radio appearance="button" value="edit">แก้ไข</wa-radio>
-          <wa-radio appearance="button" value="view">ดูผล</wa-radio>
-        </wa-radio-group>
-      </div>
-      ${body}
-      ${renderAttachments(t)}
-    </div>`;
-}
-
-const isImage = (a: TicketAttachment) => isImageType(a.mime);
-
-function attachmentMeta(a: TicketAttachment): string {
-  return `<span class="muted"><wa-format-bytes value="${a.size}"></wa-format-bytes> · ${a.by === "owner" ? "คุณ" : esc(a.by)}</span>`;
-}
-
-function removeButton(a: TicketAttachment): string {
-  return `<wa-button size="xs" appearance="plain" class="attach-remove" data-remove-attachment="${a.id}" data-name="${esc(a.filename)}">
-      <wa-icon name="xmark" label="ลบ ${esc(a.filename)}"></wa-icon>
-    </wa-button>`;
-}
-
-function renderAttachments(t: Ticket): string {
-  const images = t.attachments.filter(isImage);
-  const files = t.attachments.filter((a) => !isImage(a));
-  const imageItems = images
-    .map(
-      (a) => `
-        <figure class="attach-item">
-          <wa-lightbox-item src="${esc(a.url)}" caption="${esc(a.filename)}">
-            <img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy">
-          </wa-lightbox-item>
-          <figcaption class="small">
-            <span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span>
-            ${attachmentMeta(a)}
-          </figcaption>
-          ${removeButton(a)}
-        </figure>`,
-    )
-    .join("");
-  const fileItems = files
-    .map(
-      (a) => `
-        <li class="attach-file">
-          <wa-button size="s" appearance="outlined" class="attach-open" data-open-attachment="${a.id}">
-            <span slot="start" class="attach-kind">${a.mime === "text/html" ? "HTML" : "MD"}</span>
-            <span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span>
-          </wa-button>
-          <span class="small">${attachmentMeta(a)}</span>
-          ${removeButton(a)}
-        </li>`,
-    )
-    .join("");
-  return `
-    <div class="attach-row">
-      <div class="attach-head">
-        <span class="field-label tp-label"><wa-icon name="paperclip" aria-hidden="true"></wa-icon>ไฟล์แนบ${t.attachments.length ? ` (${t.attachments.length})` : ""}</span>
-        <span class="muted small">รูป PNG / JPEG / GIF / WebP หรือ .md / .html ไม่เกิน 10 MB · วางหรือลากมาวางได้</span>
-      </div>
-      <div class="attach-tiles">
-        ${images.length ? `<wa-lightbox class="attach-grid" label="รูปแนบของ ${esc(t.ref)}">${imageItems}</wa-lightbox>` : ""}
-        ${files.length ? `<ul class="attach-files">${fileItems}</ul>` : ""}
-        <wa-button appearance="outlined" class="attach-add" data-attach-pick><wa-icon name="plus" label="แนบไฟล์"></wa-icon></wa-button>
-      </div>
-      <input type="file" accept="${PICKER_ACCEPT}" multiple hidden data-attach-input>
-    </div>`;
-}
-
-type DetailTextarea = HTMLElement & {
-  value: string;
-  input: HTMLTextAreaElement;
-  setRangeText(text: string, start?: number, end?: number, mode?: "end"): void;
-};
-
-/**
- * The content-type to send a file with, or null when the board will not take it.
- * .md / .html go by extension (browsers often leave their type empty or plain);
- * an image with an empty type is sent as image/* and the board reads its bytes.
- */
-function uploadType(file: File): string | null {
-  const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? "";
-  if (TEXT_TYPE[ext]) return TEXT_TYPE[ext]!;
-  if (file.type.startsWith("image/")) return file.type;
-  return file.type ? null : "image/*";
-}
-
-/** Upload each file; returns the markdown that shows (image) or links (file) them, in order. */
-async function uploadFiles(ref: string, files: File[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const file of files) {
-    const type = uploadType(file);
-    if (!type) {
-      toast(`${file.name || "ไฟล์นี้"}: แนบได้เฉพาะรูป หรือไฟล์ .md / .html`, "warning");
-      continue;
-    }
-    try {
-      const { attachment } = await api<{ attachment: TicketAttachment }>(
-        `/api/tickets/${encodeURIComponent(ref)}/attachments?name=${encodeURIComponent(file.name)}`,
-        { file: new Blob([file], { type }) },
-      );
-      out.push(isImage(attachment) ? imageMarkdown(attachment.filename, attachment.url) : linkMarkdown(attachment.filename, attachment.url));
-    } catch (err) {
-      toast(`แนบ ${file.name} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`, "danger");
-    }
-  }
-  return out;
-}
-
-/**
- * Attach files and put them in the detail: at the cursor while editing,
- * otherwise on new lines at the end. Saves the detail in the same step.
- */
-async function attachFiles(files: File[]) {
-  const t = shownTicket();
-  if (!t || !files.length) return;
-  const findArea = () => ticketDrawer.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
-  // Remember the cursor now: focus may move, and the page may re-render, while uploading.
-  const before = findArea();
-  const start = before?.input?.selectionStart ?? null;
-  const end = before?.input?.selectionEnd ?? null;
-  const added = await uploadFiles(t.ref, files);
-  if (!added.length) return;
-  const block = added.join("\n");
-  const area = findArea();
-  let detail: string;
-  if (area && start !== null && end !== null) {
-    const at = Math.min(start, area.value.length);
-    const head = area.value.slice(0, at);
-    const text = `${head && !head.endsWith("\n") ? "\n" : ""}${block}\n`;
-    area.setRangeText(text, at, Math.min(Math.max(end, at), area.value.length), "end");
-    detail = area.value;
-  } else {
-    const current = area?.value ?? t.detail;
-    detail = current ? `${current.replace(/\s+$/, "")}\n\n${block}` : block;
-  }
-  t.detail = detail;
-  await patchTicket(t.ref, { detail }, added.length > 1 ? `แนบ ${added.length} ไฟล์แล้ว` : "แนบไฟล์แล้ว");
-}
-
-/** Policy for an attached HTML preview: inline styles and data: images only, nothing fetched. */
-const PREVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
-
-/**
- * An attached HTML file made safe to preview in `<iframe sandbox>` (no script,
- * opaque origin). CSP stops every fetch but not navigation, so links, form
- * targets, `<base>` and meta refresh are removed too. DOMParser builds an inert
- * document: nothing in it runs or loads while we edit it.
- */
-function previewDocument(source: string): string {
-  const doc = new DOMParser().parseFromString(source, "text/html");
-  doc.querySelectorAll("base, meta[http-equiv]").forEach((el) => el.remove());
-  doc.querySelectorAll("[href], [action], [formaction], [target]").forEach((el) => {
-    for (const attr of ["href", "action", "formaction", "target"]) el.removeAttribute(attr);
-  });
-  const meta = doc.createElement("meta");
-  meta.httpEquiv = "Content-Security-Policy";
-  meta.content = PREVIEW_CSP;
-  doc.head.prepend(meta);
-  // Keep the file's own doctype so it does not render in quirks mode.
-  const doctype = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>` : "";
-  return doctype + doc.documentElement.outerHTML;
-}
-
-/**
- * Show an attached .md (rendered like the detail) or .html (a sandboxed,
- * inert preview) in a kit dialog, with a download button.
- */
-async function openTextAttachment(a: TicketAttachment, ticket: Ticket) {
-  let text: string;
-  try {
-    text = await apiText(a.url);
-  } catch (err) {
-    return toast(`เปิด ${a.filename} ไม่ได้: ${err instanceof Error ? err.message : String(err)}`, "danger");
-  }
-  const dialog = document.createElement("wa-dialog") as HTMLElement & { open: boolean };
-  dialog.setAttribute("label", a.filename);
-  dialog.setAttribute("light-dismiss", "");
-  dialog.classList.add("file-viewer");
-  const html = a.mime === "text/html";
-  dialog.innerHTML = `
-    ${
-      html
-        ? `<p class="muted small">พรีวิวแบบปิด script — ลิงก์และฟอร์มในไฟล์ถูกปิด และไม่โหลดอะไรจากนอกเครื่อง</p>
-           <iframe class="file-frame" sandbox title="${esc(a.filename)}"></iframe>`
-        : `<div class="markdown-body">${renderMarkdown(text, ticket.attachments.map((x) => x.url))}</div>`
-    }
-    <wa-button slot="footer" appearance="outlined" href="${esc(a.url)}" download="${esc(a.filename)}">ดาวน์โหลด</wa-button>
-    <wa-button slot="footer" variant="brand" data-dialog="close">ปิด</wa-button>`;
-  // Set as a property: no attribute escaping to get wrong.
-  if (html) dialog.querySelector("iframe")!.srcdoc = previewDocument(text);
-  // Links and pictures inside a rendered .md open in the board's viewers, like the detail's.
-  dialog.addEventListener("click", (e) => {
-    const inline = (e.target as HTMLElement).closest<HTMLElement>("img[data-md-image], a[data-md-attachment]");
-    if (!inline) return;
-    e.preventDefault();
-    openAttachment(inline.getAttribute("src") ?? inline.getAttribute("href") ?? "");
-  });
-  document.body.append(dialog);
-  dialog.addEventListener("wa-after-hide", (e) => e.target === dialog && dialog.remove());
-  requestAnimationFrame(() => (dialog.open = true));
-}
-
-// Paste anywhere on a Ticket page (not into another dialog) attaches to that Ticket.
-document.addEventListener("paste", (e) => {
-  if (!ticketRoute() || overlayOpen()) return;
-  const files = [...(e.clipboardData?.files ?? [])];
-  if (!files.length) return;
-  e.preventDefault();
-  void attachFiles(files);
-});
-
-ticketDrawer.addEventListener("dragover", (e) => {
-  if (!e.dataTransfer?.types.includes("Files")) return;
-  e.preventDefault(); // otherwise the browser opens the dropped file
-  e.dataTransfer.dropEffect = "copy";
-  (e.target as HTMLElement).closest("[data-detail-drop]")?.classList.add("drag-over");
-});
-
-ticketDrawer.addEventListener("dragleave", (e) => {
-  const zone = (e.target as HTMLElement).closest("[data-detail-drop]");
-  if (zone && !zone.contains(e.relatedTarget as Node)) zone.classList.remove("drag-over");
-});
-
-ticketDrawer.addEventListener("drop", (e) => {
-  if (!e.dataTransfer?.types.includes("Files")) return;
-  e.preventDefault();
-  ticketDrawer.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
-  void attachFiles([...e.dataTransfer.files]);
-});
-
-/** Open an attachment inside the board: images in the lightbox, .md / .html in the file viewer. */
-function openAttachment(url: string) {
-  const t = shownTicket();
-  const a = t?.attachments.find((x) => x.url === url);
-  if (!t || !a) return;
-  if (!isImage(a)) return void openTextAttachment(a, t);
-  const box = ticketDrawer.querySelector<HTMLElement & { index: number; open: boolean }>("wa-lightbox");
-  const items = [...ticketDrawer.querySelectorAll<HTMLElement>("wa-lightbox-item")];
-  const i = items.findIndex((item) => item.getAttribute("src") === url);
-  if (box && i !== -1) {
-    box.index = i;
-    box.open = true;
-  }
-}
-
-ticketDrawer.addEventListener("click", async (e) => {
-  const openRef = ticketRoute();
-  if (!openRef) return;
-  const target = e.target as HTMLElement;
-  if (target.closest("[data-close-ticket]")) return closeTicket();
-  if (target.closest("[data-attach-pick]")) {
-    ticketDrawer.querySelector<HTMLInputElement>("[data-attach-input]")?.click();
-    return;
-  }
-  // A picture or a file link in the rendered detail opens the same viewer as the row below it.
-  const inline = target.closest<HTMLElement>("img[data-md-image], a[data-md-attachment]");
-  if (inline) {
-    e.preventDefault();
-    return openAttachment(inline.getAttribute("src") ?? inline.getAttribute("href") ?? "");
-  }
-  const open = target.closest<HTMLElement>("[data-open-attachment]");
-  if (open) return openAttachment(`/api/attachments/${open.dataset.openAttachment}`);
-  const remove = target.closest<HTMLElement>("[data-remove-attachment]");
-  if (remove) {
-    const name = remove.dataset.name ?? "";
-    if ((await ask(`ลบ "${name}" จาก ${openRef}? ในรายละเอียดจะขึ้นว่าถูกลบแล้ว`, { confirmLabel: "ลบไฟล์", danger: true })) === null) return;
-    try {
-      await api(`/api/attachments/${encodeURIComponent(remove.dataset.removeAttachment!)}`, { method: "DELETE" });
-      toast(`ลบ ${name} แล้ว`, "success");
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "danger");
-    }
-    if (state.page) await loadProjectPage(state.page.code);
-  }
-});
-
-/** pick-task's side of a Ticket (the panel's Agent tab): step, branch / worktree / tab / model, PR, write-back; "" when none. A quota stop shows in the run box. */
-function renderTicketWork(t: Ticket): string {
-  const rows = (
-    [
-      ["Branch", t.branch],
-      ["Worktree", t.worktree],
-      ["herdr tab", t.tab],
-      ["บัญชี / โมเดล", t.model],
-    ] as const
-  ).filter(([, v]) => v);
-  const sections = renderSections(t);
-  if (t.status !== "in-progress" && !rows.length && !t.pr && !sections) return "";
-  return `
-    <div class="work-box">
-      ${t.status === "in-progress" ? stepBar(t) : ""}
-      ${rows.length ? `<dl class="git">${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` : ""}
-      ${runCommand(t)}
-      ${t.pr ? `<div>${prPill(t.pr)}</div>` : ""}
-      ${sections}
-    </div>`;
-}
-
-/** What pick-task wrote back under its headings, and the owner's answers, oldest first. */
-function renderSections(t: Ticket): string {
-  if (!t.sections.length) return "";
-  return `<ol class="sections">${t.sections
-    .map(
-      (s) => `<li class="section-entry">
-        <div class="small"><b>## ${esc(s.heading)}</b> <span class="muted">· ${s.by === "owner" ? "คุณ" : esc(s.by)} · ${new Date(s.at).toLocaleString("th-TH")}</span></div>
-        <div class="section-body small">${esc(s.body)}</div>
-      </li>`,
-    )
-    .join("")}</ol>`;
-}
-
-ticketDrawer.addEventListener("change", (e) => {
-  const el = e.target as HTMLElement & { value: string; checked: boolean };
-  const t = shownTicket();
-  if (!t) return;
-  if (el.matches("[data-attach-input]")) {
-    const input = el as unknown as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    input.value = "";
-    return void attachFiles(files);
-  }
-  if (el.matches("[data-detail-mode]")) {
-    // Show what is typed even if the save has not come back yet.
-    const area = ticketDrawer.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
-    if (area) t.detail = area.value.trim();
-    detailMode = el.value === "edit" ? "edit" : "view";
-    renderTicketDrawer();
-    if (detailMode === "edit") focusLater("wa-textarea[data-tfield='detail']", ticketDrawer);
-    return;
-  }
-  if (el.dataset.ac !== undefined) {
-    const i = Number(el.dataset.ac);
-    const ac = t.ac.map((a, j) => (j === i ? { ...a, done: el.checked } : a));
-    return void patchTicket(t.ref, { ac });
-  }
-  const field = el.dataset.tfield;
-  if (!field) return;
-  if (field === "blockedBy") {
-    const refs = el.value.split(",").map((s) => s.trim()).filter(Boolean);
-    return void patchTicket(t.ref, { blockedBy: refs }, `อัปเดต Blocked by ของ ${t.ref}`);
-  }
-  // The title is a growing textarea; it stays one line.
-  const value = field === "status" || field === "priority" ? fromOptionValue(el.value) : field === "title" ? el.value.replace(/\s*\n\s*/g, " ").trim() : el.value;
-  if (field === "status") return void setTicketStatus(t.ref, value as TicketStatus);
-  patchTicket(t.ref, { [field]: value });
-});
-
-ticketDrawer.addEventListener("submit", (e) => {
-  const form = (e.target as HTMLElement).closest<HTMLFormElement>("[data-add-ac]");
-  const t = shownTicket();
-  if (!form || !t) return;
-  e.preventDefault();
-  const text = inputValue(form);
-  if (text) patchTicket(t.ref, { ac: [...t.ac, { text, done: false }] }).then(() => focusLater("[data-add-ac] wa-input", ticketDrawer));
-});
-
-/** A kit dialog or the lightbox is open over the page. */
-function overlayOpen(): boolean {
-  return [...document.querySelectorAll<HTMLElement & { open?: boolean }>("wa-dialog, wa-lightbox")].some((el) => el.open);
-}
-
-/** Close the panel: back to the ระบบ page, through history when that is where the owner came from. */
-function closeTicket() {
-  if (!state.page) return;
-  if (cameFromBoard) history.back();
-  else location.hash = projectHref(state.page.code);
-}
-
-// Esc or a click on the backdrop closes the drawer: follow it with the route.
-ticketDrawer.addEventListener("wa-after-hide", (e) => {
-  if (e.target === ticketDrawer && ticketRoute()) closeTicket();
-});
-
-ticketDrawer.addEventListener("wa-tab-show", (e) => {
-  if ((e.target as HTMLElement).classList.contains("tp-tabs")) ticketTab = (e as CustomEvent<{ name: string }>).detail.name;
-});
-
-ticketDrawer.addEventListener("keydown", (e) => {
-  // Enter in the Ticket title saves it (the textarea only grows to fit).
-  const title = (e.target as HTMLElement).closest?.<HTMLElement>(".tp-title");
-  if (e.key === "Enter" && title) {
-    e.preventDefault();
-    title.blur();
-  }
-});
-
-/** Set a Ticket's status by hand; ต้องทำ → กำลังทำ is "หยิบ Ticket นี้", as on the board. */
-function setTicketStatus(ref: string, status: TicketStatus) {
-  const ticket = state.page?.tickets.find((t) => t.ref === ref);
-  if (!ticket || ticket.status === status) return;
-  if (ticket.status === "queued" && status === "in-progress") {
-    if (ticket.blocked) return toast(`${ref} ยังถูกบล็อก — รอ ${ticket.blockedBy.join(", ")} เสร็จก่อน`, "warning");
-    return void pickTicket(ref);
-  }
-  void patchTicket(ref, { status }, `${ref} → ${STATUS_LABEL[status]}`);
-}
-
 /* ===== Add ระบบ ===== */
 
 type Dialog = HTMLElement & { open: boolean };
@@ -1119,8 +495,6 @@ async function load(live = false) {
 
 /** Re-render for a pushed change, without wiping a field being typed in or a drag. */
 const liveRender = createRenderGuard(() => $("mainView"), renderPage);
-/** Same for the open Ticket's drawer: wait until focus leaves its fields. */
-const liveRenderTicket = createRenderGuard(() => ticketDrawer, renderTicketDrawer);
 
 function applyProjectChange(project: Project) {
   const i = state.projects.findIndex((p) => p.code === project.code);
@@ -1164,6 +538,11 @@ initSystems({
   banner: () => renderPlanBars(),
   reload: () => load(true),
 });
+initDrawer({
+  changed(ticket) {
+    if (state.page?.code === ticket.project) loadProjectPage(ticket.project);
+  },
+});
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: routeView });
 initMachines({ render, liveRender, toast, currentViewId: routeView });
@@ -1173,6 +552,7 @@ initQueue({
   liveRender,
   picked: (ticket) => {
     if (state.page?.code === ticket.project) loadProjectPage(ticket.project);
+    refreshDrawer(ticket.ref);
   },
 });
 initPlans({ liveRender });
@@ -1181,7 +561,7 @@ initNotes({
   liveRender,
   toast,
   projects: () => state.projects,
-  here: () => ({ project: projectRoute(), ticket: ticketRoute() }),
+  here: () => ({ project: projectRoute() ?? (openTicketRef() ? refProject(openTicketRef()!) : null), ticket: openTicketRef() }),
 });
 connectLive({
   change(change) {
@@ -1197,6 +577,7 @@ connectLive({
     onQueueChange(change);
     onPlanChange(change);
     onNoteChange(change);
+    onDrawerChange(change);
   },
   resync() {
     if (state.page) loadProjectPage(state.page.code, true);
@@ -1207,6 +588,7 @@ connectLive({
     resyncQueue();
     resyncPlans();
     resyncNotes();
+    resyncDrawer();
   },
   status: setLive,
 });
