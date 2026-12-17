@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] หัวหน้าตาม pattern ใหม่ (จำนวนเชื่อมต่อ · ทำงาน)
 - [x] Agents: การ์ดต่อ Agent — avatar, ชื่อ, บทบาท + ขอบเขตระบบ, สถานะ (ทำงาน / ว่าง / รอคุณ), งานปัจจุบัน + แถบขั้นตอน (กดเปิด Ticket drawer เมื่อมี drawer แล้ว), อัปเดตล่าสุด, ช่องทางปลุก, ปุ่ม Rotate / Revoke / ปิดการปลุก (ความสามารถเดิม); รายการ MCP tools
@@ -22,3 +22,5 @@
 - dialog "เชื่อมต่อ Agent" เดิมถูกแทนด้วย sub-tab `#/agents/connect` (Rotate token พาไปขั้น 2 ที่นี่, ออกจาก sub-tab แล้ว token หาย) — ใครจะเปิดการเชื่อมต่อจากที่อื่นให้ลิงก์ไป `#/agents/connect`
 - การ์ดงานปัจจุบันยังลิงก์ไป `#/p/<code>/<ref>`; ต่อกับ drawer ใหม่ของ ticket 02 ทีหลังได้ที่ `renderNow` ใน `public/agents.ts`
 - ไม่มี test ใหม่: seam ที่ตกลงไว้คือ bundle ของหน้า (`test/page.test.ts`) และงานนี้ไม่เพิ่ม component หรือ token ใหม่ที่ต้อง assert
+
+- 2026-12-17: Merged into redesign/daily-brief (0063cff). Closed by the coordinator. The current task on an Agent card still opens `#/p/<code>/<ref>`. Pointing it at the new Ticket drawer from ticket 02 is a follow-up.
