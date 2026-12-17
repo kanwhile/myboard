@@ -9,12 +9,13 @@ import type { AgentKind } from "./agent-domain.ts";
 export const NOTE_KINDS = ["decision", "lesson", "idea", "reference", "general"] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
+/** `icon` is a name registered in public/kit.ts. */
 export const NOTE_KIND_LABELS: Record<NoteKind, { label: string; icon: string }> = {
-  decision: { label: "การตัดสินใจ", icon: "⚖️" },
-  lesson: { label: "บทเรียน", icon: "🎓" },
-  idea: { label: "ไอเดีย", icon: "💡" },
-  reference: { label: "อ้างอิง", icon: "🔗" },
-  general: { label: "ทั่วไป", icon: "📝" },
+  decision: { label: "การตัดสินใจ", icon: "scale-balanced" },
+  lesson: { label: "บทเรียน", icon: "graduation-cap" },
+  idea: { label: "ไอเดีย", icon: "lightbulb" },
+  reference: { label: "อ้างอิง", icon: "link" },
+  general: { label: "ทั่วไป", icon: "pen" },
 };
 
 /** `agents` = Agents can find it · `owner-only` = only the owner's web page. */

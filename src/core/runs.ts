@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { TicketRun } from "./domain.ts";
 
-/** Stored runs of Tickets ("▶ รัน"); starting and watching them is runner.ts. */
+/** Stored runs of Tickets ("รัน"); starting and watching them is runner.ts. */
 
 export type RunRow = {
   id: number;

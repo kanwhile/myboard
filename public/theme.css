@@ -229,6 +229,7 @@ wa-tag.tone-draft { --wa-color-fill-normal: var(--pill-draft-bg); --wa-color-on-
   display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
   margin-inline-end: 0.4em;
 }
+wa-tag.pill wa-icon { flex: none; margin-inline-end: 0.3em; }
 wa-badge { font-weight: 500; font-variant-numeric: tabular-nums; }
 /* DESIGN.md: cards sit on the canvas with a hairline border, never a shadow */
 wa-card { box-shadow: none; }

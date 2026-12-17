@@ -174,8 +174,8 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
     rejectUnknownKeys(input, AGENT_CREATE_KEYS, "โน้ต");
     const fields = normalizeNew(input);
     const note = create({ ...fields, author: agent.id, visibility: "agents", pinned: false, reviewed: false }, (n) => {
-      desk.recordAgentLine(agent.id, n.project, `📝 จดโน้ต: ${n.title}`);
-      return `📝 ${agent.name} จดโน้ต: ${n.title}`;
+      desk.recordAgentLine(agent.id, n.project, `จดโน้ต: ${n.title}`);
+      return `${agent.name} จดโน้ต: ${n.title}`;
     });
     return { note, warnings: warningsFor(note) };
   }
@@ -303,7 +303,7 @@ export function createNotes(db: Database, board: Board, desk: AgentDesk, now: ()
   function remove(id: unknown): Note {
     const note = get(id);
     db.query("DELETE FROM notes WHERE id = ?").run(note.id);
-    desk.recordActivity({ project: note.project, text: `🗑 ลบ${activityName(note)}` });
+    desk.recordActivity({ project: note.project, text: `ลบ${activityName(note)}` });
     board.changes.publish({ type: "note.deleted", project: note.project, data: { id: note.id } });
     return note;
   }

@@ -88,11 +88,11 @@ export function resyncInbox() {
 
 /* ===== Pieces other views embed ===== */
 
-/** "🙋 รอคุณ n" chip for a ระบบ card; empty when nothing waits. */
+/** "รอคุณ n" chip for a ระบบ card; empty when nothing waits. */
 export function inboxChip(code: string): string {
   const n = state.summary.byProject[code]?.open ?? 0;
   if (!n) return "";
-  return `<a class="badge-link" href="#/inbox" title="todo ที่รอคุณในระบบนี้">${pill("warning", `🙋 รอคุณ ${n}`)}</a>`;
+  return `<a class="badge-link" href="#/inbox" title="todo ที่รอคุณในระบบนี้">${pill("warning", `รอคุณ ${n}`, { icon: "bell" })}</a>`;
 }
 
 /** The ระบบ page's right-hand "รอคุณ" box (ticket 02 places it). */
@@ -101,7 +101,7 @@ export function renderProjectTodos(code: string): string {
   if (!open.length) return "";
   return `
     <section class="panel todo-box">
-      <h3 class="todo-box-title">🙋 รอคุณ ${open.length}</h3>
+      <h3 class="todo-box-title"><wa-icon name="bell"></wa-icon> รอคุณ ${open.length}</h3>
       ${open.map(todoRow).join("")}
     </section>`;
 }
@@ -123,7 +123,7 @@ function renderInbox(): string {
       </div>
       ${state.adding ? renderAddForm() : ""}
       ${!open.length ? `<div class="panel empty-sm success-text">ไม่มีอะไรรอคุณ — Agent ทำงานต่อได้หมดแล้ว</div>` : ""}
-      ${blocking.length ? `<section class="stack-sm"><h3 class="group-title waiting-text">⏸ Agent หยุดรออยู่ · ${blocking.length}</h3>${box(blocking)}</section>` : ""}
+      ${blocking.length ? `<section class="stack-sm"><h3 class="group-title waiting-text"><wa-icon name="pause"></wa-icon> Agent หยุดรออยู่ · ${blocking.length}</h3>${box(blocking)}</section>` : ""}
       ${rest.length ? `<section class="stack-sm"><h3 class="group-title muted">ทำเมื่อสะดวก · ${rest.length}</h3>${box(rest)}</section>` : ""}
       <section class="stack-sm">
         <h3 class="group-title muted">ทำแล้ว · ${done.length}</h3>
@@ -168,13 +168,13 @@ function todoRow(r: InboxRequest): string {
         ${whereHint(r.where)}
         ${extra(r)}
         <div class="todo-meta muted">
-          <span>${t.icon} ${t.label}</span>·
+          <span><wa-icon name="${t.icon}"></wa-icon> ${t.label}</span>·
           <span>${r.agent ? esc(r.agent.name) : "คุณเพิ่มเอง"}</span>
           ${r.project ? `· <wa-tag size="xs" class="code-tag">${esc(r.project)}</wa-tag>` : ""}
           ${r.ticket ? `· <span class="mono">${esc(r.ticket)}</span>` : ""}
           · <span>${ago(r.createdAt)}</span>
           ${r.source ? `· <span class="mono">pick-task ${esc(r.source)}</span>` : ""}
-          ${r.blocking ? pill("warning", "⏸ Agent รออยู่") : ""}
+          ${r.blocking ? pill("warning", "Agent รออยู่", { icon: "pause" }) : ""}
         </div>
       </div>
     </div>`;
@@ -239,7 +239,7 @@ function openFile(path: string): string {
 function doneRow(r: InboxRequest): string {
   return `
     <div class="todo done">
-      <span class="success-text">✓</span>
+      <span class="success-text"><wa-icon name="check" label="เสร็จแล้ว"></wa-icon></span>
       <div class="todo-body">
         <div><span class="todo-title strike">${esc(r.title)}</span> <span class="muted">→ ${esc(r.answer ?? "")}</span></div>
         <div class="todo-meta muted">${r.agent ? esc(r.agent.name) : "คุณ"}${r.project ? " · " + esc(r.project) : ""} · ${r.resolvedAt ? ago(r.resolvedAt) : ""}</div>

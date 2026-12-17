@@ -97,7 +97,7 @@ function planBar(plan: Plan): string {
     <wa-card class="plan-bar" data-plan-bar="${plan.id}">
       <div class="plan-bar-body">
         <div class="plan-bar-text">
-          <div class="plan-bar-title">📋 ${esc(agentName(plan))} ส่งแผน${plan.newProject ? "ระบบใหม่" : ""}: ${esc(plan.title)}</div>
+          <div class="plan-bar-title"><wa-icon name="clipboard"></wa-icon> ${esc(agentName(plan))} ส่งแผน${plan.newProject ? "ระบบใหม่" : ""}: ${esc(plan.title)}</div>
           <div class="plan-bar-sub">
             <b class="mono">${esc(plan.project)}</b> · ${n} Tickets รอตรวจ${plan.note ? ` · ${esc(plan.note)}` : ""} · ${ago(plan.updatedAt)}
             ${revising ? ` · <span class="plan-bar-revising"><wa-spinner aria-hidden="true"></wa-spinner> ส่งกลับให้ ${esc(agentName(plan))} แก้แล้ว รอฉบับแก้</span>` : ""}
@@ -132,7 +132,7 @@ function renderDialog() {
   dialog.setAttribute("label", `ตรวจแผนจาก ${agentName(plan)}`);
   dialog.innerHTML = `
     <div slot="label" class="plan-head">
-      <span>📋 ตรวจแผนจาก ${esc(agentName(plan))}</span>
+      <span><wa-icon name="clipboard"></wa-icon> ตรวจแผนจาก ${esc(agentName(plan))}</span>
       ${plan.status === "revising" ? pill("warning", "ส่งกลับให้แก้แล้ว") : pill("draft", `Draft ${list.length}`)}
     </div>
     <div class="form">

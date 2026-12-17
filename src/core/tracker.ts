@@ -120,7 +120,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       where: card.pr.url ? { url: card.pr.url } : {},
       source: REVIEW_PR,
       once: true,
-      toast: `🔀 PR #${card.pr.number} ของ ${card.ref} รอคุณรีวิว`,
+      toast: `PR #${card.pr.number} ของ ${card.ref} รอคุณรีวิว`,
     });
   }
 
@@ -186,7 +186,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
         type: "pr.opened",
         project: card.project,
         data: updated,
-        toast: `🔀 ${agent.name} เปิด PR #${number} ของ ${card.ref}`,
+        toast: `${agent.name} เปิด PR #${number} ของ ${card.ref}`,
       });
     } else if (card.pr.state !== state) {
       desk.logProgress(agent.id, card.project, `${card.ref} PR #${number} → ${state}`);
@@ -225,7 +225,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
         options: parseOptions(b),
         blocking: stops,
         source: `## ${h}`,
-        toast: `🤔 ${agent.name} ${h === SECTION.question ? "ถาม" : "ขอให้ตัดสิน"} ${card.ref}`,
+        toast: `${agent.name} ${h === SECTION.question ? "ถาม" : "ขอให้ตัดสิน"} ${card.ref}`,
       });
       return { card: board.getTicket(card.ref), request };
     }
@@ -237,7 +237,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
         type: "ticket.quota-stopped",
         project: card.project,
         data: board.getTicket(card.ref),
-        toast: `⛽ ${card.ref} หยุดเพราะโควตา`,
+        toast: `${card.ref} หยุดเพราะโควตา`,
       });
     }
     return { card: board.getTicket(card.ref) };

@@ -6,7 +6,7 @@ import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 
 /**
- * Ticket 18 — "▶ รัน" starts OpenCode on a Ticket.
+ * Ticket 18 — "รัน" starts OpenCode on a Ticket.
  * Never the real opencode: each test gets a fake executable that records its
  * argv and cwd, and (with `hold`) runs until the test releases it.
  */

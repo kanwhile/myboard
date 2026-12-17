@@ -9,7 +9,7 @@ import { runPrompt } from "./run-prompt.ts";
 import { latestRunRow, type RunRow } from "./runs.ts";
 
 /**
- * Board Core — "▶ รัน" (ADR-0006): start OpenCode on a Ticket.
+ * Board Core — "รัน" (ADR-0006): start OpenCode on a Ticket.
  *
  * The board makes the Ticket's worktree and branch, then starts `opencode run`
  * there as a detached process writing to a log file, so it outlives a board
@@ -147,7 +147,7 @@ export function createRunner(
       throw new BoardError("conflict", `เริ่มรัน ${card.ref} ไม่สำเร็จ: ${note}`);
     }
 
-    desk.recordActivity({ project: card.project, text: `▶ รัน ${card.ref} ด้วย OpenCode` });
+    desk.recordActivity({ project: card.project, text: `รัน ${card.ref} ด้วย OpenCode` });
     // The Agent may have moved it already.
     const current = board.getTicket(card.ref);
     board.recordTicketWork(card.ref, { branch, worktree, ...(current.step ? {} : { step: "worktree" as const }) });
@@ -167,9 +167,9 @@ export function createRunner(
       const unfinished = card.status === "in-progress" && !card.quotaStop;
       desk.recordActivity({
         project: card.project,
-        text: unfinished ? `⏹ OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}` : `⏹ OpenCode จบการรัน ${ref}`,
+        text: unfinished ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}` : `OpenCode จบการรัน ${ref}`,
       });
-      changed(ref, unfinished ? `⏹ ${ref} หยุดกลางทาง` : undefined);
+      changed(ref, unfinished ? `${ref} หยุดกลางทาง` : undefined);
     } catch (err) {
       console.error("run: could not record the end", err);
     }

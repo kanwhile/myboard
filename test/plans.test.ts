@@ -148,7 +148,7 @@ describe("create_plan (more)", () => {
     const plan = await sendPlan(token);
 
     const { activity } = await json("/api/activity?project=PAY-GW");
-    expect(activity[0]).toMatchObject({ actor: "agent", agent: { name: "OpenBot" }, text: '📋 ส่งแผน "Webhook ธนาคาร" 2 Tickets รอตรวจ' });
+    expect(activity[0]).toMatchObject({ actor: "agent", agent: { name: "OpenBot" }, text: 'ส่งแผน "Webhook ธนาคาร" 2 Tickets รอตรวจ' });
     // The owner did not add these Tickets, so nothing is logged as "me".
     expect(activity.filter((a: any) => a.actor === "me")).toEqual([]);
     expect((await openPlans()).map((p) => p.id)).toEqual([plan.id]);
@@ -387,7 +387,7 @@ describe("live updates for plans", () => {
     const msg = await stream.next(change("plan.submitted"));
     expect(msg.data).toMatchObject({
       project: "PAY-GW",
-      toast: "📋 OpenBot ส่งแผน: Webhook ธนาคาร (2 Tickets)",
+      toast: "OpenBot ส่งแผน: Webhook ธนาคาร (2 Tickets)",
       data: { title: "Webhook ธนาคาร", status: "pending" },
     });
   });

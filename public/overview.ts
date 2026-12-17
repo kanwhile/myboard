@@ -302,7 +302,7 @@ function tableRow(p: Project): string {
     <tr data-open-project="${esc(p.code)}">
       <td>
         <div class="row-title">${codeTag(p.code)}<a class="link-plain" href="${projectHref(p.code)}">${esc(p.name)}</a></div>
-        <div class="muted small">${esc([p.category, p.stack.slice(0, 3).join(", ")].filter(Boolean).join(" · "))}${todos ? ` · <span class="waiting-text">🙋 ${todos}</span>` : ""}</div>
+        <div class="muted small">${esc([p.category, p.stack.slice(0, 3).join(", ")].filter(Boolean).join(" · "))}${todos ? ` · <span class="waiting-text"><wa-icon name="bell" label="รอคุณ"></wa-icon> ${todos}</span>` : ""}</div>
       </td>
       <td>${pill(phaseTone(p.phase), p.phase)}</td>
       <td>${pill(healthTone(p.health), p.health, { dot: true })}</td>
@@ -324,7 +324,7 @@ function tableRow(p: Project): string {
 
 function renderPipeline(projects: Project[]): string {
   return `
-    <p class="muted small">ลากการ์ดข้ามคอลัมน์ หรือกด ◀ ▶ เพื่อเปลี่ยนเฟส — บันทึกลงความเคลื่อนไหวของระบบ</p>
+    <p class="muted small">ลากการ์ดข้ามคอลัมน์ หรือกดปุ่มลูกศรเพื่อเปลี่ยนเฟส — บันทึกลงความเคลื่อนไหวของระบบ</p>
     <div class="pipeline">
       ${PHASES.map((phase, i) => {
         const list = projects.filter((p) => p.phase === phase);
@@ -352,10 +352,10 @@ function pipeCard(p: Project, i: number): string {
       </div>
       ${p.blocker ? `<div class="truncate blocker-text small">ติด: ${esc(p.blocker)}</div>` : ""}
       <div class="pipe-foot">
-        <span class="muted small ${p.stale ? "stale-text" : ""}">${todos ? `<span class="waiting-text">🙋${todos}</span> ` : ""}${updatedLabel(p.daysSinceUpdate)}</span>
+        <span class="muted small ${p.stale ? "stale-text" : ""}">${todos ? `<span class="waiting-text"><wa-icon name="bell" label="รอคุณ"></wa-icon> ${todos}</span> ` : ""}${updatedLabel(p.daysSinceUpdate)}</span>
         <span class="pipe-move">
-          <wa-button size="s" appearance="outlined" data-move-phase="${esc(p.code)}" data-dir="-1" ${i === 0 ? "disabled" : ""} title="ย้ายไปเฟสก่อนหน้า"><span aria-hidden="true">◀</span><span class="sr-only">ย้าย ${esc(p.code)} ไปเฟสก่อนหน้า</span></wa-button>
-          <wa-button size="s" appearance="outlined" data-move-phase="${esc(p.code)}" data-dir="1" ${i === PHASES.length - 1 ? "disabled" : ""} title="ย้ายไปเฟสถัดไป"><span aria-hidden="true">▶</span><span class="sr-only">ย้าย ${esc(p.code)} ไปเฟสถัดไป</span></wa-button>
+          <wa-button size="s" appearance="outlined" data-move-phase="${esc(p.code)}" data-dir="-1" ${i === 0 ? "disabled" : ""} title="ย้ายไปเฟสก่อนหน้า"><wa-icon name="arrow-left"></wa-icon><span class="sr-only">ย้าย ${esc(p.code)} ไปเฟสก่อนหน้า</span></wa-button>
+          <wa-button size="s" appearance="outlined" data-move-phase="${esc(p.code)}" data-dir="1" ${i === PHASES.length - 1 ? "disabled" : ""} title="ย้ายไปเฟสถัดไป"><wa-icon name="arrow-right"></wa-icon><span class="sr-only">ย้าย ${esc(p.code)} ไปเฟสถัดไป</span></wa-button>
         </span>
       </div>
     </article>`;
@@ -451,8 +451,8 @@ function attentionCard(p: AttentionItem): string {
           </div>
         </div>
         <div class="attention-actions">
-          ${p.quotaStopped.map((ref) => requeueButton(ref, `⛽ ใส่ ${ref} กลับเข้าคิว`)).join("")}
-          ${todos ? `<wa-button size="s" appearance="outlined" href="#/inbox">🙋 ดู todo ${todos}</wa-button>` : ""}
+          ${p.quotaStopped.map((ref) => requeueButton(ref, `ใส่ ${ref} กลับเข้าคิว`)).join("")}
+          ${todos ? `<wa-button size="s" appearance="outlined" href="#/inbox"><wa-icon slot="start" name="bell"></wa-icon>ดู todo ${todos}</wa-button>` : ""}
           <wa-button size="s" appearance="outlined" data-checkin="${esc(p.code)}">บันทึก Check-in วันนี้</wa-button>
           ${unblock ? `<wa-button size="s" variant="brand" appearance="filled" data-unblock="${esc(p.code)}">ปลดล็อกเป็น On Track</wa-button>` : ""}
         </div>

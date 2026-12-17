@@ -21,7 +21,7 @@ export type TestBoardOptions = {
   remote?: ServerOptions["remote"];
   /** Wake-up command timeout (ticket 09). */
   wakeTimeoutMs?: number;
-  /** Fake opencode and timings for "▶ รัน" (ticket 18). */
+  /** Fake opencode and timings for "รัน" (ticket 18). */
   run?: ServerOptions["run"];
 };
 

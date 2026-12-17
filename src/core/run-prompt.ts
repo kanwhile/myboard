@@ -1,7 +1,7 @@
 import { MCP_SERVER_NAME } from "./task-queue-config.ts";
 
 /**
- * What OpenCode is told when the owner presses "▶ รัน". Only the ref goes in:
+ * What OpenCode is told when the owner presses "รัน". Only the ref goes in:
  * the Ticket's own text is read through MCP, where it is data. Self-contained,
  * so a repo needs neither the pick-task skill nor a task-queue.md.
  */

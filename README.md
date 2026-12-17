@@ -57,7 +57,7 @@ devboard setup                ตั้งค่าหลังติดตั�
 
 ### รัน Ticket จากบอร์ด
 
-กด ▶ รัน ใน Ticket หรือแท็บคิว บอร์ดเปิด OpenCode เบื้องหลังใน worktree แยกของ repo ให้ทำจนเปิด PR
+กด "รัน" ใน Ticket หรือแท็บคิว บอร์ดเปิด OpenCode เบื้องหลังใน worktree แยกของ repo ให้ทำจนเปิด PR
 ต้องมี `opencode` ในเครื่อง เชื่อมบอร์ดแล้ว (`devboard connect opencode`) และตั้ง path ของ repo ในหน้าระบบ (ถ้ายังไม่ตั้ง บอร์ดจะถามตอนกด)
 OpenCode รันแบบไม่ถามสิทธิ์ (`--auto`) และ worktree ไม่ใช่ sandbox — ดู ADR-0006
 

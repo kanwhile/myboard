@@ -268,7 +268,7 @@ describe("ส่งไอเดียให้ OpenBot วางแผน", () =
     expect(activity.text).toContain("แอปจองคิวร้านตัดผม");
 
     const woke = await until(
-      async () => (await json(board.get(`/api/activity?agent=${planner.id}`))).activity.find((e: any) => e.text.startsWith("⏰")),
+      async () => (await json(board.get(`/api/activity?agent=${planner.id}`))).activity.find((e: any) => /^(คำสั่ง)?ปลุก /.test(e.text)),
       "wake activity",
     );
     expect(woke.text).toContain("ปลุก OpenBot แล้ว");

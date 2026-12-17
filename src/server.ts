@@ -39,7 +39,7 @@ export type ServerOptions = {
   remote?: RemoteOptions;
   /** How long a wake-up command may run before it counts as started (tests). */
   wakeTimeoutMs?: number;
-  /** The opencode executable and timings for "▶ รัน" (tests). */
+  /** The opencode executable and timings for "รัน" (tests). */
   run?: RunOptions;
 };
 

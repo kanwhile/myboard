@@ -186,7 +186,7 @@ const MIGRATIONS: string[] = [
      INSERT INTO notes_fts (notes_fts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags);
      INSERT INTO notes_fts (rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags);
    END`,
-  // "▶ รัน" (ADR-0006): where a ระบบ's repo is on this machine, and each OpenCode run of a Ticket.
+  // "รัน" (ADR-0006): where a ระบบ's repo is on this machine, and each OpenCode run of a Ticket.
   `ALTER TABLE projects ADD COLUMN repo_path TEXT NOT NULL DEFAULT '';
    CREATE TABLE ticket_runs (
      id         INTEGER PRIMARY KEY,

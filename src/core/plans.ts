@@ -133,8 +133,8 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
       addDrafts(id, code, agent.name, tickets);
       return get(id);
     })();
-    desk.logProgress(agent.id, plan.project, `📋 ส่งแผน "${clip(title)}" ${tickets.length} Tickets รอตรวจ`);
-    return publish("plan.submitted", plan, `📋 ${agent.name} ส่งแผน: ${title} (${tickets.length} Tickets)`);
+    desk.logProgress(agent.id, plan.project, `ส่งแผน "${clip(title)}" ${tickets.length} Tickets รอตรวจ`);
+    return publish("plan.submitted", plan, `${agent.name} ส่งแผน: ${title} (${tickets.length} Tickets)`);
   }
 
   /**
@@ -184,8 +184,8 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
       touch(plan.id, columns);
       return get(plan.id);
     })();
-    desk.logProgress(agent.id, revised.project, `📋 ส่งแผนฉบับแก้ "${clip(revised.title)}" ${revised.drafts} Tickets รอตรวจ`);
-    return publish("plan.submitted", revised, `📋 ${agent.name} ส่งแผนฉบับแก้: ${revised.title}`);
+    desk.logProgress(agent.id, revised.project, `ส่งแผนฉบับแก้ "${clip(revised.title)}" ${revised.drafts} Tickets รอตรวจ`);
+    return publish("plan.submitted", revised, `${agent.name} ส่งแผนฉบับแก้: ${revised.title}`);
   }
 
   function addDrafts(planId: number, code: string, by: string, tickets: PlannedTicket[]) {

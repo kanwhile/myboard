@@ -284,7 +284,7 @@ function renderTimeline(activity: ActivityEntry[]) {
           .join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'
       }
       <form class="inline-add timeline-note" data-add-note>
-        <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
+        <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
       </form>
     </div>`;
 }
@@ -306,9 +306,9 @@ function renderProjectHead(p: Project) {
         ${p.category ? `<div class="muted">${esc(p.category)}</div>` : ""}
         <div class="meta">
           ${codeTag(p.code)}
-          ${p.links.repo ? `<span>📁 <code>${esc(p.links.repo)}</code></span>` : ""}
-          <span>🗓 กำหนดส่ง ${shortDate(p.targetDate)}</span>
-          <span class="${p.stale ? "stale-text" : ""}">🕒 ${updatedLabel(p.daysSinceUpdate)}</span>
+          ${p.links.repo ? `<span><wa-icon name="folder"></wa-icon> <code>${esc(p.links.repo)}</code></span>` : ""}
+          <span><wa-icon name="calendar"></wa-icon> กำหนดส่ง ${shortDate(p.targetDate)}</span>
+          <span class="${p.stale ? "stale-text" : ""}"><wa-icon name="clock"></wa-icon> ${updatedLabel(p.daysSinceUpdate)}</span>
           ${p.stack.map((s) => `<wa-tag size="xs" appearance="outlined">${esc(s)}</wa-tag>`).join("")}
         </div>
       </div>
@@ -349,13 +349,13 @@ function renderTicketCard(t: Ticket) {
   return `
     <article class="ticket-card ${waiting ? "is-blocked" : ""}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0" role="button" aria-label="${esc(`${t.ref} ${t.title}`)}">
       ${t.status === "unclear" || t.status === "draft" ? pill(statusTone(t.status), STATUS_LABEL[t.status]) : ""}
-      ${t.quotaStop ? pill("warning", "⛽ หยุดเพราะโควตา") : ""}
+      ${t.quotaStop ? pill("warning", "หยุดเพราะโควตา", { icon: "gauge" }) : ""}
       <div class="ticket-title ${t.status === "done" ? "is-done" : ""}">${esc(t.title)}</div>
       <div class="ticket-meta">
         <span class="mono"><b>${esc(t.ref)}</b></span>
         ${pill(priorityTone(t.priority), t.priority)}
         ${t.ac.length ? `<span class="muted">AC ${acDone}/${t.ac.length}</span>` : ""}
-        ${waiting ? `<span class="muted" title="รอ ${esc(t.blockedBy.join(", "))}">⛓ ${esc(t.blockedBy.join(", "))}</span>` : ""}
+        ${waiting ? `<span class="muted" title="รอ ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> ${esc(t.blockedBy.join(", "))}</span>` : ""}
         <span class="spacer"></span>
         ${t.by ? `<span class="muted">${esc(t.by)}</span>` : ""}
       </div>
@@ -377,7 +377,7 @@ function renderSide(p: Project, tickets: Ticket[]) {
         ? `<wa-callout variant="danger" class="side-box side-error">
              <h3>ติดปัญหา</h3>
              <div>${esc(p.blocker)}</div>
-             <wa-button size="s" appearance="outlined" data-clear-blocker>✓ แก้แล้ว</wa-button>
+             <wa-button size="s" appearance="outlined" data-clear-blocker><wa-icon slot="start" name="check"></wa-icon>แก้แล้ว</wa-button>
            </wa-callout>`
         : ""
     }
@@ -391,7 +391,7 @@ function renderSide(p: Project, tickets: Ticket[]) {
         const done = i < phaseIdx;
         const current = i === phaseIdx;
         return `<wa-button appearance="plain" size="s" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}" ${current ? 'aria-current="step"' : ""}>
-                  <span class="box" slot="start" aria-hidden="true">${done ? "✓" : ""}</span>${esc(ph)}
+                  <span class="box" slot="start" aria-hidden="true">${done ? '<wa-icon name="check"></wa-icon>' : ""}</span>${esc(ph)}
                 </wa-button>`;
       }).join("")}
     </section>
@@ -404,7 +404,7 @@ function renderSide(p: Project, tickets: Ticket[]) {
         <dt>Merged</dt><dd>${merged}</dd>
       </dl>
       <wa-input class="side-label" label="path ของ repo ในเครื่อง" size="s" data-repo-path value="${esc(p.repoPath)}"
-        placeholder="~/Sites/inv-pos" hint="ปุ่ม ▶ รัน ทำงานใน repo นี้" autocomplete="off" spellcheck="false"></wa-input>
+        placeholder="~/Sites/inv-pos" hint="ปุ่ม “รัน” ทำงานใน repo นี้" autocomplete="off" spellcheck="false"></wa-input>
     </section>`;
 }
 
@@ -974,7 +974,7 @@ function renderTicketWork(t: Ticket): string {
       }
       ${
         t.quotaStop
-          ? `<wa-callout variant="warning" size="small"><span class="small">⛽ หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>`
+          ? `<wa-callout variant="warning" size="small"><span class="small"><wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>`
           : ""
       }
       ${t.status === "in-progress" ? stepBar(t) : ""}

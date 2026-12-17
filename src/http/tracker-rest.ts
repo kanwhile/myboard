@@ -4,7 +4,7 @@ import { handle } from "./rest.ts";
 
 /**
  * REST adapter for the owner's side of the tracker: the คิว tab and
- * "หยิบ Ticket นี้" / "▶ รัน". No domain rules live here.
+ * "หยิบ Ticket นี้" / "รัน". No domain rules live here.
  */
 
 type RefRequest = Request & { params: { ref: string } };

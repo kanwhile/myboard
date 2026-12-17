@@ -29,7 +29,7 @@ export type Project = {
   blocker: string;
   stack: string[];
   links: Links;
-  /** Where the repo is on this machine (absolute), for "▶ รัน"; "" until the owner sets it. */
+  /** Where the repo is on this machine (absolute), for "รัน"; "" until the owner sets it. */
   repoPath: string;
   startDate: string | null;
   targetDate: string | null;
@@ -116,7 +116,7 @@ export type TicketAttachment = {
 export type QuotaStop = { at: string; note: string };
 
 /**
- * The latest "▶ รัน" of a Ticket. `ended` / `failed` say how the OpenCode process
+ * The latest "รัน" of a Ticket. `ended` / `failed` say how the OpenCode process
  * finished, not whether the work is done: that is the Ticket's status.
  */
 export type TicketRun = {

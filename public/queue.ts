@@ -89,28 +89,28 @@ export async function pickTicket(ref: string): Promise<boolean> {
     toast(err instanceof Error ? err.message : String(err), "danger");
     return false;
   }
-  showCommand(`▶ หยิบ ${result.ticket.ref} แล้ว`, result.command, "เปิด herdr tab ใหม่ใน repo ของระบบนี้ แล้ววางคำสั่งนี้");
+  showCommand(`หยิบ ${result.ticket.ref} แล้ว`, result.command, "เปิด herdr tab ใหม่ใน repo ของระบบนี้ แล้ววางคำสั่งนี้");
   ctx.picked(result.ticket);
   refresh(true);
   return true;
 }
 
-/* ===== ▶ รัน (ADR-0006) ===== */
+/* ===== รัน (ADR-0006) ===== */
 
 /** Refs whose start is on its way, so a re-render keeps the button busy. */
 const startingRuns = new Set<string>();
 
-/** May the owner press ▶ รัน now? Same rules as the board, which has the last word. */
+/** May the owner press รัน now? Same rules as the board, which has the last word. */
 function canRun(t: Ticket): boolean {
   if (t.run?.state === "running" || t.quotaStop || t.blocked) return false;
   return t.status === "queued" || t.status === "in-progress";
 }
 
-/** "▶ รัน" / "รันอีกครั้ง", or "" when the Ticket cannot run now. */
+/** "รัน" / "รันอีกครั้ง", or "" when the Ticket cannot run now. */
 export function runButton(t: Ticket): string {
   if (!canRun(t)) return "";
   const busy = startingRuns.has(t.ref);
-  return `<wa-button size="s" variant="brand" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}>▶ ${t.run ? "รันอีกครั้ง" : "รัน"}</wa-button>`;
+  return `<wa-button size="s" variant="brand" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${t.run ? "รันอีกครั้ง" : "รัน"}</wa-button>`;
 }
 
 /** Where the latest run stands; "" for a Ticket never run from the board. */
@@ -148,7 +148,7 @@ async function runTicket(ref: string, unknown: boolean) {
     const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}`);
     if (!(await ensureRepoPath(ticket.project))) return;
     const result = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/run`, { body: {} });
-    toast(`▶ OpenCode เริ่มทำ ${ref} แล้ว`, "success");
+    toast(`OpenCode เริ่มทำ ${ref} แล้ว`, "success");
     ctx.picked(result.ticket);
   } catch (err) {
     toast(err instanceof Error ? err.message : String(err), "danger");
@@ -241,7 +241,7 @@ export function stepBar(t: Ticket): string {
     return `<li class="seg is-${state}" title="${esc(`${PICK_STEP_LABELS[step]} — ${word}`)}"${state === "current" || state === "stopped" ? ' aria-current="step"' : ""}><span class="sr-only">${esc(`${PICK_STEP_LABELS[step]}: ${word}`)}</span></li>`;
   }).join("");
   const caption = t.step
-    ? `${t.quotaStop ? "⛽ หยุดเพราะโควตา ที่" : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
+    ? `${t.quotaStop ? '<wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา ที่' : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
     : "ยังไม่มี Agent รายงานว่าเริ่มทำ";
   return `<div class="step-bar">
     <ol class="step-segs" aria-label="ขั้นตอน pick-task ของ ${esc(t.ref)}">${segments}</ol>
@@ -275,7 +275,7 @@ function renderQueue(): string {
   return `
     <div class="stack queue">
       <div class="feed-bar">
-        <p class="muted small">Ticket ที่อนุมัติแล้วจากทุกระบบ · กด ▶ รัน เพื่อให้ OpenCode ทำจนเปิด PR (ทีละงานต่อระบบ)</p>
+        <p class="muted small">Ticket ที่อนุมัติแล้วจากทุกระบบ · กด "รัน" เพื่อให้ OpenCode ทำจนเปิด PR (ทีละงานต่อระบบ)</p>
         <wa-button size="s" appearance="outlined" data-run-queue>คำสั่ง /run-task-queue</wa-button>
       </div>
 
@@ -284,14 +284,14 @@ function renderQueue(): string {
         ${
           running.length
             ? `<div class="run-grid">${running.map(runningCard).join("")}</div>`
-            : `<div class="panel empty-sm muted">ยังไม่มีงานที่ทำอยู่ — กด ▶ รัน ที่ Ticket ด้านล่าง</div>`
+            : `<div class="panel empty-sm muted">ยังไม่มีงานที่ทำอยู่ — กด "รัน" ที่ Ticket ด้านล่าง</div>`
         }
       </section>
 
       ${
         quotaStopped.length
           ? `<section class="stack-sm" aria-label="หยุดเพราะโควตา">
-        <h3 class="group-title muted">⛽ หยุดเพราะโควตา · ${quotaStopped.length}</h3>
+        <h3 class="group-title muted"><wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา · ${quotaStopped.length}</h3>
         <div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>
       </section>`
           : ""
@@ -344,7 +344,7 @@ function queuedRow(t: QueueView["queued"][number]): string {
       <span class="muted small">วางแผนโดย ${esc(planner)}</span>
       ${
         t.blocked
-          ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}">⛓ รอ ${esc(t.waitingOn.join(", "))}</span>`
+          ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> รอ ${esc(t.waitingOn.join(", "))}</span>`
           : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t)}`
       }
     </div>`;
@@ -361,9 +361,9 @@ function quotaRow(t: Ticket): string {
     </div>`;
 }
 
-/** "⛽ ใส่กลับเข้าคิว" for a Ticket stopped for quota; handled here for every view. */
-export function requeueButton(ref: string, label = "⛽ ใส่กลับเข้าคิว"): string {
-  return `<wa-button size="s" variant="brand" appearance="outlined" data-requeue="${esc(ref)}">${esc(label)}</wa-button>`;
+/** "ใส่กลับเข้าคิว" for a Ticket stopped for quota; handled here for every view. */
+export function requeueButton(ref: string, label = "ใส่กลับเข้าคิว"): string {
+  return `<wa-button size="s" variant="brand" appearance="outlined" data-requeue="${esc(ref)}"><wa-icon slot="start" name="gauge"></wa-icon>${esc(label)}</wa-button>`;
 }
 
 async function requeueTicket(ref: string) {

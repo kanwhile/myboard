@@ -5,7 +5,7 @@
 - Spec: `.scratch/dev-command-center/spec.md`
 - Mockup อ้างอิง: `board.html` (layout + flow ปัจจุบัน) · `mockup.html` (เวอร์ชันแรก)
 - Design tokens: `DESIGN.md`
-- การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว · 0004 Web Awesome เป็น UI kit · 0005 คลังโน้ตใน SQLite ค้นด้วย FTS5 trigram · 0006 ปุ่ม ▶ รัน สั่ง OpenCode เบื้องหลัง)
+- การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว · 0004 Web Awesome เป็น UI kit · 0005 คลังโน้ตใน SQLite ค้นด้วย FTS5 trigram · 0006 ปุ่ม "รัน" สั่ง OpenCode เบื้องหลัง)
 - Tickets: `.scratch/dev-command-center/issues/01…18` — ดูสถานะที่บรรทัด `Status:` ของแต่ละไฟล์ และทำตาม Blocked by
 - คลังโน้ต (second brain): spec `.scratch/second-brain/spec.md` · tickets `.scratch/second-brain/issues/01…06`
 - รัน: `bun install` · `bun start` (127.0.0.1:4545) · `bun run seed` (ข้อมูลตัวอย่าง) · `bun test` · `bun run typecheck` · `bun run build` (binary → `dist/`) · `bun run smoke` (installer + CLI, ticket 12) · `bun run test:mirror` (Todo Mirror Worker ใน `mirror/`, ticket 14 — deploy เอง ดู `mirror/README.md`)

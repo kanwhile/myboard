@@ -65,7 +65,7 @@ export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk
     const category = optionalText(input.category, "category", 60);
     const project = board.createProject({ code, name, category, phase: "Idea / Scoping" });
     const linked = notes.update(note.id, { project: project.code }).note;
-    desk.recordActivity({ project: project.code, text: `💡 แปลง${activityName(note)} เป็นระบบ` });
+    desk.recordActivity({ project: project.code, text: `แปลง${activityName(note)} เป็นระบบ` });
     return { project, note: linked };
   }
 
@@ -83,7 +83,7 @@ export function createNoteBridges(board: Board, notes: Notes, inbox: Inbox, desk
     }
     if (note.archivedAt) throw new BoardError("conflict", `โน้ต ${note.id} เก็บถาวรแล้ว Agent อ่านไม่ได้ — เลิกเก็บถาวรก่อน`);
     const agent = pickPlanner(input.agent);
-    const activity = desk.recordWake(agent.id, note.project, `💡 ส่งไอเดีย "${clip(note.title)}" (โน้ต #${note.id}) ให้ ${agent.name} วางแผน`);
+    const activity = desk.recordWake(agent.id, note.project, `ส่งไอเดีย "${clip(note.title)}" (โน้ต #${note.id}) ให้ ${agent.name} วางแผน`);
     board.changes.publish({ type: "note.planning", project: note.project, data: { note, agent, activity } });
     return { note, agent, activity };
   }

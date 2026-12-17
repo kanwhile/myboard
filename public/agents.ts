@@ -33,12 +33,12 @@ export type AgentsContext = {
 type Tool = { name: string; group: string; description: string; readOnly: boolean };
 
 const KINDS: Record<AgentKind, { label: string; icon: string; color: string }> = {
-  "claude-code": { label: "Claude Code", icon: "✳", color: "#d97757" },
-  opencode: { label: "OpenCode", icon: "◇", color: "#3f3f46" },
-  codex: { label: "Codex", icon: "◎", color: "#10a37f" },
-  openbot: { label: "OpenBot", icon: "◉", color: "#0075de" },
-  cursor: { label: "Cursor", icon: "▲", color: "#52525b" },
-  custom: { label: "REST / อื่น ๆ", icon: "⚙", color: "#8b8b94" },
+  "claude-code": { label: "Claude Code", icon: "asterisk", color: "#d97757" },
+  opencode: { label: "OpenCode", icon: "code", color: "#3f3f46" },
+  codex: { label: "Codex", icon: "terminal", color: "#10a37f" },
+  openbot: { label: "OpenBot", icon: "robot", color: "#0075de" },
+  cursor: { label: "Cursor", icon: "arrow-pointer", color: "#52525b" },
+  custom: { label: "REST / อื่น ๆ", icon: "plug", color: "#8b8b94" },
 };
 
 const ROLES: Record<AgentRole, string> = { planner: "วางแผน", implementer: "ลงมือทำ" };
@@ -300,7 +300,7 @@ export function renderActivityEntry(e: ActivityEntry, action = ""): string {
         ? "Git"
         : "ฉัน";
   const icon =
-    e.actor === "agent" && e.agent ? avatar(e.agent.kind) : `<span class="av av-plain">${e.actor === "git" ? "⎇" : "👤"}</span>`;
+    e.actor === "agent" && e.agent ? avatar(e.agent.kind) : `<span class="av av-plain"><wa-icon name="${e.actor === "git" ? "code-branch" : "user"}"></wa-icon></span>`;
   return `
     <div class="feed-item">
       ${icon}
@@ -315,7 +315,7 @@ export function renderActivityEntry(e: ActivityEntry, action = ""): string {
 /* ===== Connect an Agent (3 steps) ===== */
 
 const CONNECT_DIALOG = `
-  <wa-dialog id="connectDialog" label="⚡ เชื่อมต่อ Agent" class="dialog-wide" style="--width: 680px">
+  <wa-dialog id="connectDialog" label="เชื่อมต่อ Agent" class="dialog-wide" style="--width: 680px">
     <div class="form" id="connectBody"></div>
     <div slot="footer" class="dialog-actions" id="connectFoot"></div>
   </wa-dialog>`;
@@ -394,7 +394,7 @@ function renderConnect() {
     <p><b>3. ทดสอบ heartbeat</b></p>
     ${
       ok
-        ? `<wa-callout variant="success" role="status">✓ เชื่อมต่อสำเร็จ — ${esc(agent.name)} ส่ง heartbeat มาแล้ว</wa-callout>`
+        ? `<wa-callout variant="success" role="status"><wa-icon slot="icon" name="check"></wa-icon>เชื่อมต่อสำเร็จ — ${esc(agent.name)} ส่ง heartbeat มาแล้ว</wa-callout>`
         : `<div class="waiting" role="status"><wa-spinner aria-hidden="true"></wa-spinner> รอ ${esc(agent.name)} เรียก <code>heartbeat</code> ครั้งแรก…</div>
            <div class="muted">เปิด Agent แล้วสั่ง “เรียก devboard heartbeat” หรือทดสอบจาก terminal:</div>
            ${snippet(heartbeatCurl(connect.token))}`
@@ -621,7 +621,7 @@ function defaultRole(kind: AgentKind): AgentRole {
 
 function avatar(kind: AgentKind) {
   const k = KINDS[kind];
-  return `<span class="av" style="background:${k.color}" title="${esc(k.label)}">${k.icon}</span>`;
+  return `<span class="av" style="background:${k.color}" title="${esc(k.label)}"><wa-icon name="${k.icon}"></wa-icon></span>`;
 }
 
 let snippetId = 0;
