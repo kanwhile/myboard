@@ -105,7 +105,8 @@ const startingRuns = new Set<string>();
 
 /** May the owner press รัน now? Same rules as the board, which has the last word. */
 function canRun(t: Ticket): boolean {
-  if (t.run?.state === "running" || t.quotaStop || t.blocked) return false;
+  // A lost run has not ended: its machine may still be working on it.
+  if (t.run?.state === "running" || t.run?.state === "lost" || t.quotaStop || t.blocked) return false;
   return t.status === "queued" || t.status === "in-progress" || (t.status === "in-review" && prNeedsFix(t));
 }
 
@@ -125,6 +126,11 @@ export function runStatus(t: Ticket): string {
   // Which machine it ran on; left out for the server so a board with one machine reads as before.
   const where = r.machine === SERVER_MACHINE ? "" : ` · ${esc(machineLabel(r.machine))}`;
   if (r.state === "running") return `<div class="run-state">${pill("brand", "OpenCode กำลังทำ", { dot: true })} <span class="muted small">เริ่ม ${at(r.startedAt)}${where}</span></div>`;
+  if (r.state === "lost") {
+    // Not ended, not known to be going: only that machine's runner can say (ADR-0007).
+    return `<div class="run-state">${pill("warning", "ขาดการติดต่อ", { dot: true })} <span class="muted small">ขาดการติดต่อกับ${esc(machineLabel(r.machine))} ตั้งแต่ ${at(r.lostSince ?? r.startedAt)} · เริ่มรัน ${at(r.startedAt)}</span></div>
+      <div class="muted small">งานอาจยังเดินอยู่บนเครื่องนั้น — บอร์ดจะรู้ผลเมื่อตัวรันของเครื่องกลับมาต่อ (ถ้าเครื่องไม่กลับมาแล้ว ถอดเครื่องในหน้า Agents เพื่อปิดการรันนี้)</div>`;
+  }
   const waiting = t.status === "in-progress" || t.status === "queued";
   if (!waiting) return `<div class="run-state"><span class="muted small">OpenCode รันจบ ${at(r.endedAt!)}${where}</span></div>`;
   const label = r.state === "failed" ? "รันไม่สำเร็จ" : "หยุดกลางทาง";

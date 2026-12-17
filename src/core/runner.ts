@@ -75,6 +75,18 @@ export function createRunner(
 
   // Runs a previous board process started on this machine: no exit event for those, so look
   // now and then. Runs on other machines are not ours to watch: their runner reports the end.
+  // Whether its เครื่อง is connected is part of how a run shows (`lost`), and a
+  // removed เครื่อง will never report again: follow what happens to machines.
+  const unsubscribe = board.changes.subscribe((change) => {
+    if (stopped) return;
+    if (change.type === "machine.changed") {
+      const { id } = change.data as Machine;
+      for (const run of liveRuns()) if (run.machine_id === id) changed(run.ref);
+    } else if (change.type === "machine.removed") {
+      machineRemoved(change.data as { id: number; name: string });
+    }
+  });
+
   const adopted = new Set(liveRuns().filter((r) => r.machine_id === null).map((r) => r.id));
   const poll = adopted.size ? setInterval(checkAdopted, options.pollMs ?? 5000) : undefined;
   checkAdopted();
@@ -125,7 +137,15 @@ export function createRunner(
     }
     // One run per ระบบ, whichever machine it is on.
     const live = liveRuns().find((r) => r.project === project.code);
-    if (live) throw new BoardError("conflict", `${live.ref} กำลังรันอยู่ — รันได้ทีละงานต่อระบบ`);
+    if (live) {
+      const where = live.machine_id === null ? null : machines.machineById(live.machine_id)?.machine;
+      throw new BoardError(
+        "conflict",
+        where && !where.connected
+          ? `${live.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รันได้ทีละงานต่อระบบ รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
+          : `${live.ref} กำลังรันอยู่ — รันได้ทีละงานต่อระบบ`,
+      );
+    }
     if (starting.has(project.code)) throw new BoardError("conflict", `ระบบ ${project.code} กำลังเริ่มรันอยู่`);
 
     starting.add(project.code);
@@ -386,6 +406,29 @@ export function createRunner(
     });
   }
 
+  /**
+   * The เครื่อง was removed: its runner can never report again, so what it was
+   * running is closed here as failed, and a job on its way to it is called off.
+   * The Ticket stays in progress and may run on another machine — with a new
+   * session and worktree; what was not pushed from the removed machine is not there.
+   */
+  function machineRemoved(machine: { id: number; name: string }) {
+    waiters.get(machine.id)?.give(null, false);
+    for (const [id, entry] of pending) {
+      if (entry.machine.id !== machine.id) continue;
+      clearTimeout(entry.timer);
+      pending.delete(id);
+      entry.reject(new BoardError("conflict", `เครื่อง ${machine.name} ถูกถอด — ยกเลิกการรัน ${entry.card.ref}`));
+    }
+    for (const run of liveRuns()) {
+      if (run.machine_id !== machine.id) continue;
+      settle(run.id, run.ref, {
+        failed: true,
+        note: `เครื่องถูกถอด (${machine.name}) — งานที่ยังไม่ push บนเครื่องนั้นไม่ตามมา`,
+      });
+    }
+  }
+
   // --- the end of a run --------------------------------------------------------------
 
   /** The run is over: keep how it ended, and tell the owner if the Ticket is not finished. */
@@ -423,6 +466,7 @@ export function createRunner(
   /** Board shutdown: runs keep going, this process just stops watching; nobody waits any more. */
   function stop() {
     stopped = true;
+    unsubscribe();
     clearInterval(poll);
     for (const waiter of [...waiters.values()]) waiter.give(null);
     for (const entry of pending.values()) {

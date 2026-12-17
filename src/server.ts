@@ -59,7 +59,7 @@ export type RunningServer = {
 export function startServer(options: ServerOptions): RunningServer {
   const db = openDatabase(options.dbPath);
   // Owner edits land in the shared Activity feed; `desk` exists by the time an edit happens.
-  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry));
+  const board = createBoard(db, options.now, (entry) => void desk.recordActivity(entry), undefined, options.machines?.offlineAfterMs);
   const desk = createAgentDesk(db, board, options.now);
   const inbox = createInbox(db, board, desk, options.now);
   const plans = createPlans(db, board, desk, options.now);

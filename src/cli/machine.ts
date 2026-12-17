@@ -80,7 +80,9 @@ export async function machine(args: string[]) {
     case "remove": {
       if (!name) throw new CliError(USAGE);
       await call("DELETE", `/api/machines/${encodeURIComponent(name)}`);
-      console.log(`ถอดเครื่อง ${name} แล้ว — token ของเครื่องนั้นใช้ไม่ได้อีก`);
+      console.log(
+        `ถอดเครื่อง ${name} แล้ว — token ของเครื่องนั้นใช้ไม่ได้อีก\nการรันที่ค้างอยู่บนเครื่องนั้น (ถ้ามี) ถูกปิดเป็นล้มเหลว งานที่ยังไม่ push บนเครื่องนั้นไม่ตามมา: รันต่อที่เครื่องอื่นจะเริ่ม session และ worktree ใหม่`,
+      );
       return;
     }
   }

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { TicketRun } from "./domain.ts";
-import { SERVER_MACHINE } from "./machine-domain.ts";
+import { SERVER_MACHINE, seenWithin } from "./machine-domain.ts";
 
 /** Stored runs of Tickets ("รัน"); deciding on them is runner.ts, starting and watching the process is launcher.ts. */
 
@@ -33,19 +33,29 @@ export function latestRunOn(db: Database, ticketId: number, machineId: number | 
     .get(ticketId, machineId) as RunRow | null;
 }
 
-export function latestRunOf(db: Database, ticketId: number): TicketRun | null {
+/**
+ * The Ticket's latest run as the API shows it. A run on another เครื่อง that has
+ * not ended is `lost` while that machine is not connected (`offlineAfterMs` as
+ * in machines.ts): only its runner can say how it is doing.
+ */
+export function latestRunOf(db: Database, ticketId: number, now: Date, offlineAfterMs: number): TicketRun | null {
   const row = latestRunRow(db, ticketId);
   if (!row) return null;
   const machine =
     row.machine_id === null
       ? null
-      : (db.query("SELECT name FROM machines WHERE id = ?").get(row.machine_id) as { name: string } | null);
+      : (db.query("SELECT name, last_seen_at FROM machines WHERE id = ?").get(row.machine_id) as {
+          name: string;
+          last_seen_at: string | null;
+        } | null);
+  const lost = row.ended_at === null && machine !== null && !seenWithin(machine.last_seen_at, now, offlineAfterMs);
   return {
-    state: row.ended_at === null ? "running" : row.failed ? "failed" : "ended",
+    state: row.ended_at !== null ? (row.failed ? "failed" : "ended") : lost ? "lost" : "running",
     sessionId: row.session_id,
     worktree: row.worktree,
     startedAt: row.started_at,
     endedAt: row.ended_at,
+    lostSince: lost ? (machine!.last_seen_at ?? row.started_at) : null,
     note: row.note,
     command: `cd '${row.worktree.replaceAll("'", `'\\''`)}' && opencode --session ${row.session_id}`,
     machine: machine?.name ?? SERVER_MACHINE,

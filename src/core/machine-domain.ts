@@ -25,3 +25,8 @@ export const SERVER_MACHINE = "server";
 /** Names that mean the server machine itself (it needs no runner). */
 export const RESERVED_MACHINE_NAMES = [SERVER_MACHINE];
 export const MAX_MACHINE_NAME = 40;
+
+/** Was a เครื่อง last seen recently enough to count as connected? The one rule for "ต่ออยู่" and for a run being `lost`. */
+export function seenWithin(lastSeenAt: string | null, now: Date, offlineAfterMs: number): boolean {
+  return lastSeenAt !== null && now.getTime() - Date.parse(lastSeenAt) <= offlineAfterMs;
+}
