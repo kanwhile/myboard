@@ -44,6 +44,12 @@ export function openTodos(code: string): InboxRequest[] {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/** Open todos of one ระบบ, blocking first (the ระบบ page's "รอคุณในระบบนี้" box). */
+export function projectTodos(code: string): InboxRequest[] {
+  const open = state.requests.filter((r) => r.status === "open" && r.project === code);
+  return [...open.filter((r) => r.blocking), ...open.filter((r) => !r.blocking)];
+}
+
 /* ===== Data ===== */
 
 

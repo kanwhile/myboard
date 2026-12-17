@@ -12,19 +12,19 @@ import {
   type TicketStatus,
 } from "../src/core/domain.ts";
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
-import { agentViews, initAgents, onAgentChange, projectAgents, renderActivityEntry, renderProjectAgents, resyncAgents } from "./agents.ts";
+import { agentViews, initAgents, onAgentChange, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
-import { initMachines, onMachineChange, renderRunTargets, resyncMachines } from "./machines.ts";
+import { initMachines, onMachineChange, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
   inboxViews,
   initInbox,
   onInboxChange,
   openTodos,
-  renderProjectTodos,
   resyncInbox,
 } from "./inbox.ts";
-import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
+import { initNotes, notesViews, onNoteChange, resyncNotes } from "./notes.ts";
+import { COLUMNS, renderProjectView, showAllDone, type ProjectTab } from "./project.ts";
 import { initSystems, systemsViews } from "./systems.ts";
 import { attentionViews, initAttention } from "./attention.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
@@ -39,7 +39,6 @@ import { api, apiText, codeTag, esc, healthTone, projectHref, refProject, shortD
 
 /* ===== State ===== */
 
-type ProjectTab = "tickets" | "timeline" | "notes" | "agents";
 type ProjectPage = {
   code: string;
   project?: Project;
@@ -202,10 +201,6 @@ function renderPage() {
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
 }
 
-function progressBar(p: Project, label: string) {
-  return `<wa-progress-bar value="${p.tickets.progress}" label="${esc(label)}" class="bar tone-${healthTone(p.health)}"></wa-progress-bar>`;
-}
-
 /** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
 function options(values: readonly string[], label: (v: string) => string = (v) => v) {
   return values.map((v) => `<wa-option value="${optionValue(v)}">${esc(label(v))}</wa-option>`).join("");
@@ -221,14 +216,6 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
   unclear: "รอคุณตัดสิน",
   done: "เสร็จ",
 };
-
-/** Board columns; dropping a Ticket on a column sets the column's status. */
-const COLUMNS: { status: TicketStatus; shows: TicketStatus[] }[] = [
-  { status: "queued", shows: ["queued"] },
-  { status: "in-progress", shows: ["in-progress", "unclear"] },
-  { status: "in-review", shows: ["in-review"] },
-  { status: "done", shows: ["done"] },
-];
 
 async function loadProjectPage(code: string, live = false) {
   try {
@@ -253,190 +240,16 @@ async function loadProjectPage(code: string, live = false) {
 
 function renderProjectPage(code: string): string {
   const page = state.page;
-  const back = `<a class="back-link" href="#/overview">← Command Center</a>`;
+  const back = `<a class="back-link" href="#/overview">← ระบบทั้งหมด</a>`;
   if (!page || page.code !== code || (!page.project && !page.error)) {
     return `${back}<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลด ${esc(code)}…</p></div>`;
   }
   if (!page.project) {
     return `${back}<div class="panel empty"><h2>เปิดระบบ ${esc(code)} ไม่ได้</h2><p class="muted">${esc(page.error ?? "")}</p></div>`;
   }
-  const p = page.project;
-  return `
-    <div class="project-page">
-      ${back}
-      ${renderProjectHead(p)}
-      ${renderPlanBars(p.code)}
-      <div class="project-layout">
-        <wa-tab-group class="min-w-0 page-tabs" active="${page.tab}" aria-label="ส่วนของหน้าระบบ" without-scroll-controls>
-          <wa-tab slot="nav" panel="tickets">Tickets<span class="muted count">${page.tickets.length}</span></wa-tab>
-          <wa-tab slot="nav" panel="timeline">ไทม์ไลน์<span class="muted count">${page.activity.length}</span></wa-tab>
-          <wa-tab slot="nav" panel="notes">โน้ต<span class="muted count">${projectNotes(p.code).length}</span></wa-tab>
-          <wa-tab slot="nav" panel="agents">Agent<span class="muted count">${projectAgents(p.code, page.tickets).length}</span></wa-tab>
-          <wa-tab-panel name="tickets">${renderTicketBoard(page.tickets)}</wa-tab-panel>
-          <wa-tab-panel name="timeline">${renderTimeline(page.activity)}</wa-tab-panel>
-          <wa-tab-panel name="notes">${renderProjectNotes(p.code)}</wa-tab-panel>
-          <wa-tab-panel name="agents">${renderProjectAgents(p.code, page.tickets)}</wa-tab-panel>
-        </wa-tab-group>
-        <aside class="side">${renderSide(p, page.tickets)}</aside>
-      </div>
-    </div>`;
+  return renderProjectView({ project: page.project, tickets: page.tickets, activity: page.activity, tab: page.tab, openRef: ticketRoute() });
 }
 
-function renderTimeline(activity: ActivityEntry[]) {
-  return `
-    <div class="panel feed">
-      ${
-        activity
-          // Only the owner's own lines can be kept as a note (not an Agent's, git's, or a wake log).
-          .map((e) => renderActivityEntry(e, e.actor === "me" && !e.agent ? liftButton("activity", e.id) : ""))
-          .join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'
-      }
-      <form class="inline-add timeline-note" data-add-note>
-        <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
-      </form>
-    </div>`;
-}
-
-function renderProjectHead(p: Project) {
-  const t = p.tickets;
-  return `
-    <header class="project-head">
-      <div class="project-title">
-        <div class="title-row">
-          <h2>${esc(p.name)}</h2>
-          <wa-select size="s" class="inline-select sr-label" label="เฟส" data-project-field="phase" value="${optionValue(p.phase)}">
-            ${options(PHASES)}
-          </wa-select>
-          <wa-select size="s" class="inline-select sr-label tone-${healthTone(p.health)}" label="สุขภาพงาน" data-project-field="health" value="${optionValue(p.health)}">
-            ${options(HEALTHS)}
-          </wa-select>
-        </div>
-        ${p.category ? `<div class="muted">${esc(p.category)}</div>` : ""}
-        <div class="meta">
-          ${codeTag(p.code)}
-          ${p.links.repo ? `<span><wa-icon name="folder"></wa-icon> <code>${esc(p.links.repo)}</code></span>` : ""}
-          <span><wa-icon name="calendar"></wa-icon> กำหนดส่ง ${shortDate(p.targetDate)}</span>
-          <span class="${p.stale ? "stale-text" : ""}"><wa-icon name="clock"></wa-icon> ${updatedLabel(p.daysSinceUpdate)}</span>
-          ${p.stack.map((s) => `<wa-tag size="xs" appearance="outlined">${esc(s)}</wa-tag>`).join("")}
-        </div>
-      </div>
-      <div class="project-progress">
-        <div class="progress-head"><span class="muted">ความคืบหน้า</span><b class="big">${t.progress}%</b></div>
-        ${progressBar(p, "ความคืบหน้า")}
-        <div class="muted small">${t.done}/${t.total} Tickets เสร็จ${t.draft ? ` · <span class="draft-text">+${t.draft} draft</span>` : ""}</div>
-      </div>
-    </header>`;
-}
-
-function renderTicketBoard(tickets: Ticket[]) {
-  const drafts = tickets.filter((t) => t.status === "draft");
-  return `
-    <div class="ticket-board">
-      ${COLUMNS.map((col) => {
-        const list = col.shows.flatMap((s) => tickets.filter((t) => t.status === s));
-        return `
-          <section class="ticket-col" data-drop-status="${col.status}" aria-label="${STATUS_LABEL[col.status]}">
-            <h3><span class="dot status-${col.status}"></span>${STATUS_LABEL[col.status]} <span class="muted">${list.length}</span></h3>
-            <div class="ticket-list">${list.map(renderTicketCard).join("")}</div>
-            ${
-              col.status === "queued"
-                ? `<form class="inline-add" data-add-ticket>
-                     <wa-input name="title" size="s" class="sr-label dashed" label="เพิ่ม Ticket" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" autocomplete="off"></wa-input>
-                   </form>
-                   ${drafts.length ? `<div class="draft-list"><div class="draft-text small">Draft รอตรวจ ${drafts.length}</div>${drafts.map((t) => `<div class="draft-item">${renderTicketCard(t)}${draftApproveButton(t)}</div>`).join("")}</div>` : ""}`
-                : ""
-            }
-          </section>`;
-      }).join("")}
-    </div>`;
-}
-
-function renderTicketCard(t: Ticket) {
-  const acDone = t.ac.filter((a) => a.done).length;
-  const waiting = t.blocked && t.status !== "done";
-  return `
-    <article class="ticket-card ${waiting ? "is-blocked" : ""} ${t.ref === ticketRoute() ? "is-active" : ""}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0" role="button" aria-label="${esc(`${t.ref} ${t.title}`)}">
-      ${t.status === "unclear" || t.status === "draft" ? pill(statusTone(t.status), STATUS_LABEL[t.status]) : ""}
-      ${t.quotaStop ? pill("warning", "หยุดเพราะโควตา", { icon: "gauge" }) : ""}
-      <div class="ticket-title ${t.status === "done" ? "is-done" : ""}">${esc(t.title)}</div>
-      <div class="ticket-meta">
-        <span class="mono"><b>${esc(t.ref)}</b></span>
-        ${pill(priorityTone(t.priority), t.priority)}
-        ${t.ac.length ? `<span class="muted">AC ${acDone}/${t.ac.length}</span>` : ""}
-        ${waiting ? `<span class="muted" title="รอ ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> ${esc(t.blockedBy.join(", "))}</span>` : ""}
-        <span class="spacer"></span>
-        ${t.by ? `<span class="muted">${esc(t.by)}</span>` : ""}
-      </div>
-      ${t.pr ? `<div class="ticket-meta">${prPill(t.pr)}</div>` : ""}
-      ${t.status === "in-progress" ? stepBar(t) : ""}
-      ${t.run && (t.status === "in-progress" || t.status === "queued") ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
-    </article>`;
-}
-
-function renderSide(p: Project, tickets: Ticket[]) {
-  const phaseIdx = PHASES.indexOf(p.phase);
-  const running = tickets.filter((t) => t.status === "in-progress");
-  const inReview = tickets.filter((t) => t.status === "in-review");
-  const merged = tickets.filter((t) => t.pr?.state === "MERGED").length;
-  return `
-    ${renderProjectTodos(p.code)}
-    ${
-      p.blocker
-        ? `<wa-callout variant="danger" class="side-box side-error">
-             <h3>ติดปัญหา</h3>
-             <div>${esc(p.blocker)}</div>
-             <wa-button size="s" appearance="outlined" data-clear-blocker><wa-icon slot="start" name="check"></wa-icon>แก้แล้ว</wa-button>
-           </wa-callout>`
-        : ""
-    }
-    <section class="side-box">
-      <wa-textarea class="side-label" label="ขั้นถัดไป" size="s" rows="2" resize="auto" appearance="filled" data-next-focus
-        hint="Agent อ่านค่านี้ตอนเริ่มงาน" value="${esc(p.nextFocus)}"></wa-textarea>
-    </section>
-    <section class="side-box">
-      <h3>Milestones</h3>
-      ${PHASES.map((ph, i) => {
-        const done = i < phaseIdx;
-        const current = i === phaseIdx;
-        return `<wa-button appearance="plain" size="s" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}" ${current ? 'aria-current="step"' : ""}>
-                  <span class="box" slot="start" aria-hidden="true">${done ? '<wa-icon name="check"></wa-icon>' : ""}</span>${esc(ph)}
-                </wa-button>`;
-      }).join("")}
-    </section>
-    <section class="side-box">
-      <h3>Git</h3>
-      <dl class="git">
-        <dt>Repo</dt><dd>${p.links.repo ? `<code>${esc(p.links.repo)}</code>` : "—"}</dd>
-        <dt>กำลังทำ</dt><dd>${running.length ? running.map(gitWork).join("") : "—"}</dd>
-        <dt>รอรีวิว PR</dt><dd>${inReview.length ? inReview.map(gitWork).join("") : "0"}</dd>
-        <dt>Merged</dt><dd>${merged}</dd>
-        <dt title="เครื่องที่ปุ่ม “รัน” ส่งงานของระบบนี้ไปได้">รันได้ที่</dt><dd>${renderRunTargets(p)}</dd>
-      </dl>
-      <wa-input class="side-label" label="path ของ repo ในเครื่อง server" size="s" data-repo-path value="${esc(p.repoPath)}"
-        placeholder="~/Sites/inv-pos" hint="เครื่องอื่นตั้งที่เครื่องนั้นด้วย devboard runner repo add ${esc(p.code)} &lt;path&gt;" autocomplete="off" spellcheck="false"></wa-input>
-    </section>`;
-}
-
-/** One Ticket's branch, worktree and PR in the Git box. */
-function gitWork(t: Ticket): string {
-  return `<div class="git-work">
-    <div class="git-work-head"><span class="mono"><b>${esc(t.ref)}</b></span>${prPill(t.pr)}</div>
-    ${t.branch ? `<div><code>${esc(t.branch)}</code></div>` : ""}
-    ${t.worktree ? `<div class="muted small">${esc(t.worktree)}</div>` : ""}
-  </div>`;
-}
-
-function statusTone(s: TicketStatus): Tone {
-  if (s === "done") return "success";
-  if (s === "unclear") return "warning";
-  if (s === "draft") return "draft";
-  if (s === "queued") return "neutral";
-  return "brand";
-}
-
-function priorityTone(p: string): Tone {
-  return p === "P1" ? "danger" : p === "P2" ? "warning" : "neutral";
-}
 
 async function patchProject(patch: Partial<Project>, message: string) {
   const page = state.page;
@@ -478,7 +291,31 @@ mainView.addEventListener("click", (e) => {
     const health = state.page?.project?.health === "Blocked" ? { health: "On Track" as Health } : {};
     return void patchProject({ blocker: "", ...health }, "เคลียร์ Blocker แล้ว");
   }
+  if (target.closest("[data-set-blocker]")) {
+    e.preventDefault();
+    return void askBlocker();
+  }
+  if (target.closest("[data-show-done]") && state.page) {
+    showAllDone(state.page.code);
+    return renderPage();
+  }
+  if (target.closest("[data-ticket-add-focus]") && state.page) {
+    // ＋ Ticket: the add box at the foot of the ต้องทำ lane, on the Tickets tab.
+    state.page.tab = "tickets";
+    renderPage();
+    return focusLater("[data-add-ticket] wa-input");
+  }
 });
+
+async function askBlocker() {
+  const current = state.page?.project?.blocker ?? "";
+  const text = await ask("Blocker ของระบบนี้", {
+    confirmLabel: "บันทึก",
+    input: { label: "อะไรขวางอยู่", placeholder: current || "เช่น รอ API key จากธนาคาร" },
+  });
+  if (text === null || text === current) return;
+  await patchProject({ blocker: text }, "บันทึก Blocker แล้ว");
+}
 
 mainView.addEventListener("wa-tab-show", (e) => {
   const name = (e as CustomEvent<{ name: string }>).detail.name as ProjectTab;
@@ -490,6 +327,12 @@ mainView.addEventListener("keydown", (e) => {
   if (ticket && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
     openTicket(ticket.dataset.ref!);
+  }
+  // Enter in the band's Next Focus saves it (the textarea only grows to fit).
+  const focusLine = (e.target as HTMLElement).closest?.<HTMLElement>(".band-focus");
+  if (e.key === "Enter" && focusLine) {
+    e.preventDefault();
+    focusLine.blur();
   }
 });
 
