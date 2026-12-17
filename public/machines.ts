@@ -105,6 +105,7 @@ export function machineCounts(): { total: number; connected: number } {
 
 /** Sub-tab เครื่อง of Agents: one card per machine, like the Agent cards. */
 export function renderMachines(): string {
+  // The add tile is a raw <button>: a dashed card in the grid (icon, title, hint); wa-button is a pill.
   return `
     ${state.error ? `<wa-callout variant="danger" size="s">${esc(state.error)}</wa-callout>` : ""}
     <div class="agent-grid">

@@ -120,7 +120,7 @@ function renderKanban(code: string, tickets: Ticket[], agents: Agent[], openRef:
             <div class="lane-list">
               ${shown.map(card).join("")}
               ${col.status === "queued" ? drafts.map((t) => `<div class="draft-item">${card(t)}${draftApproveButton(t)}</div>`).join("") : ""}
-              ${more > 0 ? `<button type="button" class="lane-more" data-show-done>+ อีก ${more} ใบ</button>` : ""}
+              ${more > 0 ? `<wa-button size="s" appearance="plain" class="lane-more" data-show-done>+ อีก ${more} ใบ</wa-button>` : ""}
             </div>
             ${
               col.status === "queued"
@@ -286,6 +286,7 @@ function renderSidebar(p: Project): string {
   // Blocking first (an Agent is stopped on it), each part oldest first.
   const open = openTodos(p.code);
   const todos = [...open.filter((r) => r.blocking), ...open.filter((r) => !r.blocking)];
+  // Raw <button>/<a> rows, not wa-button: a pill plus a title that truncates, a row layout the kit has no component for.
   const waiting = [
     ...plans.map(
       (plan) =>
@@ -302,6 +303,7 @@ function renderSidebar(p: Project): string {
       <ol class="ms">
         ${PHASES.map((ph, i) => {
           const state = i < phaseIdx ? "is-past" : i === phaseIdx ? "is-current" : "";
+          // A raw <button>: a stepper row (dot + เฟส); the kit has no stepper and wa-button is a pill.
           return `<li><button type="button" class="ms-step ${state}" data-set-phase="${esc(ph)}" ${i === phaseIdx ? 'aria-current="step"' : ""} title="ตั้งเฟสเป็น ${esc(ph)}"><i aria-hidden="true"></i>${esc(ph)}</button></li>`;
         }).join("")}
       </ol>

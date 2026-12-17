@@ -419,6 +419,7 @@ function fileButtons(path: string): string {
 /* ----- Side bar ----- */
 
 function sideList(order: Sheet[], front: string | null): string {
+  // A raw <button> per row: a list row (dot, title, small caption); the kit has no list-item component.
   const rows = order
     .map(
       (s) => `
