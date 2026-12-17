@@ -119,6 +119,22 @@ function sh(cmd: string[]): boolean {
   return Bun.spawnSync(cmd, { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
 }
 
+/** Pid of the launchd job, or null when launchd has no live process for it. */
+function launchdPid(): number | null {
+  const proc = Bun.spawnSync(["launchctl", "print", `${domain()}/${LAUNCHD_LABEL}`], { stderr: "ignore" });
+  const pid = proc.stdout.toString().match(/^\tpid = (\d+)$/m)?.[1];
+  return pid ? Number(pid) : null;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 export function isRegistered(manager: ServiceManager): boolean {
   if (manager === "launchd") return sh(["launchctl", "print", `${domain()}/${LAUNCHD_LABEL}`]);
   if (manager === "systemd") return sh(["systemctl", "--user", "is-enabled", "--quiet", SYSTEMD_UNIT]);
@@ -147,8 +163,10 @@ export function unregister(paths: Paths, manager: ServiceManager) {
 export function startBoard(paths: Paths, config: Config) {
   mkdirSync(dirname(paths.logFile), { recursive: true });
   if (config.service === "launchd") {
-    if (isRegistered("launchd")) sh(["launchctl", "kickstart", `${domain()}/${LAUNCHD_LABEL}`]);
-    else if (!sh(["launchctl", "bootstrap", domain(), paths.serviceFile])) throw new Error("launchctl bootstrap failed");
+    if (isRegistered("launchd")) {
+      const kicked = sh(["launchctl", "kickstart", `${domain()}/${LAUNCHD_LABEL}`]);
+      if (!kicked && launchdPid() === null) throw new Error("launchctl kickstart failed");
+    } else if (!sh(["launchctl", "bootstrap", domain(), paths.serviceFile])) throw new Error("launchctl bootstrap failed");
     return;
   }
   if (config.service === "systemd") {
@@ -164,14 +182,21 @@ export function startBoard(paths: Paths, config: Config) {
   child.unref();
 }
 
-/** Stop this install's board; only ever signals the pid our own board reports. */
+/**
+ * Stop this install's board; only ever signals the pid our own board reports.
+ * Waits for the process to exit, not just for its port to close: launchd
+ * ignores a `kickstart` while the old process is still shutting down.
+ */
 export async function stopBoard(paths: Paths, config: Config) {
+  const pid = (await ourHealth(paths, config.port))?.pid;
   if (config.service === "launchd") sh(["launchctl", "kill", "SIGTERM", `${domain()}/${LAUNCHD_LABEL}`]);
   else if (config.service === "systemd") sh(["systemctl", "--user", "stop", SYSTEMD_UNIT]);
-  else {
-    const health = await ourHealth(paths, config.port);
-    if (health) process.kill(health.pid, "SIGTERM");
-  }
-  const gone = await waitFor(async () => ((await ourHealth(paths, config.port)) ? null : true));
+  else if (pid) process.kill(pid, "SIGTERM");
+  const gone = await waitFor(async () => {
+    if (await ourHealth(paths, config.port)) return null;
+    if (pid && isAlive(pid)) return null;
+    if (config.service === "launchd" && launchdPid() !== null) return null;
+    return true;
+  });
   if (!gone) throw new Error("board did not stop in time");
 }
