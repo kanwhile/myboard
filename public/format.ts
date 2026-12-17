@@ -1,4 +1,4 @@
-import type { Health, Phase } from "../src/core/domain.ts";
+import type { Health, Phase, TicketStatus } from "../src/core/domain.ts";
 import type { Tone } from "./kit.ts";
 
 /** Small helpers shared by every view of the page: escaping, display formats, the API call. */
@@ -46,6 +46,29 @@ export function refProject(ref: string) {
 /** A Ticket's own page, under its ระบบ. */
 export function ticketHref(code: string, ref: string) {
   return `${projectHref(code)}/${encodeURIComponent(ref)}`;
+}
+
+/* ===== Ticket status (shared by the ระบบ page's Kanban and the Ticket drawer) ===== */
+
+export const STATUS_LABEL: Record<TicketStatus, string> = {
+  draft: "Draft",
+  queued: "ต้องทำ",
+  "in-progress": "กำลังทำ",
+  "in-review": "รอรีวิว PR",
+  unclear: "รอคุณตัดสิน",
+  done: "เสร็จ",
+};
+
+export function statusTone(s: TicketStatus): Tone {
+  if (s === "done") return "success";
+  if (s === "unclear") return "warning";
+  if (s === "draft") return "draft";
+  if (s === "queued") return "neutral";
+  return "brand";
+}
+
+export function priorityTone(p: string): Tone {
+  return p === "P1" ? "danger" : p === "P2" ? "warning" : "neutral";
 }
 
 /* ===== API: the page only talks to the REST adapter ===== */

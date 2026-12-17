@@ -269,56 +269,98 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .git dt { color: var(--muted-foreground); }
 .git dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
-/* หน้า Ticket */
-/* #/p/<code>/<ref>: the ระบบ page stays underneath, the Ticket opens in a drawer on the right */
-.ticket-drawer { --size: clamp(520px, 44vw, 760px); --spacing: 0; }
+/* ===== Ticket drawer (drawer.ts): right edge, full height, the page dimmed behind ===== */
+.ticket-drawer {
+  --size: min(580px, 100vw); --spacing: 0;
+  --backdrop-color: color-mix(in srgb, var(--ink) 20%, transparent); --backdrop-filter: blur(2px);
+}
+.ticket-drawer::part(dialog) { background: var(--paper); box-shadow: var(--shadow-modal); }
 .ticket-drawer::part(body) { padding: 0; }
-.ticket-card.is-active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
-.tp-bar {
-  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px;
-  min-height: 56px; padding: 10px 12px 10px 24px; background: var(--card); border-bottom: 1px solid var(--border);
-}
-.tp-crumb { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; }
-.tp-crumb a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
-.tp-crumb a:hover { color: var(--foreground); }
-.tp-crumb > :last-child { color: var(--foreground); }
-.tp-body { padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
-.tp-head { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.tp-title { width: 100%; --wa-form-control-border-color: transparent; --wa-form-control-background-color: transparent; }
-.tp-title::part(textarea) { font-size: 24px; font-weight: 700; line-height: 1.3; padding-inline: 0; }
-.tp-title:hover, .tp-title:focus-within { --wa-form-control-border-color: var(--border); }
+.ticket-drawer::part(footer) { padding: 0; border-top: 1px solid var(--line-2); background: var(--paper); }
+.ticket-card.is-active { border-color: var(--ink); box-shadow: var(--shadow-float); }
 
-/* Properties: icon · label · value rows */
-.tp-props { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.tp-prop { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; min-height: 36px; }
-.tp-prop dt { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: 13px; }
-.tp-prop dd { margin: 0; min-width: 0; font-size: 13px; }
-.tp-control { --wa-form-control-border-color: transparent; --wa-form-control-background-color: transparent; }
-.tp-control:hover, .tp-control:focus-within { --wa-form-control-border-color: var(--border); }
-.tp-static { padding-inline: 12px; }
+.dw-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 2px;
+  padding: 10px 12px 10px 20px; background: var(--paper); border-bottom: 1px solid var(--line-2);
+}
+.dw-crumb { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; color: var(--ink-3); white-space: nowrap; overflow: hidden; }
+.dw-crumb a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.dw-crumb a:hover { color: var(--foreground); }
+.dw-crumb b { color: var(--ink-2); font-weight: 500; }
+.dw-body { padding: 24px 28px 32px; display: flex; flex-direction: column; gap: 24px; }
+
+.dw-title { display: flex; flex-direction: column; gap: 10px; }
+.dw-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dw-status { width: auto; --wa-form-control-background-color: var(--paper); }
+.dw-status::part(display-input) { field-sizing: content; min-width: 4em; font-weight: 500; }
+.dw-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.dw-status.st-in-progress .dot { background: var(--sun); }
+.dw-status.st-in-review .dot { background: var(--blue); }
+.dw-status.st-unclear .dot { background: var(--coral); }
+.dw-status.st-done .dot { background: var(--mint); }
+.dw-status.st-draft .dot { background: var(--lilac); }
+.dw-title-input { width: 100%; --wa-form-control-border-color: transparent; --wa-form-control-background-color: transparent; }
+.dw-title-input::part(textarea) { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; padding-inline: 0; }
+.dw-title-input:hover, .dw-title-input:focus-within { --wa-form-control-border-color: var(--border); }
+
+/* Properties and the run's key / value list */
+.dw-props, .dw-kv { margin: 0; display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 14px; align-items: center; font-size: 13.5px; }
+.dw-props dt, .dw-kv dt { color: var(--ink-3); }
+.dw-props dd, .dw-kv dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dw-kv { padding: 14px 16px; border-radius: 14px; background: var(--canvas); }
+.dw-control { flex: 1; min-width: 0; --wa-form-control-border-color: transparent; --wa-form-control-background-color: transparent; }
+.dw-control:hover, .dw-control:focus-within { --wa-form-control-border-color: var(--border); }
+.dw-narrow { flex: 0 0 96px; }
+.dw-wrap { word-break: break-all; }
+.dw-last { font-family: var(--font-serif); font-size: 15px; }
+
+.dw-sec { display: flex; flex-direction: column; gap: 10px; }
+.dw-sec h4, .detail-head h4 {
+  margin: 0; display: flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3);
+}
+.dw-sec h4 wa-tag { text-transform: none; letter-spacing: 0; }
+.dw-count { font-weight: 400; letter-spacing: 0; color: var(--ink-3); }
+.dw-hint { margin: 0; font-size: 13px; color: var(--ink-2); }
+.dw-prose { font-family: var(--font-serif); font-size: 16px; line-height: 1.65; }
+
+/* The things that keep a Ticket stuck, and links out of it */
+.dw-alert, .dw-link {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px;
+  font-size: 13.5px; color: var(--foreground); text-decoration: none;
+}
+.dw-alert.is-todo, .dw-alert.is-review { background: var(--coral-soft); }
+.dw-alert > span:not(.dw-alert-go), .dw-link-text { flex: 1; min-width: 0; }
+.dw-alert-go { color: var(--primary); white-space: nowrap; }
+.dw-link.is-note { background: var(--mint-soft); cursor: pointer; }
+.dw-link.is-pr { background: var(--canvas); border: 1px solid var(--line); flex-wrap: wrap; }
+.dw-checks { gap: 8px; font-size: 14px; }
+.dw-checks wa-checkbox.is-done::part(label) { color: var(--ink-3); text-decoration: line-through; }
+
+.dw-hist { list-style: none; margin: 0 0 0 9px; padding: 0; border-left: 2px solid var(--line-2); font-size: 13px; }
+.dw-hist li { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 0 6px 16px; }
+.dw-hist li::before {
+  content: ""; position: absolute; left: -6px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--paper); border: 2px solid var(--line);
+}
+.dw-hist li.is-done::before { background: var(--mint); border-color: var(--mint); }
+.dw-hist time { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+
+/* Footer: a note to the Agent, the next step, the keys */
+.dw-foot { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
+.dw-message { display: flex; align-items: flex-start; gap: 8px; }
+.dw-message wa-input { flex: 1; }
+.dw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dw-actions .spacer { flex: 1; }
+.dw-machine { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.dw-machine-select { width: 220px; }
+.dw-why { flex: 1 1 200px; }
+.dw-why a, .dw-go { color: var(--primary); }
+.dw-keys { text-align: right; }
+.dw-keys kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--canvas); }
+.dw-log { max-height: 60vh; overflow: auto; }
+
 .tp-label { display: inline-flex; align-items: center; gap: 8px; }
-
-/* The panel's main action: run it, or copy the command to run it yourself. */
-.run-action {
-  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px;
-  border: 2px solid var(--primary); border-radius: var(--radius-cards); background: var(--background);
-}
-.run-action.is-blocked { border-color: var(--warning); }
-.run-button::part(base) { font-size: 16px; font-weight: 600; }
-.run-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.run-main .run-button { flex: 1 1 200px; }
-.run-hint a { color: inherit; }
-
-/* AC as a checklist of rows, with progress */
-.tp-tabs::part(body) { padding-top: 16px; }
-.tab-count { margin-left: 6px; padding: 0 6px; border-radius: var(--radius-pills); background: var(--ghost); color: var(--muted-foreground); font-size: 12px; }
-.ac-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.ac-head .field-label { margin: 0; }
-.ac-progress { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-.ac-progress wa-progress-ring { --size: 20px; --track-width: 3px; --indicator-width: 3px; }
-.ac-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-buttons); background: var(--card); }
-.ac-row.is-done::part(label) { color: var(--muted-foreground); text-decoration: line-through; }
-.tp-tabs .ac-list { gap: 8px; margin-bottom: 10px; }
 .ticket-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .title-input::part(input) { font-size: 16px; font-weight: 600; }
 .code-input::part(input) { font-family: var(--wa-font-family-code); text-transform: uppercase; }
