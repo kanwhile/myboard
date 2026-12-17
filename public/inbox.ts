@@ -3,7 +3,6 @@ import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
 import { ask, pill } from "./kit.ts";
 import { api, esc } from "./format.ts";
-import { liftButton } from "./notes.ts";
 
 /**
  * รอคุณ (Inbox) and Attention Needed, plus the bits other views embed:
@@ -27,12 +26,19 @@ const state = {
   summary: { open: 0, blocking: 0, byProject: {} } as Summary,
   attention: [] as AttentionItem[],
   error: "",
-  adding: false,
 };
 
 let ctx: InboxContext;
 
-export const inboxViews = [{ id: "inbox", label: "รอคุณ", render: renderInbox, badge: () => state.summary.open }];
+/* The รอคุณ page itself is the pile in pile.ts; it reads these. */
+export const inboxRequests = () => state.requests;
+export const inboxError = () => state.error;
+
+/** Run after every refetch (the pile checks whether its front sheet was closed elsewhere). */
+const refreshed: (() => void)[] = [];
+export function onInboxRefreshed(fn: () => void) {
+  refreshed.push(fn);
+}
 
 /* ต้องโฟกัส (attention.ts) and the ระบบ card (system-card.ts) read these. */
 export const attentionItems = () => state.attention;
@@ -67,6 +73,7 @@ async function refresh(live = false) {
   } catch (err) {
     state.error = err instanceof Error ? err.message : String(err);
   }
+  for (const fn of refreshed) fn();
   if (live) ctx.liveRender();
   else ctx.render();
 }
@@ -107,53 +114,6 @@ export function renderProjectTodos(code: string): string {
       <h3 class="todo-box-title"><wa-icon name="bell"></wa-icon> รอคุณ ${open.length}</h3>
       ${open.map(todoRow).join("")}
     </section>`;
-}
-
-/* ===== รอคุณ page ===== */
-
-function renderInbox(): string {
-  if (state.error) return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
-  const open = state.requests.filter((r) => r.status === "open");
-  const blocking = open.filter((r) => r.blocking);
-  const rest = open.filter((r) => !r.blocking);
-  const done = state.requests.filter((r) => r.status === "done");
-  const box = (list: InboxRequest[]) => `<div class="panel todo-list">${list.map(todoRow).join("")}</div>`;
-  return `
-    <div class="stack">
-      <div class="feed-bar">
-        <p class="muted small">Todo ที่ Agent ฝากไว้ ไปกรอก key / ล็อกอิน / อนุมัติเองที่ปลายทาง แล้วกลับมาติ๊ก — บอร์ดไม่รับรหัสหรือ key เลย</p>
-        <wa-button size="s" appearance="outlined" data-inbox-add><wa-icon slot="start" name="plus"></wa-icon>เพิ่ม todo เอง</wa-button>
-      </div>
-      ${state.adding ? renderAddForm() : ""}
-      ${!open.length ? `<div class="panel empty-sm success-text">ไม่มีอะไรรอคุณ — Agent ทำงานต่อได้หมดแล้ว</div>` : ""}
-      ${blocking.length ? `<section class="stack-sm"><h3 class="group-title waiting-text"><wa-icon name="pause"></wa-icon> Agent หยุดรออยู่ · ${blocking.length}</h3>${box(blocking)}</section>` : ""}
-      ${rest.length ? `<section class="stack-sm"><h3 class="group-title muted">ทำเมื่อสะดวก · ${rest.length}</h3>${box(rest)}</section>` : ""}
-      <section class="stack-sm">
-        <h3 class="group-title muted">ทำแล้ว · ${done.length}</h3>
-        <div class="panel todo-list">
-          ${done.map(doneRow).join("") || `<div class="empty-sm muted">ยังไม่มี</div>`}
-        </div>
-      </section>
-    </div>`;
-}
-
-function renderAddForm(): string {
-  const options = ctx
-    .projects()
-    .map((p) => `<wa-option value="${esc(p.code)}">${esc(p.code)} · ${esc(p.name)}</wa-option>`)
-    .join("");
-  return `
-    <form class="panel section form" data-inbox-form="add">
-      <div class="grid-3">
-        <wa-input class="span-2" name="title" label="ต้องทำอะไร" required maxlength="200" placeholder="เช่น โทรหาธนาคารเรื่อง sandbox"></wa-input>
-        <wa-select name="project" label="ระบบ" value="${NONE}"><wa-option value="${NONE}">— ไม่ผูกระบบ —</wa-option>${options}</wa-select>
-      </div>
-      <wa-input name="detail" label="รายละเอียด" maxlength="2000"></wa-input>
-      <div class="agent-actions">
-        <wa-button size="s" type="submit" variant="brand" appearance="filled">เพิ่ม todo</wa-button>
-        <wa-button size="s" appearance="outlined" data-inbox-add>ยกเลิก</wa-button>
-      </div>
-    </form>`;
 }
 
 function todoRow(r: InboxRequest): string {
@@ -239,18 +199,6 @@ function openFile(path: string): string {
   return `${copy} <wa-button size="xs" appearance="outlined" href="vscode://file${esc(encodeURI(path))}">เปิดไฟล์</wa-button>`;
 }
 
-function doneRow(r: InboxRequest): string {
-  return `
-    <div class="todo done">
-      <span class="success-text"><wa-icon name="check" label="เสร็จแล้ว"></wa-icon></span>
-      <div class="todo-body">
-        <div><span class="todo-title strike">${esc(r.title)}</span> <span class="muted">→ ${esc(r.answer ?? "")}</span></div>
-        <div class="todo-meta muted">${r.agent ? esc(r.agent.name) : "คุณ"}${r.project ? " · " + esc(r.project) : ""} · ${r.resolvedAt ? ago(r.resolvedAt) : ""}</div>
-      </div>
-      ${r.type === "decision" ? liftButton("request", r.id) : ""}
-    </div>`;
-}
-
 /* ===== Actions ===== */
 
 async function act(path: string, body: unknown, doneToast?: string) {
@@ -267,7 +215,7 @@ async function act(path: string, body: unknown, doneToast?: string) {
 
 function onClick(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement>(
-    "[data-inbox-option],[data-inbox-changes],[data-inbox-copy],[data-inbox-add]",
+    "[data-inbox-option],[data-inbox-changes],[data-inbox-copy]",
   );
   if (!el) return;
   const d = el.dataset;
@@ -282,10 +230,6 @@ function onClick(e: MouseEvent) {
     );
   } else if (d.inboxCopy !== undefined) {
     navigator.clipboard?.writeText(d.inboxCopy).then(() => ctx.toast(`คัดลอก ${d.inboxCopy} แล้ว`));
-  } else if (d.inboxAdd !== undefined) {
-    state.adding = !state.adding;
-    ctx.render();
-    if (state.adding) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-inbox-form="add"] [name="title"]')?.focus());
   }
 }
 
@@ -304,26 +248,10 @@ async function onSubmit(e: SubmitEvent) {
   e.preventDefault();
   const data = new FormData(form);
   const text = (k: string) => String(data.get(k) ?? "").trim();
-  if (form.dataset.inboxForm === "answer") {
-    if (text("answer")) await act(`/api/requests/${form.dataset.id}/resolve`, { answer: text("answer") });
-    return;
-  }
-  if (!form.reportValidity()) return;
-  try {
-    const project = text("project");
-    await api("/api/requests", { body: { title: text("title"), detail: text("detail"), project: project && project !== NONE ? project : undefined } });
-    state.adding = false;
-    ctx.toast("เพิ่ม todo แล้ว");
-  } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
-  }
-  await refresh();
+  if (text("answer")) await act(`/api/requests/${form.dataset.id}/resolve`, { answer: text("answer") });
 }
 
 /* ===== Helpers ===== */
-
-/** `<wa-option value="">` cannot be chosen, so "no ระบบ" gets a value of its own. */
-const NONE = "__none";
 
 function ago(iso: string): string {
   const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));

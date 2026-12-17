@@ -82,3 +82,13 @@ test("the board's own UI text has no emoji (DESIGN.md: icons come from the kit)"
   const own = [...`${html}\n${bundle}`.matchAll(PICTOGRAPH)].map((m) => m[0]).filter((ch) => !kit.has(ch));
   expect([...new Set(own)]).toEqual([]);
 });
+
+test("รอคุณ is a pile of sheets with an answer for every kind of todo and for plans", async () => {
+  board = await startTestBoard();
+
+  const { bundle } = await pageBundle();
+
+  // One phrase from each answer area (spec "รอคุณ: กองกระดาษ ตอบทีละแผ่น"), the stamp, skip and the empty pile.
+  const phrases = ["ใส่ค่าที่ปลายทางแล้ว", "ส่งคำตอบ", "ล็อกอินแล้ว", "ขอแก้", "อนุมัติทั้งหมดเข้าคิว", "ทำแล้ว", "Agent รออยู่", "ข้ามไปก่อน", "ไม่มีอะไรรอคุณแล้ว", "เสร็จวันนี้"];
+  expect(phrases.filter((p) => !bundle.includes(p))).toEqual([]);
+});

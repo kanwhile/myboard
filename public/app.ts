@@ -13,7 +13,6 @@ import { connectLive, createRenderGuard } from "./live.ts";
 import { initMachines, onMachineChange, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
-  inboxViews,
   initInbox,
   onInboxChange,
   openTodos,
@@ -26,6 +25,7 @@ import { attentionViews, initAttention } from "./attention.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
 import { todayViews } from "./today.ts";
 import { initDrawer, markOpenCard, onDrawerChange, openTicket, openTicketRef, refreshDrawer, resyncDrawer, syncDrawer } from "./drawer.ts";
+import { initPile, pileViews } from "./pile.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme } from "./kit.ts";
 import { initQueue, onQueueChange, pickTicket, prPill, queueViews, resyncQueue, runStatus, stepBar } from "./queue.ts";
@@ -58,7 +58,7 @@ type View = { id: string; label: string; render: () => string; badge?: () => num
 const VIEWS: View[] = [
   ...todayViews,
   systemsViews.overview,
-  ...inboxViews,
+  ...pileViews,
   systemsViews.pipeline,
   ...attentionViews,
   systemsViews.roadmap,
@@ -547,6 +547,7 @@ onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: routeView });
 initMachines({ render, liveRender, toast, currentViewId: routeView });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
+initPile({ render, projects: () => state.projects });
 initQueue({
   render,
   liveRender,
