@@ -54,7 +54,7 @@ const ICONS: Record<string, string> = {
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   "arrow-right": '<path d="M5 12h14M12 5l7 7-7 7"/>',
-  play: '<path d="M7 4v16l13-8z" fill="currentColor"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   gauge: '<path d="M4.5 18a9 9 0 1 1 15 0M12 14l4-5"/><circle cx="12" cy="14" r="1"/>',
   link: '<path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/>',
