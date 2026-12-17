@@ -6,7 +6,7 @@ import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched } 
 import { SERVER_MACHINE, type Machine } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
-import { POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
+import { isBranchName, isSessionId, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
 
 /**
  * Board Core — "รัน" (ADR-0006, ADR-0007): start OpenCode on a Ticket.
@@ -364,11 +364,13 @@ export function createRunner(
       if (runOf(machine, jobId)) return; // said twice (its first answer got lost)
       throw gone();
     }
-    const sessionId = text(input.sessionId, "sessionId", 200);
-    // It is shown in a command to copy and sent back to that runner, which takes nothing else.
-    if (!/^ses_[A-Za-z0-9]+$/.test(sessionId)) throw new BoardError("invalid", "sessionId ไม่ถูกต้อง");
+    // Both are checked as the runner checks what the board sends it: the session is shown in a
+    // command to copy and sent back to that runner; the branch is kept on the Ticket, and a later
+    // run (here, or on any machine) hands it to git and puts it in the prompt.
+    const { sessionId, branch } = input;
+    if (!isSessionId(sessionId)) throw new BoardError("invalid", "sessionId ไม่ถูกต้อง");
+    if (!isBranchName(branch)) throw new BoardError("invalid", "ชื่อ branch ไม่ถูกต้อง");
     const worktree = text(input.worktree, "worktree", 1000);
-    const branch = text(input.branch, "branch", 300);
     clearTimeout(entry.timer);
     pending.delete(jobId);
     try {

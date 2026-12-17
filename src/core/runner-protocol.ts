@@ -1,6 +1,6 @@
 /**
  * The contract between the board and a ตัวรันประจำเครื่อง (`devboard runner`, ADR-0007).
- * Shared by both sides; keep it free of runtime dependencies.
+ * Shared by both sides (Board Core and `src/runner/`); keep it free of runtime dependencies.
  *
  * Every request to `/api/runner/*` carries
  *   Authorization: Bearer <machine token>
@@ -61,6 +61,21 @@ export type RunnerJob = {
   /** Session of the Ticket's latest run on this same machine, to continue it; the runner knows the worktree. */
   previousSessionId: string | null;
 };
+
+/**
+ * A branch name either side will take from the other: it ends up as an argument
+ * of git commands and inside a prompt on whichever machine runs the Ticket next.
+ * So: starts with a letter or digit (never an option), only `A-Z a-z 0-9 . _ / -`,
+ * no `..`, at most 200 characters.
+ */
+export function isBranchName(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) && !value.includes("..");
+}
+
+/** An OpenCode session id either side will take from the other (it goes into a command line). */
+export function isSessionId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 200 && /^ses_[A-Za-z0-9]+$/.test(value);
+}
 
 /** How long the board holds a poll with no job. */
 export const POLL_HOLD_MS = 25_000;

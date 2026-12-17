@@ -438,6 +438,24 @@ describe("what a runner may and may not do", () => {
     expect((await a.report("no-such-job", "ended", { failed: false, note: "" })).status).toBe(404);
   });
 
+  test("a start naming a branch that is not a plain branch name is refused, and nothing of it is kept", async () => {
+    await setup();
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const waiting = run("POS-1");
+    const job = await a.poll();
+
+    // The board later hands the Ticket's branch to git and to a prompt, here and on other machines.
+    for (const branch of ["-x", "--upload-pack=touch /tmp/x", "task/../../etc", "task/pos 1", "task/pos-1;id", "t".repeat(201)]) {
+      const res = await a.report(job.id, "started", { ...started, branch });
+      expect([branch, res.status]).toEqual([branch, 400]);
+    }
+    expect((await ticket("POS-1")).run).toBeNull();
+
+    expect((await a.report(job.id, "started", { ...started, branch: "slice/7-scan.v2" })).status).toBe(200);
+    expect((await (await waiting).json()).ticket).toMatchObject({ branch: "slice/7-scan.v2", status: "in-progress" });
+  });
+
   test("a job nobody reported on in time is cancelled: a runner that asks later gets nothing", async () => {
     await setup({ run: { startTimeoutMs: 200 } });
     const a = await rawMachine("macbook");

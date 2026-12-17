@@ -4,7 +4,7 @@ import { clip } from "../core/domain.ts";
 import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched, type RunJob } from "../core/launcher.ts";
 import { callBoard } from "./client.ts";
 import { readRunnerConfig, type RunnerConfig } from "./config.ts";
-import type { RunnerJob } from "../core/runner-protocol.ts";
+import { isBranchName, isSessionId, type RunnerJob } from "../core/runner-protocol.ts";
 import { repoPaths } from "./repos.ts";
 import { pendingRuns, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
 
@@ -31,8 +31,6 @@ export type JobContext = {
 
 const CODE = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
 const REF = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d+$/;
-const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
-const SESSION = /^ses_[A-Za-z0-9]+$/;
 
 /** The job, if it is one this runner will act on; a string says what is wrong with it. */
 export function checkJob(value: unknown): RunnerJob | string {
@@ -42,12 +40,8 @@ export function checkJob(value: unknown): RunnerJob | string {
   if (typeof v.project !== "string" || !CODE.test(v.project)) return "รหัสระบบไม่ถูกต้อง";
   if (typeof v.ref !== "string" || v.ref.length > 80 || !REF.test(v.ref)) return "ref ของ Ticket ไม่ถูกต้อง";
   if (typeof v.title !== "string") return "ชื่อ Ticket ไม่ถูกต้อง";
-  if (v.branch !== null && (typeof v.branch !== "string" || v.branch.length > 200 || !BRANCH.test(v.branch) || v.branch.includes(".."))) {
-    return "ชื่อ branch ไม่ถูกต้อง";
-  }
-  if (v.previousSessionId !== null && (typeof v.previousSessionId !== "string" || !SESSION.test(v.previousSessionId))) {
-    return "session เดิมไม่ถูกต้อง";
-  }
+  if (v.branch !== null && !isBranchName(v.branch)) return "ชื่อ branch ไม่ถูกต้อง";
+  if (v.previousSessionId !== null && !isSessionId(v.previousSessionId)) return "session เดิมไม่ถูกต้อง";
   let pr: RunnerJob["pr"] = null;
   if (v.pr !== null) {
     const p = v.pr;
