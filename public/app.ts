@@ -26,10 +26,10 @@ import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu
 import { initToday, onTodayChange, resyncToday, todayViews } from "./today.ts";
 import { initDrawer, markOpenCard, onDrawerChange, openTicket, openTicketRef, refreshDrawer, resyncDrawer, syncDrawer } from "./drawer.ts";
 import { initPile, pileViews } from "./pile.ts";
-import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
-import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme } from "./kit.ts";
-import { initQueue, onQueueChange, pickTicket, prPill, queueViews, resyncQueue, runStatus, stepBar } from "./queue.ts";
-import { STATUS_LABEL, api, codeTag, esc, healthTone, priorityTone, refProject, shortDate, statusTone, updatedLabel } from "./format.ts";
+import { initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
+import { ask, choiceChips, countBadge, fromOptionValue, optionValue, toast, toggleTheme } from "./kit.ts";
+import { initQueue, onQueueChange, pickTicket, queueViews, resyncQueue } from "./queue.ts";
+import { STATUS_LABEL, api, esc, refProject } from "./format.ts";
 
 
 
@@ -179,11 +179,6 @@ function renderPage() {
   renderNav();
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
   markOpenCard();
-}
-
-/** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
-function options(values: readonly string[], label: (v: string) => string = (v) => v) {
-  return values.map((v) => `<wa-option value="${optionValue(v)}">${esc(label(v))}</wa-option>`).join("");
 }
 
 /* ===== หน้าระบบ (#/p/<code>) ===== */
@@ -424,8 +419,8 @@ const dialog = $<Dialog>("addDialog");
 const form = $<HTMLFormElement>("addForm");
 const formError = $("addError");
 
-$("phaseSelect").innerHTML = options(PHASES);
-$("healthSelect").innerHTML = options(HEALTHS);
+$("phaseChoice").innerHTML = choiceChips(PHASES.map((p) => ({ value: optionValue(p), label: p })));
+$("healthChoice").innerHTML = choiceChips(HEALTHS.map((h) => ({ value: optionValue(h), label: h })));
 
 function openAdd() {
   form.reset();

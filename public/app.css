@@ -613,14 +613,35 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .plan-bar-revising { display: inline-flex; align-items: center; gap: 4px; }
 .plan-bar-revising wa-spinner { font-size: 11px; }
 .plan-bar-btn::part(base) { background: var(--plan-bar-btn-bg); color: var(--plan-bar-btn-fg); border-color: transparent; }
-.plan-head { display: flex; align-items: center; gap: 8px; }
-.plan-list { display: flex; flex-direction: column; gap: 10px; }
-.plan-draft { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-buttons); background: var(--background); }
-.plan-draft-top { display: flex; align-items: center; gap: 8px; }
+/* ตรวจแผน dialog (redesign ticket 11): lilac head, numbered drafts, a sticky bar to approve or send back */
+#planDialog::part(body) { padding-top: 0; }
+#planDialog::part(footer) { padding: 0; }
+.plan-dialog { display: flex; flex-direction: column; gap: 16px; }
+.plan-sheet-head { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; border-radius: var(--radius-cards); background: var(--lilac-soft); }
+.plan-sheet-head .grow { flex: 1; }
+.plan-sheet-head h2 { font-size: 26px; letter-spacing: -0.02em; line-height: 1.25; }
+.plan-sheet-note { font-family: var(--font-serif); font-size: 16px; color: var(--ink-2); }
+.plan-sheet-feedback { padding: 10px 14px; border-radius: 12px; background: var(--paper); font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plan-sheet-feedback .serif { font-family: var(--font-serif); }
+.plan-list { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--radius-cards); background: var(--paper); }
+.plan-empty { padding: 20px; }
+.plan-draft { display: grid; grid-template-columns: auto 26px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--line-2); }
+.plan-draft:last-child { border-bottom: 0; }
+.plan-draft-pick { margin-top: 3px; }
+.plan-draft-num { width: 26px; height: 26px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.plan-draft-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.plan-draft-main h4 { margin: 2px 0 0; font-size: 15px; font-weight: 600; }
+.plan-draft-detail { margin: 0; font-family: var(--font-serif); color: var(--ink-2); font-size: 15px; }
+.plan-draft-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.plan-draft-tools { display: flex; gap: 2px; }
+.plan-draft-edit { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--canvas); }
+.plan-draft-top { display: flex; align-items: flex-end; gap: 8px; }
 .plan-draft-top .grow { flex: 1; min-width: 0; }
-.plan-priority { width: 80px; }
+.plan-priority { width: 96px; }
 .plan-draft-grid { display: grid; grid-template-columns: 1fr 200px; gap: 8px; }
 @media (max-width: 640px) { .plan-draft-grid { grid-template-columns: 1fr; } }
+.plan-sticky { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; padding: 14px 18px; border-top: 1px solid var(--line-2); background: var(--paper); }
+.plan-sticky .grow { flex: 1; min-width: 220px; }
 .draft-item { display: flex; flex-direction: column; gap: 4px; }
 .draft-approve { align-self: flex-start; }
 
@@ -1102,3 +1123,19 @@ a.today-agent:hover { border-color: var(--ink-3); }
 @media (max-width: 720px) {
   .today-todos, .today-agents { grid-template-columns: 1fr; }
 }
+
+/* ===== Dialogs (redesign ticket 11): a small hint over the title, choice chips, a hint at the footer's start ===== */
+.dlg-title { display: flex; flex-direction: column; gap: 2px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.dlg-hint { font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink-3); }
+.dlg-hint kbd { font-size: 10.5px; }
+.dlg-foot-hint { margin-inline-end: auto; align-self: center; }
+wa-dialog::part(footer) { align-items: center; }
+
+/* Choice chips: a wa-radio-group of pills, the picked one filled with ink */
+wa-radio-group.choice::part(form-control-input) { gap: 6px; }
+wa-radio-group.choice wa-radio {
+  margin: 0; min-height: 30px; padding: 0 12px; gap: 4px; font-size: 13px;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink);
+}
+wa-radio-group.choice wa-radio:hover { border-color: var(--ink-3); }
+wa-radio-group.choice wa-radio:state(checked) { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }

@@ -12,7 +12,7 @@ import {
   type NoteWrite,
 } from "../src/core/note-domain.ts";
 import { codeTag, api, esc, projectHref, refProject, ticketHref } from "./format.ts";
-import { ask, avatar, type Tone, fromOptionValue, hl, optionValue, pageHead, pill } from "./kit.ts";
+import { ask, avatar, choiceChips, type Tone, fromOptionValue, hl, optionValue, pageHead, pill } from "./kit.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 /**
@@ -449,36 +449,6 @@ function renderReader(n: Note): string {
     </aside>`;
 }
 
-/* ===== Note row (the list and the ระบบ tab) ===== */
-
-function noteRow(n: Note, opts: { showProject: boolean }): string {
-  const k = NOTE_KIND_LABELS[n.kind];
-  return `
-    <article class="note-row ${n.archivedAt ? "is-archived" : ""}" data-note-open="${n.id}" tabindex="0" role="button" aria-label="${esc(`${k.label}: ${n.title}`)}">
-      <div class="note-head">
-        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
-        ${n.pinned ? `<span title="ปักหมุด"><wa-icon name="thumbtack" label="ปักหมุด"></wa-icon></span>` : ""}
-        <span class="note-title">${esc(n.title)}</span>
-        ${n.unreviewed ? `${pill("warning", "ยังไม่ตรวจ")}<wa-button size="xs" appearance="outlined" data-note-review="${n.id}"><wa-icon slot="start" name="check"></wa-icon>ตรวจแล้ว</wa-button>` : ""}
-        ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
-      </div>
-      ${n.body ? `<div class="note-snippet muted">${esc(snippet(n.body))}</div>` : ""}
-      ${noteMeta(n, opts.showProject)}
-    </article>`;
-}
-
-function noteMeta(n: Note, showProject: boolean): string {
-  return `
-    <div class="note-meta muted small">
-      ${showProject && n.project ? codeTag(n.project) : ""}
-      ${n.ticket ? `<span class="mono">${esc(n.ticket)}</span>` : ""}
-      ${n.tags.map((t) => `<wa-tag size="xs" appearance="outlined">#${esc(t)}</wa-tag>`).join("")}
-      <span>${n.agent ? `<wa-icon name="robot"></wa-icon> ${esc(n.agent.name)}` : "คุณ"}</span>·
-      <span title="${esc(new Date(n.updatedAt).toLocaleString("th-TH"))}">${ago(n.updatedAt)}</span>
-      ${n.visibility === "owner-only" ? `· <span title="Agent มองไม่เห็นโน้ตนี้"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</span>` : ""}
-    </div>`;
-}
-
 function kindTone(kind: NoteKind): Tone {
   // Spec colours: decision lilac · lesson mint · idea sun · reference sky.
   return kind === "decision" ? "draft" : kind === "lesson" ? "success" : kind === "idea" ? "warning" : kind === "reference" ? "sky" : "neutral";
@@ -509,23 +479,6 @@ function ago(iso: string): string {
 /** Notes of a ระบบ, pinned on top (the API's order). */
 export function projectNotes(code: string): Note[] {
   return state.all.filter((n) => n.project === code);
-}
-
-export function renderProjectNotes(code: string): string {
-  const list = projectNotes(code);
-  return `
-    <div class="stack-sm">
-      <div class="feed-bar">
-        <span class="muted small">ความรู้ของระบบนี้ · ปักหมุดอยู่บน · Agent เห็นโน้ตที่ไม่ได้ตั้งเป็น "เฉพาะคุณ"</span>
-        <span class="note-tab-actions">
-          <a class="link small" href="#/notes?project=${encodeURIComponent(code)}">ดูในคลังโน้ต ›</a>
-          <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
-        </span>
-      </div>
-      <div class="panel note-list">
-        ${list.map((n) => noteRow(n, { showProject: false })).join("") || `<div class="empty-sm muted">ยังไม่มีโน้ตของระบบนี้ — กด N เพื่อจด</div>`}
-      </div>
-    </div>`;
 }
 
 /* ===== Note dialog: read · write · quick capture ===== */
@@ -717,29 +670,35 @@ function renderForm(n: Note | null): string {
   const project = n ? (n.project ?? "") : d.project;
   const visibility: NoteVisibility = n?.visibility ?? defaultVisibility(kind);
   return `
+    <div slot="label" class="dlg-title"><span class="dlg-hint">${n ? "แก้โน้ตในคลัง" : "จดเร็วจากทุกหน้า · กด <kbd>N</kbd>"}</span>${n ? "แก้โน้ต" : "จดโน้ต"}</div>
     <form class="form" id="noteForm" novalidate>
-      <wa-input label="ชื่อ" data-nf="title" ${n ? "" : "autofocus"} required maxlength="200" value="${esc(n?.title ?? "")}" placeholder="เช่น ทำไมเลือก SQLite แทน Postgres"></wa-input>
-      <wa-textarea label="เนื้อหา (markdown)" data-nf="body" rows="6" resize="auto" value="${esc(n?.body ?? "")}"
+      <wa-radio-group label="ชนิด" data-nf="kind" class="choice" orientation="horizontal" value="${kind}">
+        ${choiceChips(NOTE_KINDS.map((k) => ({ value: k, label: NOTE_KIND_LABELS[k].label, icon: NOTE_KIND_LABELS[k].icon })))}
+      </wa-radio-group>
+      <wa-input label="หัวข้อ" data-nf="title" ${n ? "" : "autofocus"} required maxlength="200" value="${esc(n?.title ?? "")}" placeholder="เช่น ทำไมเลือก SQLite แทน Postgres"></wa-input>
+      <wa-textarea label="เนื้อหา (Markdown ได้)" data-nf="body" rows="6" resize="auto" value="${esc(n?.body ?? "")}"
         placeholder="เขียนเป็น markdown ได้ ใส่ลิงก์ได้"></wa-textarea>
-      <div class="grid-3">
-        <wa-select label="ชนิด" data-nf="kind" value="${kind}">
-          ${NOTE_KINDS.map((k) => `<wa-option value="${k}"><wa-icon slot="start" name="${NOTE_KIND_LABELS[k].icon}"></wa-icon>${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
-        </wa-select>
-        <wa-select label="ระบบ" data-nf="project" value="${project ? optionValue(project) : NONE}">
+      <div class="grid-2">
+        <wa-select label="ผูกระบบ" data-nf="project" value="${project ? optionValue(project) : NONE}">
           <wa-option value="${NONE}">— ไม่ผูกระบบ —</wa-option>
           ${projectOptions(project)}
         </wa-select>
-        <wa-input label="Ticket (ถ้ามี)" data-nf="ticket" class="code-input" value="${esc(n?.ticket ?? d.ticket)}" placeholder="เช่น PAY-GW-6"></wa-input>
+        <wa-radio-group label="ใครเห็นได้" data-nf="visibility" class="choice" orientation="horizontal" value="${visibility}"
+          hint="Agent ไม่เห็นโน้ต เฉพาะคุณ ไม่ว่าทางไหน">
+          ${choiceChips([
+            { value: "agents", label: "Agent เห็นได้" },
+            { value: "owner-only", label: "เฉพาะคุณ", icon: "lock" },
+          ])}
+        </wa-radio-group>
       </div>
-      <wa-input label="tag (คั่นด้วยจุลภาค)" data-nf="tags" value="${esc((n?.tags ?? []).join(", "))}" placeholder="เช่น sqlite, deploy"></wa-input>
-      <wa-radio-group label="ใครเห็นได้" data-nf="visibility" orientation="horizontal" value="${visibility}"
-        hint="ชนิดทั่วไปเริ่มที่ เฉพาะคุณ · Agent ไม่เห็นโน้ต เฉพาะคุณ ไม่ว่าทางไหน">
-        <wa-radio appearance="button" value="agents">Agent เห็นได้</wa-radio>
-        <wa-radio appearance="button" value="owner-only"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</wa-radio>
-      </wa-radio-group>
+      <div class="grid-2">
+        <wa-input label="Ticket (ถ้ามี)" data-nf="ticket" class="code-input" value="${esc(n?.ticket ?? d.ticket)}" placeholder="เช่น PAY-GW-6"></wa-input>
+        <wa-input label="tag (คั่นด้วยจุลภาค)" data-nf="tags" value="${esc((n?.tags ?? []).join(", "))}" placeholder="เช่น sqlite, deploy"></wa-input>
+      </div>
       ${dialogState.error ? `<wa-callout variant="danger" size="small" role="alert">${esc(dialogState.error)}</wa-callout>` : ""}
-      <p class="muted small">บอร์ดไม่รับความลับ — ถ้าเนื้อหาดูเหมือน key / token / รหัสผ่าน จะเตือนหลังบันทึก · <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> บันทึก</p>
+      <p class="muted small">บอร์ดไม่รับความลับ ถ้าเนื้อหาดูเหมือน key / token / รหัสผ่าน จะเตือนหลังบันทึก</p>
     </form>
+    <span slot="footer" class="dlg-foot-hint muted small"><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> บันทึก</span>
     <wa-button slot="footer" appearance="outlined" ${n ? "data-note-cancel-edit" : 'data-dialog="close"'}>ยกเลิก</wa-button>
     <wa-button slot="footer" variant="brand" type="submit" form="noteForm" data-note-save>${n ? "บันทึก" : "จดโน้ต"}</wa-button>`;
 }

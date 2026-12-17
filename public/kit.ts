@@ -315,6 +315,24 @@ export function avatar(who: AvatarWho, opts: { size?: "s" | "m" | "l"; name?: st
 export const optionValue = (value: string) => encodeURIComponent(value);
 export const fromOptionValue = (value: string) => decodeURIComponent(value);
 
+/* ===== Choice chips ===== */
+
+export type Choice = { value: string; label: string; icon?: string };
+
+/**
+ * The options of a `<wa-radio-group class="choice">`: one pill per option,
+ * the picked one in ink (DESIGN.md "ชิปเลือก"). The group keeps its usual
+ * `value` and `change` event, so forms read it like any other control.
+ */
+export function choiceChips(choices: Choice[]): string {
+  return choices
+    .map(
+      (c) =>
+        `<wa-radio appearance="button" value="${esc(c.value)}">${c.icon ? `<wa-icon name="${esc(c.icon)}"></wa-icon> ` : ""}${esc(c.label)}</wa-radio>`,
+    )
+    .join("");
+}
+
 /* ===== Toast ===== */
 
 type ToastVariant = "neutral" | "success" | "warning" | "danger" | "brand";
