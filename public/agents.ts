@@ -11,7 +11,7 @@ import type { Project, Ticket } from "../src/core/domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
-import { ask, pill, type Tone } from "./kit.ts";
+import { ask, avatar as kitAvatar, pill, type Tone } from "./kit.ts";
 import { ago, api, esc, snippet } from "./format.ts";
 import { renderMachines } from "./machines.ts";
 
@@ -33,13 +33,14 @@ export type AgentsContext = {
 
 type Tool = { name: string; group: string; description: string; readOnly: boolean };
 
-const KINDS: Record<AgentKind, { label: string; icon: string; color: string }> = {
-  "claude-code": { label: "Claude Code", icon: "asterisk", color: "#d97757" },
-  opencode: { label: "OpenCode", icon: "code", color: "#3f3f46" },
-  codex: { label: "Codex", icon: "terminal", color: "#10a37f" },
-  openbot: { label: "OpenBot", icon: "robot", color: "#0075de" },
-  cursor: { label: "Cursor", icon: "arrow-pointer", color: "#52525b" },
-  custom: { label: "REST / อื่น ๆ", icon: "plug", color: "#8b8b94" },
+/** Labels per kind; the avatar colours live in kit.ts `avatar`. */
+const KINDS: Record<AgentKind, { label: string }> = {
+  "claude-code": { label: "Claude Code" },
+  opencode: { label: "OpenCode" },
+  codex: { label: "Codex" },
+  openbot: { label: "OpenBot" },
+  cursor: { label: "Cursor" },
+  custom: { label: "REST / อื่น ๆ" },
 };
 
 const ROLES: Record<AgentRole, string> = { planner: "วางแผน", implementer: "ลงมือทำ" };
@@ -78,7 +79,12 @@ let ctx: AgentsContext;
 export const agentViews = [
   { id: "activity", label: "ความเคลื่อนไหว", render: renderActivity },
   { id: "agents", label: "Agents", render: renderAgents },
+  { id: "agents/machines", label: "เครื่อง", render: renderMachinesView },
+  { id: "agents/connect", label: "เชื่อมต่อ Agent", render: renderConnectView },
 ];
+
+/** The Agents menu's views (`agents`, `agents/machines`, `agents/connect`) and the Activity feed. */
+const isAgentsView = (view: string) => view === "agents" || view.startsWith("agents/") || view === "activity";
 
 /* ===== Data ===== */
 
@@ -102,7 +108,7 @@ async function loadActivity() {
 /** Refresh what the visible view needs, then re-render (`live`: through the render guard). */
 async function refresh(live: boolean | Event = false) {
   const view = ctx.currentViewId();
-  if (view !== "agents" && view !== "activity" && view !== "project") return;
+  if (!isAgentsView(view) && view !== "project") return;
   try {
     await loadAgents();
     if (view === "activity") await loadActivity();
@@ -159,7 +165,7 @@ export function onAgentChange(change: PublishedChange) {
     state.activity = [entry, ...state.activity].slice(0, 200);
   } else return;
   const view = ctx.currentViewId();
-  if (view === "agents" || view === "activity" || (view === "project" && change.type !== "activity.added")) ctx.liveRender();
+  if (isAgentsView(view) || (view === "project" && change.type !== "activity.added")) ctx.liveRender();
 }
 
 /** After a reconnect: changes may have been missed, refetch. */
@@ -176,11 +182,27 @@ function renderAgents(): string {
     <div class="stack">
       <div class="grid-cards">
         ${cards}
-        <wa-button class="connect-tile" appearance="outlined" data-agent-connect>
-          <wa-icon slot="start" name="bolt"></wa-icon>เชื่อมต่อ Agent ใหม่
-        </wa-button>
+        ${connectTile()}
       </div>
-      ${renderMachines()}
+    </div>`;
+}
+
+const connectTile = () => `
+  <wa-button class="connect-tile" appearance="outlined" data-agent-connect>
+    <wa-icon slot="start" name="bolt"></wa-icon>เชื่อมต่อ Agent ใหม่
+  </wa-button>`;
+
+/** Sub-tab เครื่อง: the machines registered to take runs (ADR-0007). */
+function renderMachinesView(): string {
+  return `<div class="stack">${renderMachines()}</div>`;
+}
+
+/** Sub-tab เชื่อมต่อ Agent: start the connect steps, and what a connected Agent can call. */
+function renderConnectView(): string {
+  if (state.error) return errorPanel();
+  return `
+    <div class="stack">
+      <div class="grid-cards">${connectTile()}</div>
       <section class="panel section">
         <h2 class="section-title">MCP Tools ที่ Agent ใช้ได้</h2>
         <p class="muted small">Endpoint <code>${esc(mcpUrl())}</code> · Streamable HTTP · ส่ง <code>Authorization: Bearer &lt;token&gt;</code></p>
@@ -205,7 +227,7 @@ function renderAgentCard(a: Agent): string {
   return `
     <article class="agent-card">
       <div class="agent-head">
-        ${avatar(a.kind)}
+        ${avatar(a.kind, a.name)}
         <div class="agent-name">
           <h3>${esc(a.name)} ${roleTag(ROLES[a.role])}</h3>
           <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""}</div>
@@ -248,7 +270,7 @@ export function projectAgents(code: string, tickets: Ticket[]): Agent[] {
 export function renderProjectAgents(code: string, tickets: Ticket[]): string {
   const agents = projectAgents(code, tickets);
   if (!agents.length) {
-    return `<div class="panel empty-sm muted">ยังไม่มี Agent ทำงานกับระบบนี้ · <a href="#/agents">เชื่อมต่อ Agent</a></div>`;
+    return `<div class="panel empty-sm muted">ยังไม่มี Agent ทำงานกับระบบนี้ · <a href="#/agents/connect">เชื่อมต่อ Agent</a></div>`;
   }
   return `<div class="panel feed">${agents
     .map((a) => {
@@ -256,7 +278,7 @@ export function renderProjectAgents(code: string, tickets: Ticket[]): string {
       const cards = tickets.filter((t) => t.by === a.name && (t.status === "in-progress" || t.status === "in-review"));
       return `
       <div class="feed-item project-agent">
-        ${avatar(a.kind)}
+        ${avatar(a.kind, a.name)}
         <div class="feed-body">
           <div><b>${esc(a.name)}</b> ${roleTag(ROLES[a.role])} ${pill(s.tone, s.label, { dot: true })}</div>
           <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
@@ -302,7 +324,7 @@ export function renderActivityEntry(e: ActivityEntry, action = ""): string {
         ? "Git"
         : "ฉัน";
   const icon =
-    e.actor === "agent" && e.agent ? avatar(e.agent.kind) : `<span class="av av-plain"><wa-icon name="${e.actor === "git" ? "code-branch" : "user"}"></wa-icon></span>`;
+    e.actor === "agent" && e.agent ? avatar(e.agent.kind, e.agent.name) : kitAvatar(e.actor === "git" ? "git" : "me");
   return `
     <div class="feed-item">
       ${icon}
@@ -621,9 +643,8 @@ function defaultRole(kind: AgentKind): AgentRole {
   return kind === "openbot" ? "planner" : "implementer";
 }
 
-function avatar(kind: AgentKind) {
-  const k = KINDS[kind];
-  return `<span class="av" style="background:${k.color}" title="${esc(k.label)}"><wa-icon name="${k.icon}"></wa-icon></span>`;
+function avatar(kind: AgentKind, name?: string) {
+  return kitAvatar(kind, { name });
 }
 
 function roleTag(label: string) {

@@ -1,7 +1,5 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import {
-  PICK_STEP_LABELS,
-  PICK_STEPS,
   prNeedsFix,
   type PrState,
   type Project,
@@ -10,7 +8,7 @@ import {
   type Ticket,
   type TicketPr,
 } from "../src/core/domain.ts";
-import { ask, pill, toast, type Tone } from "./kit.ts";
+import { ask, pill, stepBar, toast, type Tone } from "./kit.ts";
 import { ApiError, api, esc, ticketHref } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
@@ -288,28 +286,8 @@ function onClick(e: MouseEvent) {
 
 /* ===== Pieces other views embed ===== */
 
-/** pick-task's step bar for a running Ticket. */
-/**
- * pick-task's steps as a segmented bar (spec story 25: worktree → TDD → … → CI):
- * steps before the current one are done, the current one is lit, the rest wait.
- * A quota stop marks the current step as stopped instead of running.
- */
-export function stepBar(t: Ticket): string {
-  const total = PICK_STEPS.length;
-  const current = t.step ? PICK_STEPS.indexOf(t.step) : -1;
-  const segments = PICK_STEPS.map((step, i) => {
-    const state = i < current ? "done" : i === current ? (t.quotaStop ? "stopped" : "current") : "pending";
-    const word = { done: "เสร็จแล้ว", current: "กำลังทำ", stopped: "หยุดเพราะโควตา", pending: "ยังไม่ถึง" }[state];
-    return `<li class="seg is-${state}" title="${esc(`${PICK_STEP_LABELS[step]} — ${word}`)}"${state === "current" || state === "stopped" ? ' aria-current="step"' : ""}><span class="sr-only">${esc(`${PICK_STEP_LABELS[step]}: ${word}`)}</span></li>`;
-  }).join("");
-  const caption = t.step
-    ? `${t.quotaStop ? '<wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา ที่' : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
-    : "ยังไม่มี Agent รายงานว่าเริ่มทำ";
-  return `<div class="step-bar">
-    <ol class="step-segs" aria-label="ขั้นตอน pick-task ของ ${esc(t.ref)}">${segments}</ol>
-    <div class="muted small">${caption}</div>
-  </div>`;
-}
+/** pick-task's step bar now lives in the kit (shared by คิว, Agents, วันนี้ and the Ticket drawer). */
+export { stepBar };
 
 const PR_TONE: Record<PrState, Tone> = { OPEN: "brand", DIRTY: "danger", CHANGES_REQUESTED: "warning", MERGED: "success" };
 
