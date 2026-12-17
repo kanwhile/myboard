@@ -67,7 +67,7 @@ legend, .field-label { padding: 0; margin-bottom: 6px; color: var(--muted-foregr
 .menu-count:empty { display: none; }
 .menu-count wa-badge { font-size: 11px; padding: 0 6px; line-height: 18px; min-height: 18px; }
 .menu-count wa-badge[variant="neutral"] { background-color: var(--line); color: var(--ink-2); }
-.menu-count wa-badge[variant="danger"] { background-color: var(--coral); color: #ffffff; }
+.menu-count wa-badge[variant="danger"] { background-color: var(--coral); color: var(--on-accent); }
 
 /* Sub-tabs of a menu (ระบบ, Agents): pills, the current one on paper */
 .subnav { --indicator-color: transparent; --track-color: transparent; --track-width: 0px; }
@@ -158,10 +158,10 @@ wa-progress-bar.bar { --track-height: 8px; --track-color: var(--subtle); }
 .band h1 { font-size: 38px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; overflow-wrap: anywhere; }
 .band-focus {
   --wa-form-control-border-color: transparent; --wa-form-control-background-color: transparent;
-  --wa-form-control-value-color: var(--on-accent); --wa-form-control-placeholder-color: rgb(31 27 22 / 0.55);
+  --wa-form-control-value-color: var(--on-accent); --wa-form-control-placeholder-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
 }
 .band-focus::part(textarea) { font-family: var(--font-serif); font-size: 17px; line-height: 1.45; padding-inline: 0; color: var(--on-accent); }
-.band-focus:hover, .band-focus:focus-within { --wa-form-control-border-color: rgb(31 27 22 / 0.25); }
+.band-focus:hover, .band-focus:focus-within { --wa-form-control-border-color: color-mix(in srgb, var(--on-accent) 25%, transparent); }
 .band-focus:hover::part(textarea), .band-focus:focus-within::part(textarea) { padding-inline: 10px; }
 .band-blocker { background: rgb(255 255 255 / 0.5); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
 .band-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -531,7 +531,7 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .queue-cmd-hint { opacity: 0.75; font-size: 13px; }
 .queue-cmd code { font-family: var(--wa-font-family-code); font-size: 13px; }
 .queue-cmd-run { align-self: flex-start; }
-.queue-cmd-run::part(base) { background: var(--sun); border-color: var(--sun); color: #1f1b16; }
+.queue-cmd-run::part(base) { background: var(--sun); border-color: var(--sun); color: var(--on-accent); }
 .queue-kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; font-size: 13px; }
 .queue-kv dt { color: var(--ink-3); }
 .queue-kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
@@ -1029,9 +1029,8 @@ button.pile-row:hover { background: var(--canvas); }
 .today-kind { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; display: flex; gap: 8px; align-items: center; color: var(--ink-2); }
 .today-from { margin-top: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .today-go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; padding: 3px 11px; border-radius: 9999px; background: var(--paper); color: var(--ink); white-space: nowrap; }
-.today-todo.is-coral { background: var(--coral); border-color: transparent; color: #2a0f06; }
-.today-todo.is-coral .today-kind, .today-todo.is-coral .today-from { color: #2a0f06; }
-.today-todo.is-coral .today-go { background: #fffdf9; color: #1f1b16; }
+.today-todo.is-coral { background: var(--coral); border-color: transparent; color: var(--on-accent); }
+.today-todo.is-coral .today-kind, .today-todo.is-coral .today-from { color: var(--on-accent); }
 .today-todo.is-lilac { background: var(--lilac-soft); border-color: transparent; }
 .today-todo.is-lilac .today-kind { color: var(--lilac-ink); }
 .today-todo.is-sun { background: var(--sun-soft); border-color: transparent; }
