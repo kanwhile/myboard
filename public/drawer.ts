@@ -308,7 +308,7 @@ function options(values: readonly string[], label: (v: string) => string = (v) =
 }
 
 /** The Agent kind a ผู้ทำ name points at, for its avatar. */
-function kindOf(by: string): AgentKind {
+export function kindOf(by: string): AgentKind {
   const s = by.toLowerCase();
   if (s.includes("opencode")) return "opencode";
   if (s.includes("claude")) return "claude-code";

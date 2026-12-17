@@ -8,7 +8,8 @@ import {
   type Ticket,
   type TicketPr,
 } from "../src/core/domain.ts";
-import { ask, pill, stepBar, toast, type Tone } from "./kit.ts";
+import { ask, avatar, hl, meaningPill, pageHead, pill, stepBar, toast, type Tone } from "./kit.ts";
+import { kindOf } from "./drawer.ts";
 import { ApiError, api, esc, ticketHref } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
@@ -30,6 +31,8 @@ export type QueueContext = {
 const state = {
   view: null as QueueView | null,
   error: "",
+  /** The side bar's "วันนี้": Tickets that moved to done / in-review today. Null until counted. */
+  today: null as { done: number; reviewed: number } | null,
 };
 
 let ctx: QueueContext;
@@ -48,13 +51,28 @@ export const queueViews = [
 
 async function refresh(live = false) {
   try {
-    state.view = await api<QueueView>("/api/queue");
+    const [view, today] = await Promise.all([api<QueueView>("/api/queue"), countToday().catch(() => null)]);
+    state.view = view;
+    state.today = today;
     state.error = "";
   } catch (err) {
     state.error = err instanceof Error ? err.message : String(err);
   }
   if (live) ctx.liveRender();
   else ctx.render();
+}
+
+/** Tickets of every ระบบ that moved to done / in-review since midnight, from their history. */
+async function countToday(): Promise<{ done: number; reviewed: number }> {
+  const { projects } = await api<{ projects: Project[] }>("/api/projects");
+  const lists = await Promise.all(
+    projects.map((p) => api<{ tickets: Ticket[] }>(`/api/projects/${encodeURIComponent(p.code)}/tickets`).then((r) => r.tickets)),
+  );
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const movedToday = (t: Ticket, to: Ticket["status"]) => t.history.some((e) => e.to === to && Date.parse(e.at) >= midnight.getTime());
+  const tickets = lists.flat();
+  return { done: tickets.filter((t) => movedToday(t, "done")).length, reviewed: tickets.filter((t) => movedToday(t, "in-review")).length };
 }
 
 export function initQueue(context: QueueContext) {
@@ -321,88 +339,154 @@ function renderQueue(): string {
   if (state.error) return `<div class="panel empty"><h2>โหลดคิวไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
   if (!state.view) return `<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลดคิว…</p></div>`;
   const { running, queued, review, quotaStopped } = state.view;
+  const head = pageHead({
+    eyebrow: `คิว · ${running.length + queued.length} Ticket`,
+    title: `Agent ทำอยู่ ${hl("mint", `${running.length} ใบ`)} และมีอีก ${hl("sun", `${queued.length} ใบ`)} รอหยิบ`,
+    lede: "Ticket ที่อนุมัติแล้วจากทุกระบบ เรียงตามลำดับที่จะหยิบ",
+    size: "m",
+  });
+  const empty = !running.length && !queued.length && !review.length && !quotaStopped.length;
+  const main = empty
+    ? `<div class="panel empty queue-empty"><h2>คิวว่าง</h2><p class="muted">ไม่มี Ticket ที่อนุมัติแล้วรอหยิบ ไม่มีงานที่กำลังรัน และไม่มี PR ค้าง — อนุมัติแผนจากกองรอคุณเพื่อเติมคิว</p></div>`
+    : `<div class="stack queue-main" data-ticket-list>
+        ${running.length ? group("กำลังรัน", running.length, running.map(runningCard).join("")) : ""}
+        ${review.length ? group("PR ค้าง", review.length, `<div class="panel queue-list">${review.map(reviewRow).join("")}</div>`) : ""}
+        ${quotaStopped.length ? group("หยุดเพราะโควตา", quotaStopped.length, `<div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>`) : ""}
+        ${group(
+          "รอหยิบ",
+          queued.length,
+          queued.length
+            ? `<div class="panel queue-list">${queued.map(queuedRow).join("")}</div>`
+            : `<div class="panel empty-sm muted">คิวว่าง — ไม่มี Ticket รอหยิบ</div>`,
+        )}
+      </div>`;
   return `
-    <div class="stack queue">
-      <div class="feed-bar">
-        <p class="muted small">Ticket ที่อนุมัติแล้วจากทุกระบบ · กด "รัน" เพื่อให้ OpenCode ทำจนเปิด PR (ทีละงานต่อระบบ)</p>
-        <wa-button size="s" appearance="outlined" data-run-queue>คำสั่ง /run-task-queue</wa-button>
+    <div class="page queue-page">
+      ${head}
+      <div class="queue-layout">
+        ${main}
+        <aside class="queue-side">${sideBar()}</aside>
       </div>
-
-      <section class="stack-sm" aria-label="กำลังทำ">
-        <h3 class="group-title muted">กำลังทำ · ${running.length}</h3>
-        ${
-          running.length
-            ? `<div class="run-grid">${running.map(runningCard).join("")}</div>`
-            : `<div class="panel empty-sm muted">ยังไม่มีงานที่ทำอยู่ — กด "รัน" ที่ Ticket ด้านล่าง</div>`
-        }
-      </section>
-
-      ${
-        quotaStopped.length
-          ? `<section class="stack-sm" aria-label="หยุดเพราะโควตา">
-        <h3 class="group-title muted"><wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา · ${quotaStopped.length}</h3>
-        <div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>
-      </section>`
-          : ""
-      }
-
-      <section class="stack-sm" aria-label="ในคิว">
-        <h3 class="group-title muted">ในคิว · ${queued.length}</h3>
-        <div class="panel queue-list">
-          ${queued.map(queuedRow).join("") || `<div class="empty-sm muted">คิวว่าง</div>`}
-        </div>
-      </section>
-
-      <section class="stack-sm" aria-label="รอรีวิว PR">
-        <h3 class="group-title muted">รอรีวิว PR · ${review.length}</h3>
-        <div class="panel queue-list">
-          ${review.map(reviewRow).join("") || `<div class="empty-sm muted">ไม่มี PR ค้าง</div>`}
-        </div>
-      </section>
     </div>`;
 }
 
-function refLink(t: Ticket): string {
-  return `<a class="mono ref-link" href="${ticketHref(t.project, t.ref)}"><b>${esc(t.ref)}</b></a>`;
+function group(title: string, count: number, inner: string): string {
+  return `<section class="stack-sm" aria-label="${esc(title)}"><h3 class="queue-group">${esc(title)} · ${count}</h3>${inner}</section>`;
+}
+
+/** The black box that hands the whole queue to an Agent, then today's numbers. */
+function sideBar(): string {
+  const today = state.today;
+  const rows: [string, string][] = today
+    ? [
+        ["เสร็จ", `${today.done} Ticket`],
+        ["ส่งรีวิว", `${today.reviewed} Ticket`],
+        ["หยุดเพราะโควตา", `${state.view?.quotaStopped.length ?? 0}`],
+      ]
+    : [];
+  return `
+    <div class="queue-cmd">
+      <b>ให้ Agent ทำคิวต่อเอง</b>
+      <span class="queue-cmd-hint">หยิบใบบนสุดที่ไม่ถูกบล็อก แล้วเปิด herdr tab ใหม่ให้ ทำทีละใบ</span>
+      <code>/run-task-queue</code>
+      <wa-button size="s" class="queue-cmd-run" data-run-queue><wa-icon slot="start" name="play"></wa-icon>รัน /run-task-queue</wa-button>
+    </div>
+    <div class="panel side-card">
+      <h4>วันนี้</h4>
+      ${
+        today
+          ? `<dl class="queue-kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
+          : `<span class="muted small">กำลังนับ…</span>`
+      }
+    </div>`;
+}
+
+/** "ทำมา 40 นาที" since the run started, or since the Ticket last moved to in-progress. */
+function workedFor(t: Ticket): string {
+  const since = t.run?.startedAt ?? [...t.history].reverse().find((e) => e.to === "in-progress")?.at;
+  if (!since) return "";
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(since)) / 60000));
+  return min < 60 ? `ทำมา ${min} นาที` : min < 60 * 24 ? `ทำมา ${Math.floor(min / 60)} ชม. ${min % 60} นาที` : `ทำมา ${Math.floor(min / 1440)} วัน`;
+}
+
+/** Where the work happens: the run's เครื่อง, else the herdr tab pick-task reported. */
+function whereRuns(t: Ticket): string {
+  if (t.run && (t.run.state === "running" || t.run.state === "lost")) return `${machineLabel(t.run.machine)} · opencode run`;
+  return t.tab;
 }
 
 function runningCard(t: Ticket): string {
-  const where = [t.by, t.tab, t.model].filter(Boolean).map(esc).join(" · ");
+  const where = whereRuns(t);
+  const time = workedFor(t);
   return `
-    <article class="panel run-card">
-      <div class="run-head">${refLink(t)}<span class="run-title">${esc(t.title)}</span></div>
-      ${where ? `<div class="muted small">${where}</div>` : ""}
-      ${stepBar(t)}
-      ${runStatus(t)}
-      <div class="run-foot muted small">
-        ${t.branch ? `<code>${esc(t.branch)}</code>` : "<span>ยังไม่รายงาน branch</span>"}
+    <article class="panel queue-session${t.run?.state === "lost" ? " is-lost" : ""}" data-open-ticket="${esc(t.ref)}" tabindex="0" aria-label="${esc(`${t.ref} ${t.title}`)}">
+      <div class="row">
+        ${t.by ? avatar(kindOf(t.by), { size: "s", name: t.by }) : ""}
+        <b>/pick-task ${esc(t.ref)}</b>
+        <span class="queue-session-title muted">${esc(t.title)}</span>
+        <span class="sp"></span>
+        ${where ? `<span class="mono small muted">${esc(where)}</span>` : ""}
+      </div>
+      <div class="row">${stepBar(t, { compact: true })}${time ? `<span class="step-caption">· ${esc(time)}</span>` : ""}</div>
+      ${t.run?.state === "running" ? "" : runStatus(t)}
+      <div class="row small muted">
+        <span>${[t.branch ? `branch <code>${esc(t.branch)}</code>` : "ยังไม่รายงาน branch", t.pr ? "" : "ยังไม่มี PR", t.run ? "รันจากบอร์ด" : ""].filter(Boolean).join(" · ")}</span>
         ${prPill(t.pr)}
+        <span class="sp"></span>
         ${runButton(t, "filled")}
       </div>
     </article>`;
 }
 
-function queuedRow(t: QueueView["queued"][number]): string {
-  const planner = t.plannedBy === "owner" ? "คุณ" : t.plannedBy;
+/** What the PR waits for, as one pill: รีวิว / ขอแก้ / conflict. */
+const NEXT_PILL: Record<ReviewNext, [Tone, string]> = {
+  "owner-review": ["warning", "รีวิว"],
+  "address-review": ["warning", "ขอแก้"],
+  "fix-conflict": ["danger", "conflict"],
+  close: ["success", "merge แล้ว"],
+  "no-pr": ["neutral", "ยังไม่มี PR"],
+};
+
+function reviewRow(t: QueueView["review"][number]): string {
+  const [tone, label] = NEXT_PILL[t.next];
   return `
-    <div class="queue-row ${t.blocked ? "is-blocked" : ""}">
-      ${pill(t.priority === "P1" ? "danger" : t.priority === "P2" ? "warning" : "neutral", t.priority)}
-      ${refLink(t)}
+    <div class="queue-row is-slim" data-open-ticket="${esc(t.ref)}" tabindex="0" title="${esc(NEXT_LABEL[t.next])}">
+      ${pill(tone, label)}
       <span class="queue-title">${esc(t.title)}</span>
-      ${t.run ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
-      <span class="muted small">วางแผนโดย ${esc(planner)}</span>
-      ${
-        t.blocked
-          ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> รอ ${esc(t.waitingOn.join(", "))}</span>`
-          : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t, "filled")}`
-      }
+      <span class="mono small muted">${esc(t.ref)}${t.pr ? ` · PR #${t.pr.number}` : ""}</span>
+      ${t.pr?.url ? `<wa-button size="s" appearance="outlined" href="${esc(t.pr.url)}" target="_blank" rel="noreferrer">เปิด PR</wa-button>` : ""}
+      ${runButton(t, "filled")}
+    </div>`;
+}
+
+/** The live run of the same ระบบ a queued Ticket waits behind (one run per ระบบ; the board says no on รัน otherwise). */
+function liveRunOf(t: Ticket): Ticket | undefined {
+  return state.view?.running.find((r) => r.project === t.project && r.ref !== t.ref && (r.run?.state === "running" || r.run?.state === "lost"));
+}
+
+function queuedRow(t: QueueView["queued"][number], i: number): string {
+  const busy = t.blocked ? undefined : liveRunOf(t);
+  const reason = t.blocked
+    ? `${meaningPill("blocked", "ถูกบล็อก", { title: `Blocked by ${t.blockedBy.join(", ")}` })}`
+    : busy
+      ? pill("neutral", `รอ ${busy.ref} จบ`, { title: "รันทีละงานต่อระบบ" })
+      : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t, "filled")}`;
+  const hint = t.blocked && t.waitingOn.length ? ` · รอ ${esc(t.waitingOn.join(", "))}` : "";
+  return `
+    <div class="queue-pos-row${t.blocked || busy ? " is-faded" : ""}" data-open-ticket="${esc(t.ref)}" tabindex="0">
+      <span class="pos">${i + 1}</span>
+      <div class="queue-pos-main">
+        <b>${esc(t.title)}</b>
+        <div class="small muted"><span class="mono">${esc(t.ref)}</span> · ${esc(t.priority)}${hint}${t.run ? ` · ${t.run.state === "failed" ? "รันไม่สำเร็จ" : "เคยรันแล้ว"}` : ""}</div>
+      </div>
+      <div class="row">${reason}</div>
     </div>`;
 }
 
 function quotaRow(t: Ticket): string {
   return `
-    <div class="queue-row">
-      ${refLink(t)}
+    <div class="queue-row is-slim" data-open-ticket="${esc(t.ref)}" tabindex="0">
+      <span class="mono small"><b>${esc(t.ref)}</b></span>
       <span class="queue-title">${esc(t.title)}</span>
       ${t.status === "in-review" ? pill("neutral", "in-review") : ""}
       <span class="muted small quota-note" title="${esc(t.quotaStop?.note ?? "")}">${esc(t.quotaStop?.note ?? "")}</span>
@@ -425,16 +509,3 @@ async function requeueTicket(ref: string) {
     toast(err instanceof Error ? err.message : String(err), "danger");
   }
 }
-
-function reviewRow(t: QueueView["review"][number]): string {
-  return `
-    <div class="queue-row">
-      ${refLink(t)}
-      <span class="queue-title">${esc(t.title)}</span>
-      ${prPill(t.pr)}
-      ${t.by ? `<span class="muted small">${esc(t.by)}</span>` : ""}
-      <span class="small ${t.next === "owner-review" ? "waiting-text" : "muted"}">${NEXT_LABEL[t.next]}</span>
-      ${runButton(t, "filled")}
-    </div>`;
-}
-
