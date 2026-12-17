@@ -90,6 +90,10 @@ export function initPlans(context: PlansContext) {
     if (e.target === dialog) state.openId = null;
   });
   dialog.addEventListener("change", onDialogChange);
+  // The dialog belongs to the page it was opened on: leaving that page (back, a link, a typed URL) closes it.
+  window.addEventListener("hashchange", () => {
+    if (dialog.open && location.hash !== openedOn) dialog.open = false;
+  });
   document.addEventListener("click", onClick);
   refresh();
 }
@@ -139,8 +143,12 @@ export function draftApproveButton(t: Ticket): string {
 
 /* ===== Review dialog ===== */
 
+/** The hash of the page the dialog was opened on. */
+let openedOn = "";
+
 function openReview(id: number) {
   state.openId = id;
+  openedOn = location.hash;
   if (!openPlan()) return;
   renderDialog();
   dialog.open = true;
