@@ -250,11 +250,11 @@ function doneRow(r: InboxRequest): string {
 
 /* ===== Actions ===== */
 
-async function act(path: string, body: unknown) {
+async function act(path: string, body: unknown, doneToast?: string) {
   try {
     const res = await api<{ request: InboxRequest; agent: { name: string } | null }>(path, { body });
     if (res.request.status === "done") {
-      ctx.toast(res.agent ? `แจ้ง ${res.agent.name} แล้ว — ทำงานต่อได้` : `เสร็จแล้ว: ${res.request.title}`);
+      ctx.toast(doneToast ?? (res.agent ? `แจ้ง ${res.agent.name} แล้ว — ทำงานต่อได้` : `เสร็จแล้ว: ${res.request.title}`));
     }
   } catch (err) {
     ctx.toast(err instanceof Error ? err.message : String(err));
@@ -273,8 +273,9 @@ function onClick(e: MouseEvent) {
     act(`/api/requests/${id}/resolve`, { option: Number(i) });
   } else if (d.inboxChanges) {
     const id = d.inboxChanges;
+    const isPrReview = state.requests.find((r) => r.id === Number(id))?.source === "review-pr";
     ask("ขอแก้แทนการอนุมัติ", { confirmLabel: "ส่งคำขอแก้", input: { label: "ต้องแก้อะไร?" } }).then(
-      (changes) => void (changes && act(`/api/requests/${id}/resolve`, { changes })),
+      (changes) => void (changes && act(`/api/requests/${id}/resolve`, { changes }, isPrReview ? "ส่งคำขอแก้แล้ว — กด “รันแก้ตามรีวิว” ในแท็บคิวให้ Agent แก้ต่อ" : undefined)),
     );
   } else if (d.inboxCopy !== undefined) {
     navigator.clipboard?.writeText(d.inboxCopy).then(() => ctx.toast(`คัดลอก ${d.inboxCopy} แล้ว`));

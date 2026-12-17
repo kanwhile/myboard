@@ -7,6 +7,7 @@ import { createNoteBridges } from "./core/note-bridges.ts";
 import { createPlans } from "./core/plans.ts";
 import { createAttention } from "./core/attention.ts";
 import { createRunner, type RunOptions } from "./core/runner.ts";
+import { createPrSync, type GithubOptions } from "./core/pr-sync.ts";
 import { createTracker } from "./core/tracker.ts";
 import { createWaker } from "./core/waker.ts";
 import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
@@ -41,6 +42,8 @@ export type ServerOptions = {
   wakeTimeoutMs?: number;
   /** The opencode executable and timings for "รัน" (tests). */
   run?: RunOptions;
+  /** The gh executable and poll interval for PRs in review (tests). */
+  github?: GithubOptions;
 };
 
 export type RunningServer = {
@@ -62,6 +65,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const runner = createRunner(db, board, desk, join(dirname(options.dbPath), "runs"), options.now, options.run);
+  const prSync = createPrSync(board, desk, inbox, tracker, options.github);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
@@ -77,7 +81,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...restRoutes(board),
         ...attachmentRoutes(board),
         ...agentRoutes(desk),
-        ...inboxRoutes(inbox, attention),
+        ...inboxRoutes(inbox, attention, prSync),
         ...planRoutes(plans),
         ...noteRoutes(notes),
         ...noteBridgeRoutes(noteBridges),
@@ -101,6 +105,7 @@ export function startServer(options: ServerOptions): RunningServer {
         events.closeAll();
         remote.stop();
         runner.stop();
+        prSync.stop();
         await waker.stop();
         await server.stop(true);
         db.close();

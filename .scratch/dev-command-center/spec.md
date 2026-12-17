@@ -198,8 +198,9 @@ in-progress→ unclear         (append_card_section "## คำถาม" | "## �
 in-progress→ in-progress+quotaStop (append "## หยุดเพราะโควตา"; ขึ้น Attention)
 unclear    → queued          (เจ้าของตอบ todo; คำตอบเขียนกลับ Ticket)
 quotaStop  → queued          (เจ้าของกด "ใส่กลับเข้าคิว")
-in-review  → done            (เจ้าของอนุมัติ todo รีวิว; PR = MERGED)
-in-review  : PR = CHANGES_REQUESTED (เจ้าของขอแก้; รอบหน้าคิวเปิด tab แก้)
+in-review  → done            (เจ้าของอนุมัติ todo รีวิวหลัง merge หรือบอร์ดเห็นว่า merge แล้วบน GitHub; PR = MERGED)
+in-review  : PR = CHANGES_REQUESTED (เจ้าของขอแก้; กดรัน หรือรอบหน้าคิวเปิด tab แก้)
+in-review  → in-progress     (เจ้าของกดรัน เมื่อ PR = CHANGES_REQUESTED | DIRTY)
 *          → *               (เจ้าของเปลี่ยนเองได้เสมอ — บันทึก Activity)
 ```
 - **Blocked by**: Ticket ถูกบล็อกถ้ามี ref ใน Blocked by ที่ยังไม่ `done`; คิวข้าม Ticket ที่ถูกบล็อก

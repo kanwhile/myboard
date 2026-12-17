@@ -225,6 +225,72 @@ describe("after it ends", () => {
   });
 });
 
+describe("a PR that needs fixing", () => {
+  /** A Ticket in review whose PR the owner sent back, on `branch`. */
+  async function sentBack(branch: string) {
+    const { token } = await connectAgent(board);
+    await addTicket();
+    await board.post("/api/tickets/POS-1/pick", {});
+    await callTool(board, token, "report_card", { ref: "POS-1", branch, step: "ci" });
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    const { requests } = await (await board.get("/api/requests?status=open")).json();
+    expect((await run("POS-1")).status).toBe(409); // waits for the owner, nothing to fix
+    expect((await board.post(`/api/requests/${requests[0].id}/resolve`, { changes: "เพิ่ม test" })).status).toBe(200);
+    return token;
+  }
+
+  test("runs on the PR's own branch, goes back to in-progress, and asks for a new review after", async () => {
+    const { repo } = await setup({ hold: true });
+    git(repo, "branch", "slice/7-scan");
+    const token = await sentBack("slice/7-scan");
+    const res = await run("POS-1");
+    expect(res.status).toBe(200);
+    const worktree = join(repo, ".claude/worktrees/pos-1");
+    expect((await res.json()).ticket).toMatchObject({ status: "in-progress", step: "code", branch: "slice/7-scan", worktree });
+    expect(git(worktree, "branch", "--show-current")).toBe("slice/7-scan");
+    const call = await until(() => calls()[0], "opencode to start");
+    expect(call!.argv.at(-1)).toContain("PR #7");
+
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    const { requests } = await (await board.get("/api/requests?status=open")).json();
+    expect(requests).toMatchObject([{ ticket: "POS-1", source: "review-pr" }]);
+  });
+
+  test("uses the worktree pick-task left the branch in", async () => {
+    const { repo } = await setup({ hold: true });
+    const other = join(dir, "elsewhere");
+    git(repo, "worktree", "add", "-q", "-b", "slice/7-scan", other);
+    await sentBack("slice/7-scan");
+    expect((await (await run("POS-1")).json()).ticket).toMatchObject({ status: "in-progress", worktree: other });
+  });
+
+  test("fetches a branch that is only on origin", async () => {
+    const { repo } = await setup({ hold: true });
+    const origin = join(dir, "origin.git");
+    git(repo, "branch", "slice/7-scan");
+    git(dir, "clone", "-q", "--bare", repo, origin);
+    git(repo, "branch", "-D", "slice/7-scan");
+    git(repo, "remote", "add", "origin", origin);
+    await sentBack("slice/7-scan");
+    expect((await run("POS-1")).status).toBe(200);
+    expect(git(join(repo, ".claude/worktrees/pos-1"), "branch", "--show-current")).toBe("slice/7-scan");
+  });
+
+  test("never starts a fresh branch or takes over the owner's checkout", async () => {
+    const { repo } = await setup();
+    await sentBack("slice/gone");
+    const gone = await run("POS-1");
+    expect(gone.status).toBe(409);
+    expect(await message(gone)).toContain("slice/gone");
+    git(repo, "checkout", "-qb", "slice/gone");
+    expect((await run("POS-1")).status).toBe(409);
+    expect((await ticket("POS-1")).status).toBe("in-review");
+    expect(calls()).toEqual([]);
+  });
+});
+
 describe("board restart", () => {
   test("the run keeps going and the new board sees it end", async () => {
     await setup({ hold: true });

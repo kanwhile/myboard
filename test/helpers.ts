@@ -23,13 +23,18 @@ export type TestBoardOptions = {
   wakeTimeoutMs?: number;
   /** Fake opencode and timings for "รัน" (ticket 18). */
   run?: ServerOptions["run"];
+  /** Fake gh and poll interval (ticket 19); without it GitHub cannot be asked. */
+  github?: ServerOptions["github"];
 };
+
+/** Tests never reach the real gh. */
+const NO_GH = { bin: "/nonexistent/gh" };
 
 /** Start a board server on a random port with a throwaway SQLite file. */
 export async function startTestBoard(options: TestBoardOptions = {}): Promise<TestBoard> {
   const dir = mkdtempSync(join(tmpdir(), "devboard-test-"));
   const dbPath = join(dir, "board.sqlite");
-  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run });
+  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run, github: options.github ?? NO_GH });
 
   const send = (method: string, path: string, body?: unknown) =>
     fetch(server.url + path, {
@@ -48,7 +53,7 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     delete: (path) => send("DELETE", path),
     async restart() {
       await server.stop();
-      server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run });
+      server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run, github: options.github ?? NO_GH });
     },
     async stop() {
       await server.stop();

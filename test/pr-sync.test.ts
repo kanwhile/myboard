@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { callTool, connectAgent } from "./agent-helpers.ts";
+
+/** Ticket 19 — a PR in review follows GitHub. Never the real gh: a fake prints the state in a file. */
+
+let board: TestBoard;
+let dir = "";
+
+afterEach(async () => {
+  await board?.stop();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+const URL_12 = "https://github.com/acme/pos/pull/12";
+const NEVER = 3_600_000;
+/** What GitHub says; "" makes gh fail. */
+const github = (state: string) => writeFileSync(join(dir, "state"), state);
+const asked = () => (existsSync(join(dir, "asked")) ? readFileSync(join(dir, "asked"), "utf8") : "");
+
+async function inReview(state: string, opts: { pollMs?: number; repo?: string; url?: string } = {}) {
+  dir = mkdtempSync(join(tmpdir(), "devboard-gh-"));
+  github(state);
+  const bin = join(dir, "gh");
+  writeFileSync(bin, `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -s "${dir}/state" ] || exit 1\ncat "${dir}/state"\n`);
+  chmodSync(bin, 0o755);
+  board = await startTestBoard({ github: { bin, pollMs: opts.pollMs ?? NEVER } });
+  await board.post("/api/projects", { code: "POS", name: "POS", links: { repo: opts.repo ?? "https://github.com/acme/pos" } });
+  await board.post("/api/projects/POS/tickets", { title: "งาน" });
+  const { token } = await connectAgent(board);
+  await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-progress" });
+  await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 12, state: "OPEN", url: opts.url ?? URL_12 });
+  await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+  return (await openTodos())[0];
+}
+
+const openTodos = async () => (await (await board.get("/api/requests?status=open")).json()).requests;
+const ticket = async () => (await (await board.get("/api/tickets/POS-1")).json()).ticket;
+const tick = (id: number, body = {}) => board.post(`/api/requests/${id}/resolve`, body);
+
+async function until(probe: () => Promise<boolean> | boolean, what: string) {
+  for (let i = 0; i < 100; i++) {
+    if (await probe()) return;
+    await Bun.sleep(30);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+describe("ticking the review todo", () => {
+  for (const state of ["OPEN", "CLOSED"]) {
+    test(`is refused while the PR is ${state} on GitHub`, async () => {
+      const todo = await inReview(state);
+      const res = await tick(todo.id);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.message).toContain("PR #12");
+      expect((await ticket()).status).toBe("in-review");
+      expect(await openTodos()).toHaveLength(1);
+      expect(asked()).toContain(URL_12);
+    });
+  }
+
+  test("closes the Ticket once it is merged", async () => {
+    const todo = await inReview("MERGED");
+    expect((await tick(todo.id)).status).toBe(200);
+    expect(await ticket()).toMatchObject({ status: "done", pr: { state: "MERGED" } });
+  });
+
+  test("counts as merged when GitHub cannot be asked, and Activity says so", async () => {
+    const todo = await inReview("");
+    expect((await tick(todo.id)).status).toBe(200);
+    expect((await ticket()).status).toBe("done");
+    const { activity } = await (await board.get("/api/activity?project=POS")).json();
+    expect(activity.some((a: any) => a.text.includes("กับ GitHub ไม่ได้"))).toBe(true);
+  });
+
+  test("asking for changes does not need GitHub", async () => {
+    const todo = await inReview("OPEN");
+    expect((await tick(todo.id, { changes: "แก้ชื่อ" })).status).toBe(200);
+    expect((await ticket()).pr.state).toBe("CHANGES_REQUESTED");
+    expect(asked()).toBe("");
+  });
+});
+
+describe("a PR merged on GitHub", () => {
+  test("closes the Ticket and its todo without a tick", async () => {
+    await inReview("OPEN", { pollMs: 50 });
+    await until(() => asked() !== "", "a look at GitHub");
+    expect((await ticket()).status).toBe("in-review");
+    github("MERGED");
+    await until(async () => (await ticket()).status === "done", "the Ticket to close");
+    expect((await ticket()).pr.state).toBe("MERGED");
+    expect(await openTodos()).toEqual([]);
+  });
+
+  test("also after the owner asked for changes", async () => {
+    const todo = await inReview("OPEN", { pollMs: 50 });
+    await tick(todo.id, { changes: "แก้ชื่อ" });
+    github("MERGED");
+    await until(async () => (await ticket()).status === "done", "the Ticket to close");
+  });
+
+  test("of a repo that is not the ระบบ's never closes a Ticket by itself", async () => {
+    await inReview("MERGED", { pollMs: 30, url: "https://github.com/other/repo/pull/12" });
+    await Bun.sleep(300);
+    expect((await ticket()).status).toBe("in-review");
+    await board.patch("/api/projects/POS", { links: { repo: "https://github.com/other/repo.git" } });
+    await until(async () => (await ticket()).status === "done", "the Ticket to close");
+  });
+});

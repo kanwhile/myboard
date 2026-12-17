@@ -211,6 +211,11 @@ export function matchesFilter(p: Project, f: ProjectFilter): boolean {
   return true;
 }
 
+/** The Ticket's PR waits for an Agent: the owner asked for changes, or it conflicts. "รัน" then fixes that PR. */
+export function prNeedsFix(t: { pr: TicketPr | null }): boolean {
+  return t.pr?.state === "CHANGES_REQUESTED" || t.pr?.state === "DIRTY";
+}
+
 /**
  * What the next /run-task-queue round does with a Ticket in review:
  * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·

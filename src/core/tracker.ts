@@ -10,6 +10,7 @@ import {
   type QueueView,
   type ReviewNext,
   type Ticket,
+  type TicketPr,
   type TicketStatus,
 } from "./domain.ts";
 import type { WorkReport } from "./tickets.ts";
@@ -23,7 +24,8 @@ import { MAX_ATTACHMENT_BYTES } from "./domain.ts";
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
  * Everything else — approving drafts, answering unclear, re-queueing, closing — is the owner's.
- * `in-review → done` happens only when the owner approves the "รีวิวและ merge PR" todo.
+ * `in-review → done` happens only when the owner approves the "รีวิวและ merge PR" todo,
+ * or merged the PR on GitHub (pr-sync.ts).
  */
 export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
   draft: [],
@@ -36,7 +38,7 @@ export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
 };
 
 /** `source` of the "รีวิวและ merge PR" todo filed for a Ticket in review. */
-const REVIEW_PR = "review-pr";
+export const REVIEW_PR = "review-pr";
 
 /**
  * Board Core — the `devboard` tracker of /run-task-queue and /pick-task:
@@ -116,7 +118,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       project: card.project,
       ticket: card.ref,
       title: `รีวิวและ merge PR #${card.pr.number} · ${card.ref} ${card.title}`,
-      detail: `อนุมัติ = merge แล้ว ปิด ${card.ref} เป็นเสร็จ · ขอแก้ = PR เป็น CHANGES_REQUESTED และรอบหน้าคิวเปิด tab แก้ตามรีวิว`,
+      detail: `ผ่าน = merge ใน GitHub แล้วบอร์ดปิด ${card.ref} ให้เอง (หรือติ๊กหลัง merge) · ไม่ผ่าน = กดขอแก้ แล้วกดรันให้ Agent แก้ใน PR เดิม`,
       where: card.pr.url ? { url: card.pr.url } : {},
       source: REVIEW_PR,
       once: true,
@@ -130,15 +132,28 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     const card = board.getTicket(request.ticket);
     if (card.status !== "in-review" || !card.pr) return;
     if (request.answer === REQUEST_TYPE_LABELS.approve.done) {
-      board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "MERGED" } });
-      board.updateTicket(card.ref, { status: "done" }, "owner");
-      desk.recordActivity({ project: card.project, text: `${card.ref} PR #${card.pr.number} → MERGED` });
+      closeMerged(card, card.pr);
     } else {
       board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "CHANGES_REQUESTED" } });
       board.appendTicketSection(card.ref, SECTION.changes, `PR #${card.pr.number}: ${request.answer ?? ""}`, "owner");
       desk.recordActivity({ project: card.project, text: `${card.ref} PR #${card.pr.number} → CHANGES_REQUESTED` });
     }
   });
+
+  function closeMerged(card: Ticket, pr: TicketPr) {
+    board.recordTicketWork(card.ref, { pr: { ...pr, state: "MERGED" } });
+    board.updateTicket(card.ref, { status: "done" }, "owner");
+    desk.recordActivity({ project: card.project, text: `${card.ref} PR #${pr.number} → MERGED` });
+  }
+
+  /** GitHub says the PR was merged: close its review todo and the Ticket, unless either moved on meanwhile. */
+  function prMerged(ref: string, number: number) {
+    const card = board.getTicket(ref);
+    if (card.status !== "in-review" || card.pr?.number !== number) return;
+    const todo = inbox.openForTicket(ref).find((r) => r.source === REVIEW_PR);
+    if (todo) inbox.resolve(todo.id, {});
+    else closeMerged(card, card.pr);
+  }
 
   /**
    * `report_card`: pick-task says where it works (branch, worktree, herdr tab,
@@ -372,6 +387,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     setCardPr,
     appendCardSection,
     getCardPr,
+    prMerged,
     getCardAttachment,
     attachCardFile,
     pick,

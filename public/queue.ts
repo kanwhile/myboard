@@ -2,6 +2,7 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import {
   PICK_STEP_LABELS,
   PICK_STEPS,
+  prNeedsFix,
   type PrState,
   type Project,
   type QueueView,
@@ -103,14 +104,15 @@ const startingRuns = new Set<string>();
 /** May the owner press รัน now? Same rules as the board, which has the last word. */
 function canRun(t: Ticket): boolean {
   if (t.run?.state === "running" || t.quotaStop || t.blocked) return false;
-  return t.status === "queued" || t.status === "in-progress";
+  return t.status === "queued" || t.status === "in-progress" || (t.status === "in-review" && prNeedsFix(t));
 }
 
-/** "รัน" / "รันอีกครั้ง", or "" when the Ticket cannot run now. */
+/** "รัน" / "รันอีกครั้ง" / what it fixes in the PR, or "" when the Ticket cannot run now. */
 export function runButton(t: Ticket): string {
   if (!canRun(t)) return "";
   const busy = startingRuns.has(t.ref);
-  return `<wa-button size="s" variant="brand" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${t.run ? "รันอีกครั้ง" : "รัน"}</wa-button>`;
+  const label = t.pr?.state === "DIRTY" ? "รันแก้ conflict" : prNeedsFix(t) ? "รันแก้ตามรีวิว" : t.run ? "รันอีกครั้ง" : "รัน";
+  return `<wa-button size="s" variant="brand" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
 }
 
 /** Where the latest run stands; "" for a Ticket never run from the board. */
@@ -259,8 +261,8 @@ export function prPill(pr: TicketPr | null): string {
 }
 
 const NEXT_LABEL: Record<ReviewNext, string> = {
-  "fix-conflict": "รอบหน้าคิวเปิด tab แก้ conflict",
-  "address-review": "รอบหน้าคิวเปิด tab แก้ตามรีวิว",
+  "fix-conflict": "รอแก้ conflict",
+  "address-review": "รอแก้ตามรีวิว",
   "owner-review": "รอคุณรีวิว",
   close: "merge แล้ว — ปิด Ticket เป็นเสร็จ",
   "no-pr": "ยังไม่มี PR",
@@ -385,6 +387,7 @@ function reviewRow(t: QueueView["review"][number]): string {
       ${prPill(t.pr)}
       ${t.by ? `<span class="muted small">${esc(t.by)}</span>` : ""}
       <span class="small ${t.next === "owner-review" ? "waiting-text" : "muted"}">${NEXT_LABEL[t.next]}</span>
+      ${runButton(t)}
     </div>`;
 }
 

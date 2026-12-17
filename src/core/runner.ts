@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
-import { BoardError, type Ticket } from "./domain.ts";
+import { BoardError, prNeedsFix, type Ticket } from "./domain.ts";
 import { runPrompt } from "./run-prompt.ts";
 import { latestRunRow, type RunRow } from "./runs.ts";
 
@@ -73,13 +73,14 @@ export function createRunner(
 
   /**
    * Start (or resume) work on a Ticket. It must be queued and not blocked, or
-   * in-progress with nothing running. Resolves once OpenCode is up.
+   * in-progress with nothing running, or in-review with a PR to fix (then it
+   * goes back to in-progress, on the PR's branch). Resolves once OpenCode is up.
    */
   async function start(ref: string): Promise<{ ticket: Ticket }> {
     const card = board.getTicket(ref);
     const project = board.getProject(card.project);
-    if (card.status !== "queued" && card.status !== "in-progress") {
-      throw new BoardError("conflict", `รัน ${card.ref} ไม่ได้ (สถานะ ${card.status}) — รันได้เฉพาะ Ticket ที่อยู่ในคิวหรือกำลังทำ`);
+    if (card.status !== "queued" && card.status !== "in-progress" && !(card.status === "in-review" && prNeedsFix(card))) {
+      throw new BoardError("conflict", `รัน ${card.ref} ไม่ได้ (สถานะ ${card.status}) — รันได้เฉพาะ Ticket ที่อยู่ในคิว กำลังทำ หรือมี PR ที่ต้องแก้`);
     }
     if (card.quotaStop) throw new BoardError("conflict", `${card.ref} หยุดเพราะโควตา — ใส่กลับเข้าคิวก่อน`);
     if (card.blocked) {
@@ -106,9 +107,12 @@ export function createRunner(
     const { id: ticketId } = db.query("SELECT id FROM tickets WHERE ref = ?").get(card.ref) as { id: number };
 
     const name = card.ref.toLowerCase();
-    const branch = `task/${name}`;
-    const worktree = join(repo, WORKTREES, name);
-    await prepareWorktree(repo, worktree, branch);
+    const fix = prNeedsFix(card);
+    // A PR opened by pick-task may sit on another branch, in another worktree.
+    const branch = (fix && card.branch) || `task/${name}`;
+    const own = join(repo, WORKTREES, name);
+    const worktree = fix ? await preparePrWorktree(repo, own, branch) : own;
+    if (!fix) await prepareWorktree(repo, worktree, branch);
 
     // The same worktree means the same conversation; a session belongs to its folder.
     const previous = latestRunRow(db, ticketId);
@@ -122,7 +126,7 @@ export function createRunner(
     try {
       proc = Bun.spawn(
         [bin, "run", "--session", sessionId, "--auto", "--format", "json", "--title", `${card.ref} ${clip(card.title, 80)}`,
-          runPrompt(card.ref, branch)],
+          runPrompt(card.ref, branch, fix ? card.pr : null)],
         { cwd: worktree, env: { ...process.env, PATH: path, PWD: worktree }, stdin: "ignore", stdout: log, stderr: log, detached: true },
       );
     } catch (err) {
@@ -150,8 +154,9 @@ export function createRunner(
     desk.recordActivity({ project: card.project, text: `รัน ${card.ref} ด้วย OpenCode` });
     // The Agent may have moved it already.
     const current = board.getTicket(card.ref);
-    board.recordTicketWork(card.ref, { branch, worktree, ...(current.step ? {} : { step: "worktree" as const }) });
-    if (current.status === "queued") {
+    const step = !current.step ? "worktree" : fix && current.step === card.step ? "code" : null;
+    board.recordTicketWork(card.ref, { branch, worktree, ...(step ? { step } : {}) });
+    if (current.status === "queued" || (current.status === "in-review" && prNeedsFix(current))) {
       board.updateTicket(card.ref, { status: "in-progress", ...(current.by ? {} : { by: "opencode" }) }, "owner");
     }
     void proc.exited.then((code) => settle(runId, card.ref, code));
@@ -205,7 +210,7 @@ export function createRunner(
 }
 
 /** A board started by launchd / systemd has a bare PATH; add where developer tools usually are. */
-function searchPath(): string {
+export function searchPath(): string {
   const home = homedir();
   const extra = [".opencode/bin", ".local/bin", ".bun/bin"].map((d) => join(home, d));
   const current = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
@@ -238,6 +243,33 @@ async function prepareWorktree(repo: string, worktree: string, branch: string) {
   const args = exists ? [worktree, branch] : ["--no-track", "-b", branch, worktree, await baseRef(repo)];
   const added = await git(repo, ["worktree", "add", ...args]);
   if (!added.ok) throw new BoardError("conflict", `สร้าง worktree ไม่ได้: ${clip(added.err, 300)}`);
+}
+
+/** The worktree holding the PR's branch, made from the local or origin branch if there is none. Never a new branch. */
+async function preparePrWorktree(repo: string, own: string, branch: string): Promise<string> {
+  const current = existsSync(join(own, ".git")) ? (await git(own, ["branch", "--show-current"])).out : "";
+  if (current === branch) return own;
+  await git(repo, ["worktree", "prune"]);
+  const [main, ...others] = (await git(repo, ["worktree", "list", "--porcelain"])).out.split("\n\n").map((entry) => ({
+    path: /^worktree (.+)$/m.exec(entry)?.[1] ?? "",
+    branch: /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1] ?? "",
+  }));
+  if (main?.branch === branch) throw new BoardError("conflict", `branch ${branch} เปิดอยู่ใน checkout หลัก — สลับ branch ก่อนแล้วรันใหม่`);
+  const holder = others.find((w) => w.branch === branch);
+  if (holder) return holder.path;
+  if (current) throw new BoardError("conflict", `worktree ${own} อยู่บน branch ${current} ไม่ใช่ ${branch} ของ PR`);
+
+  await ignoreWorktrees(repo);
+  const has = async (ref: string) => (await git(repo, ["show-ref", "--verify", "--quiet", ref])).ok;
+  let args = [own, branch];
+  if (!(await has(`refs/heads/${branch}`))) {
+    await git(repo, ["fetch", "--quiet", "origin"], FETCH_TIMEOUT_MS);
+    if (!(await has(`refs/remotes/origin/${branch}`))) throw new BoardError("conflict", `ไม่พบ branch ${branch} ของ PR ใน repo`);
+    args = ["--track", "-b", branch, own, `origin/${branch}`];
+  }
+  const added = await git(repo, ["worktree", "add", ...args]);
+  if (!added.ok) throw new BoardError("conflict", `สร้าง worktree ไม่ได้: ${clip(added.err, 300)}`);
+  return own;
 }
 
 async function baseRef(repo: string): Promise<string> {
