@@ -31,10 +31,11 @@ Progress = done ÷ Tickets ที่ไม่ใช่ draft · Bucket: ทำ�
   - Follow-ups: only the owner (REST) changes status today, so any → any is allowed. The agent state machine and "blocked Tickets can't move to in-progress" belong in ticket 04 via MCP. The Git box shows repo + in-progress/in-review refs only; branch, worktree and PR come with tickets 04/11. Ticket timeline and Agent tabs are not built yet.
 - 2026-12-16 — After merging ticket 03: owner edits over REST log to the shared Activity (`activity` table, `actor=me`) through `desk.recordActivity`, which is passed into `createBoard`. Logged edits: Ticket created, status moved (`ย้าย REF a → b`), Ticket fields edited (with the AC count), and ระบบ phase, health, ขั้นถัดไป, Blocker and other fields. `updateProject(code, patch, "owner")` logs; agent paths (`log_progress`, `set_health`) do not, so their changes are not logged twice. The ระบบ page has tabs Tickets · ไทม์ไลน์; ไทม์ไลน์ reads `GET /api/activity?project=CODE` and has a note input. `ticket_events` stays as the per-Ticket status history (`ticket.history`, shown in the dialog). Activity is the feed; history is the Ticket's own record for the state machine in ticket 04. UI is hand-written for now; ticket 15 moves it to Web Awesome.
 - 2026-12-16 — Code review fixes. The ระบบ page has a third tab, **Agent** (spec story 37): the Agents whose heartbeat names this ระบบ or that hold one of its Tickets in progress / in review, with role, status, heartbeat and current task; it updates live from `agent.changed`. Milestones are kit `wa-button`s (ADR-0004) with the same checklist look. Checked in a browser, light and dark.
-- 2026-12-17: The Ticket dialog became its own route `#/p/<code>/<ref>`. That route is a split view, modelled on a reference the owner chose:
-  - **Left**: the ระบบ's Ticket board, with the open card marked. Drag and add-Ticket still work there.
-  - **Right**: the Ticket panel, pinned to the window's right edge at full height (the top bar and page make room for it). Clicking another card switches the panel. ✕, Esc or Back closes it, and the URL opens a Ticket directly. Below 1100px only the panel shows.
-  - A Ticket ref in the คิว opens its panel.
+- 2026-12-17: The centred Ticket dialog became a drawer opened by its own route, `#/p/<code>/<ref>`.
+  - The ระบบ page stays underneath with the open card marked. The Ticket opens in a `wa-drawer` (`placement="end"`): full height, flush with the right edge, over a backdrop, like the reference the owner chose.
+  - Before settling on the drawer, a split view was tried (board and panel side by side). The owner chose "show it as a dialog".
+  - ✕, Esc, a click on the backdrop and Back all close it. They go back through history when the owner came from the ระบบ page. The URL opens a Ticket directly.
+  - A Ticket ref in the คิว opens its drawer.
   - **Panel, top to bottom**:
     - A bar with a breadcrumb (ระบบ / ref / status), copy link and ✕.
     - A large title, in a textarea that grows to fit and stays one line.
@@ -46,4 +47,4 @@ Progress = done ÷ Tickets ที่ไม่ใช่ draft · Bucket: ทำ�
     - ต้องทำ: a large **▶ รัน** button (the same pick as before). It is disabled while blocked, and the box then turns to the warning colour and links the refs it waits on.
     - Every other status that has not finished: `/pick-task <ref>` with a copy button and a hint for that state (a dropped session, a fix for conflicts or review comments, or "answer at รอคุณ first").
     - A draft shows the approve button.
-  - Paste/drop to attach, and live updates, run on the page (`liveRender` waits while a field has focus). Paste is ignored when it lands in another dialog.
+  - Paste/drop to attach and live updates run in the drawer. The drawer has its own render guard, so a live change waits while one of its fields has focus. Paste is ignored while another dialog or the lightbox is open.

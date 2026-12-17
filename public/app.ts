@@ -121,11 +121,8 @@ function onRoute() {
     if (!shownRef) cameFromBoard = wasBoard;
     shownRef = ref;
     detailMode = null;
-    if (ref) window.scrollTo(0, 0);
   }
   render();
-  // The page was redrawn under the card that opened it: take focus to the panel.
-  if (opened && ref) requestAnimationFrame(() => $("mainView").querySelector<HTMLElement>(".ticket-panel")?.focus({ preventScroll: true }));
 }
 
 /* ===== Rendering ===== */
@@ -151,6 +148,12 @@ viewTabs.addEventListener("click", (e) => {
 });
 
 function render() {
+  renderPage();
+  renderTicketDrawer();
+}
+
+/** Everything but the Ticket drawer: tab badges and the view (or ระบบ page) in mainView. */
+function renderPage() {
   const code = projectRoute();
   const view = code ? null : currentView();
   if (view && location.hash.split("?")[0] !== `#/${view.id}`) {
@@ -161,18 +164,7 @@ function render() {
     const n = v.badge?.() ?? 0;
     viewTabs.querySelector(`[data-tab-badge="${v.id}"]`)!.innerHTML = n ? countBadge("warning", n) : "";
   }
-  const ref = ticketRoute();
-  // The open Ticket's panel is pinned to the window's right edge; the page makes room for it.
-  document.body.classList.toggle("ticket-open", !!(code && ref));
-  // Re-rendering the Ticket panel must not jump it (or the board) back to the top.
-  const main = $("mainView");
-  const panel = main.querySelector<HTMLElement>(".ticket-panel");
-  const panelScroll = panel && panel.getAttribute("aria-label") === ref ? panel.scrollTop : 0;
-  const boardLeft = main.querySelector<HTMLElement>(".split-board .ticket-board")?.scrollLeft ?? 0;
-  main.innerHTML = code ? (ref ? renderTicketPage(code, ref) : renderProjectPage(code)) : view!.render();
-  if (panelScroll) main.querySelector<HTMLElement>(".ticket-panel")!.scrollTop = panelScroll;
-  const board = main.querySelector<HTMLElement>(".split-board .ticket-board");
-  if (board) board.scrollLeft = boardLeft;
+  $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
 }
 
 function renderProjectCard(p: Project): string {
@@ -267,7 +259,11 @@ async function loadProjectPage(code: string, live = false) {
     if (state.page?.code !== code) return;
     state.page = { ...state.page, error: err instanceof Error ? err.message : String(err) };
   }
-  if (live) return liveRender();
+  if (live) {
+    liveRender();
+    liveRenderTicket();
+    return;
+  }
   render();
 }
 
@@ -503,21 +499,10 @@ mainView.addEventListener("click", (e) => {
 
 mainView.addEventListener("wa-tab-show", (e) => {
   const name = (e as CustomEvent<{ name: string }>).detail.name as ProjectTab;
-  // Tabs inside the Ticket panel are its own, not the ระบบ page's.
-  if (ticketRoute()) {
-    if ((e.target as HTMLElement).classList.contains("tp-tabs")) ticketTab = name;
-    return;
-  }
   if (state.page && state.page.tab !== name) state.page.tab = name;
 });
 
 mainView.addEventListener("keydown", (e) => {
-  // Enter in the Ticket title saves it (the textarea only grows to fit).
-  if (e.key === "Enter" && (e.target as HTMLElement).closest?.(".tp-title")) {
-    e.preventDefault();
-    (e.target as HTMLElement).closest<HTMLElement>(".tp-title")!.blur();
-    return;
-  }
   const ticket = (e.target as HTMLElement).closest<HTMLElement>(".ticket-card");
   if (ticket && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
@@ -649,33 +634,34 @@ function shownTicket(): Ticket | undefined {
 /** Which tab of the Ticket panel is open; kept while the page re-renders and across Tickets. */
 let ticketTab = "ac";
 
-/**
- * `#/p/<code>/<ref>`: the ระบบ's Ticket board on the left (the open card marked),
- * the Ticket's panel on the right. Clicking another card switches the panel;
- * the ✕, Esc or Back closes it.
- */
-function renderTicketPage(code: string, ref: string): string {
+type Drawer = HTMLElement & { open: boolean };
+/** `#/p/<code>/<ref>`: the ระบบ page stays underneath, the Ticket opens in a drawer on the right. */
+const ticketDrawer = $<Drawer>("ticketDrawer");
+
+/** Fill the drawer for the Ticket in the route, or close it when there is none. */
+function renderTicketDrawer() {
+  const code = projectRoute();
+  const ref = ticketRoute();
+  if (!code || !ref) {
+    ticketDrawer.open = false;
+    return;
+  }
+  ticketDrawer.setAttribute("label", ref);
+  ticketDrawer.innerHTML = ticketDrawerContent(code, ref);
+  ticketDrawer.open = true;
+}
+
+function ticketDrawerContent(code: string, ref: string): string {
   const page = state.page;
   if (!page || page.code !== code || (!page.project && !page.error)) {
-    return `<a class="back-link" href="${projectHref(code)}">← ${esc(code)}</a><div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลด ${esc(ref)}…</p></div>`;
+    return `<div class="empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลด ${esc(ref)}…</p></div>`;
   }
   if (!page.project) {
-    return `<a class="back-link" href="#/overview">← Command Center</a><div class="panel empty"><h2>เปิดระบบ ${esc(code)} ไม่ได้</h2><p class="muted">${esc(page.error ?? "")}</p></div>`;
+    return `<div class="empty"><h2>เปิดระบบ ${esc(code)} ไม่ได้</h2><p class="muted">${esc(page.error ?? "")}</p></div>`;
   }
-  const p = page.project;
   const t = page.tickets.find((x) => x.ref === ref);
   if (t) detailMode ??= t.detail ? "view" : "edit"; // read what is written; write straight away when empty
-  return `
-    <div class="ticket-split">
-      <section class="split-board min-w-0" aria-label="Tickets ของ ${esc(p.name)}">
-        <a class="back-link" href="${projectHref(code)}">← ${esc(p.name)}</a>
-        <h2 class="split-title">${codeTag(p.code)} ${esc(p.name)} <span class="muted count">Tickets ${page.tickets.length}</span></h2>
-        ${renderTicketBoard(page.tickets)}
-      </section>
-      <aside class="panel ticket-panel" aria-label="${esc(ref)}" tabindex="-1">
-        ${t ? renderTicketPanel(p, t) : renderTicketMissing(p, ref)}
-      </aside>
-    </div>`;
+  return t ? renderTicketPanel(page.project, t) : renderTicketMissing(page.project, ref);
 }
 
 function panelBar(p: Project, crumb: string, link = ""): string {
@@ -932,7 +918,7 @@ async function uploadFiles(ref: string, files: File[]): Promise<string[]> {
 async function attachFiles(files: File[]) {
   const t = shownTicket();
   if (!t || !files.length) return;
-  const findArea = () => mainView.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
+  const findArea = () => ticketDrawer.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
   // Remember the cursor now: focus may move, and the page may re-render, while uploading.
   const before = findArea();
   const start = before?.input?.selectionStart ?? null;
@@ -1028,23 +1014,22 @@ document.addEventListener("paste", (e) => {
   void attachFiles(files);
 });
 
-mainView.addEventListener("dragover", (e) => {
-  if (!ticketRoute() || !e.dataTransfer?.types.includes("Files")) return;
+ticketDrawer.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
   e.preventDefault(); // otherwise the browser opens the dropped file
   e.dataTransfer.dropEffect = "copy";
   (e.target as HTMLElement).closest("[data-detail-drop]")?.classList.add("drag-over");
 });
 
-mainView.addEventListener("dragleave", (e) => {
-  if (!ticketRoute()) return;
+ticketDrawer.addEventListener("dragleave", (e) => {
   const zone = (e.target as HTMLElement).closest("[data-detail-drop]");
   if (zone && !zone.contains(e.relatedTarget as Node)) zone.classList.remove("drag-over");
 });
 
-mainView.addEventListener("drop", (e) => {
-  if (!ticketRoute() || !e.dataTransfer?.types.includes("Files")) return;
+ticketDrawer.addEventListener("drop", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
   e.preventDefault();
-  mainView.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+  ticketDrawer.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
   void attachFiles([...e.dataTransfer.files]);
 });
 
@@ -1054,8 +1039,8 @@ function openAttachment(url: string) {
   const a = t?.attachments.find((x) => x.url === url);
   if (!t || !a) return;
   if (!isImage(a)) return void openTextAttachment(a, t);
-  const box = mainView.querySelector<HTMLElement & { index: number; open: boolean }>("wa-lightbox");
-  const items = [...mainView.querySelectorAll<HTMLElement>("wa-lightbox-item")];
+  const box = ticketDrawer.querySelector<HTMLElement & { index: number; open: boolean }>("wa-lightbox");
+  const items = [...ticketDrawer.querySelectorAll<HTMLElement>("wa-lightbox-item")];
   const i = items.findIndex((item) => item.getAttribute("src") === url);
   if (box && i !== -1) {
     box.index = i;
@@ -1063,13 +1048,13 @@ function openAttachment(url: string) {
   }
 }
 
-mainView.addEventListener("click", async (e) => {
+ticketDrawer.addEventListener("click", async (e) => {
   const openRef = ticketRoute();
   if (!openRef) return;
   const target = e.target as HTMLElement;
   if (target.closest("[data-close-ticket]")) return closeTicket();
   if (target.closest("[data-attach-pick]")) {
-    mainView.querySelector<HTMLInputElement>("[data-attach-input]")?.click();
+    ticketDrawer.querySelector<HTMLInputElement>("[data-attach-input]")?.click();
     return;
   }
   // A picture or a file link in the rendered detail opens the same viewer as the row below it.
@@ -1128,7 +1113,7 @@ function renderSections(t: Ticket): string {
     .join("")}</ol>`;
 }
 
-mainView.addEventListener("change", (e) => {
+ticketDrawer.addEventListener("change", (e) => {
   const el = e.target as HTMLElement & { value: string; checked: boolean };
   const t = shownTicket();
   if (!t) return;
@@ -1140,11 +1125,11 @@ mainView.addEventListener("change", (e) => {
   }
   if (el.matches("[data-detail-mode]")) {
     // Show what is typed even if the save has not come back yet.
-    const area = mainView.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
+    const area = ticketDrawer.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
     if (area) t.detail = area.value.trim();
     detailMode = el.value === "edit" ? "edit" : "view";
-    render();
-    if (detailMode === "edit") focusLater("wa-textarea[data-tfield='detail']");
+    renderTicketDrawer();
+    if (detailMode === "edit") focusLater("wa-textarea[data-tfield='detail']", ticketDrawer);
     return;
   }
   if (el.dataset.ac !== undefined) {
@@ -1164,13 +1149,13 @@ mainView.addEventListener("change", (e) => {
   patchTicket(t.ref, { [field]: value });
 });
 
-mainView.addEventListener("submit", (e) => {
+ticketDrawer.addEventListener("submit", (e) => {
   const form = (e.target as HTMLElement).closest<HTMLFormElement>("[data-add-ac]");
   const t = shownTicket();
   if (!form || !t) return;
   e.preventDefault();
   const text = inputValue(form);
-  if (text) patchTicket(t.ref, { ac: [...t.ac, { text, done: false }] }).then(() => focusLater("[data-add-ac] wa-input"));
+  if (text) patchTicket(t.ref, { ac: [...t.ac, { text, done: false }] }).then(() => focusLater("[data-add-ac] wa-input", ticketDrawer));
 });
 
 /** A kit dialog or the lightbox is open over the page. */
@@ -1185,11 +1170,22 @@ function closeTicket() {
   else location.hash = projectHref(state.page.code);
 }
 
-// Esc closes the Ticket panel, unless a dialog or the lightbox handles it, or a field has focus.
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || !ticketRoute() || overlayOpen()) return;
-  if ((document.activeElement as HTMLElement | null)?.closest("wa-input, wa-textarea, wa-select, input, textarea")) return;
-  closeTicket();
+// Esc or a click on the backdrop closes the drawer: follow it with the route.
+ticketDrawer.addEventListener("wa-after-hide", (e) => {
+  if (e.target === ticketDrawer && ticketRoute()) closeTicket();
+});
+
+ticketDrawer.addEventListener("wa-tab-show", (e) => {
+  if ((e.target as HTMLElement).classList.contains("tp-tabs")) ticketTab = (e as CustomEvent<{ name: string }>).detail.name;
+});
+
+ticketDrawer.addEventListener("keydown", (e) => {
+  // Enter in the Ticket title saves it (the textarea only grows to fit).
+  const title = (e.target as HTMLElement).closest?.<HTMLElement>(".tp-title");
+  if (e.key === "Enter" && title) {
+    e.preventDefault();
+    title.blur();
+  }
 });
 
 /** Set a Ticket's status by hand; ต้องทำ → กำลังทำ is "หยิบ Ticket นี้", as on the board. */
@@ -1281,7 +1277,9 @@ async function load(live = false) {
 /* ===== Live updates ===== */
 
 /** Re-render for a pushed change, without wiping a field being typed in or a drag. */
-const liveRender = createRenderGuard(() => $("mainView"), render);
+const liveRender = createRenderGuard(() => $("mainView"), renderPage);
+/** Same for the open Ticket's drawer: wait until focus leaves its fields. */
+const liveRenderTicket = createRenderGuard(() => ticketDrawer, renderTicketDrawer);
 
 function applyProjectChange(project: Project) {
   const i = state.projects.findIndex((p) => p.code === project.code);
