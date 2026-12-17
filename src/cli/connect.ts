@@ -4,16 +4,16 @@ import { join } from "node:path";
 import { parseArgs as nodeParseArgs, type ParseArgsConfig } from "node:util";
 import { AGENT_KINDS, AGENT_ROLES, AGENT_SCOPES, type Agent, type AgentKind } from "../core/agent-domain.ts";
 import { agentInstructions } from "../core/agent-instructions.ts";
-import { HOSTNAME } from "../server.ts";
 import { CONNECTABLE, ConfigError, SERVER_NAME, targetFor, which, type ConnectableKind } from "./agent-config.ts";
+import { resolveBoard, unreachable, type BoardTarget } from "./board-target.ts";
 import { CliError } from "./commands.ts";
-import { readConfig } from "./config.ts";
 import { resolvePaths, type Paths } from "./paths.ts";
-import { ourHealth } from "./service.ts";
 
 /**
  * `devboard connect <agent>` and `devboard token …` (ticket 13). Tokens are
  * created through the running board's REST API; this file only orchestrates.
+ * Which board that is — this machine's own or one elsewhere — is decided by
+ * `resolveBoard` (`--board`, ADR-0007).
  */
 
 export class ConnectError extends CliError {}
@@ -28,11 +28,19 @@ function parseArgs<const T extends ParseArgsConfig>(config: T): ReturnType<typeo
 }
 
 /** What `connect` remembers per Agent kind on this machine (`connections.json`). */
-type Connection = { kind: ConnectableKind; agentId: string; name: string; where: string; connectedAt: string };
+type Connection = {
+  kind: ConnectableKind;
+  agentId: string;
+  name: string;
+  where: string;
+  connectedAt: string;
+  /** Origin of the board the Agent was connected to; absent in records written before `--board` existed. */
+  board?: string;
+};
 type Connections = Partial<Record<ConnectableKind, Connection>>;
 
-/** This machine's name: macOS's LocalHostName (hostname() can be a DHCP address), else the hostname. */
-function machine(): string {
+/** This machine's own name: macOS's LocalHostName (hostname() can be a DHCP address), else the hostname. */
+function localName(): string {
   if (process.platform === "darwin") {
     const name = Bun.spawnSync(["scutil", "--get", "LocalHostName"], { stdout: "pipe", stderr: "ignore" });
     const value = name.stdout.toString().trim();
@@ -57,22 +65,21 @@ function writeConnections(paths: Paths, value: Connections) {
 
 // --- the running board's API ----------------------------------------------------------
 
-type Board = { base: string; mcpUrl: string; paths: Paths };
+type Board = Pick<BoardTarget, "base"> & { elsewhere?: boolean };
 
-async function board(): Promise<Board> {
-  const paths = resolvePaths();
-  const { port } = readConfig(paths);
-  if (!port) throw new ConnectError(`ยังไม่ได้ติดตั้ง (ไม่พบ ${paths.configFile}) — รัน install.sh ก่อน`);
-  if (!(await ourHealth(paths, port))) throw new ConnectError("บอร์ดไม่ได้รันอยู่ — รัน `devboard start` ก่อน");
-  const base = `http://${HOSTNAME}:${port}`;
-  return { base, mcpUrl: `${base}/mcp`, paths };
-}
+/** The name the board should show for the machine this Agent lives on. */
+const machineOf = (b: BoardTarget) => b.machine ?? localName();
 
 async function api<T>(b: Board, method: string, path: string, body?: unknown, token?: string): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (token) headers.authorization = `Bearer ${token}`;
-  const res = await fetch(b.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let res: Response;
+  try {
+    res = await fetch(b.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ConnectError(b.elsewhere === false ? "บอร์ดไม่ได้รันอยู่ — รัน `devboard start` ก่อน" : unreachable(b.base));
+  }
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => ({}))) as any;
   if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? `HTTP ${res.status}`);
@@ -102,6 +109,28 @@ async function revokeQuietly(b: Board, id: string) {
 async function agentIdOfToken(b: Board, token: string): Promise<string | null> {
   try {
     return (await api<{ agent: Agent }>(b, "GET", "/api/agents/me", undefined, token)).agent.id;
+  } catch (err) {
+    if (err instanceof ApiError) return null; // not a token of this board
+    throw err;
+  }
+}
+
+/**
+ * The Agent of `kind` on this machine, if its own config points its MCP at the
+ * board at `board` (an origin) with a token that board still accepts; else null.
+ * This is what "OpenCode บนเครื่องนี้เชื่อมกับบอร์ดนี้แล้ว" means for the ตัวรันประจำเครื่อง
+ * (ADR-0007): it reads what the Agent will really use, not `connections.json`.
+ */
+export async function connectedAgent(kind: ConnectableKind, board: string, paths = resolvePaths()): Promise<Agent | null> {
+  let existing;
+  try {
+    existing = targetFor(kind, paths.home).existing();
+  } catch {
+    return null; // config unreadable
+  }
+  if (!existing.token || existing.url !== `${board}/mcp`) return null;
+  try {
+    return (await api<{ agent: Agent }>({ base: board }, "GET", "/api/agents/me", undefined, existing.token)).agent;
   } catch {
     return null;
   }
@@ -130,9 +159,10 @@ export async function connect(args: string[]) {
       scope: { type: "string" },
       role: { type: "string" },
       "openbot-agent": { type: "string" },
+      board: { type: "string" },
     },
   });
-  if (values.list) return listConnections();
+  if (values.list) return listConnections(values.board);
 
   const kind = positionals[0] as ConnectableKind | "custom" | undefined;
   if (!kind || kind === "custom" || !CONNECTABLE.includes(kind)) {
@@ -151,7 +181,7 @@ export async function connect(args: string[]) {
     throw new ConnectError(`ไม่พบ ${target.label} ในเครื่องนี้ (มองหา ${missing}) — ติดตั้ง ${target.label} ก่อนแล้วรันใหม่; ไม่ได้สร้าง token`);
   }
 
-  const b = await board();
+  const b = await resolveBoard(values.board);
   const existing = target.existing();
   const connections = readConnections(paths);
   const record = connections[kind];
@@ -165,7 +195,7 @@ export async function connect(args: string[]) {
 
   // Resolve the old Agent(s) before anything changes.
   const oldIds = new Set<string>();
-  if (record) oldIds.add(record.agentId);
+  if (record && (!record.board || record.board === b.base)) oldIds.add(record.agentId);
   if (existing.token) {
     const id = await agentIdOfToken(b, existing.token);
     if (id) oldIds.add(id);
@@ -174,8 +204,8 @@ export async function connect(args: string[]) {
   const dispatch = kind === "openbot" ? openbotDispatch(values["openbot-agent"] ?? SERVER_NAME) : null;
   const created = await api<Created>(b, "POST", "/api/agents", {
     kind,
-    name: values.name ?? `${kind}@${machine()}`,
-    host: machine(),
+    name: values.name ?? `${kind}@${machineOf(b)}`,
+    host: machineOf(b),
     role,
     scope,
     dispatch: dispatch ?? undefined,
@@ -197,13 +227,14 @@ export async function connect(args: string[]) {
     name: created.agent.name,
     where: target.where,
     connectedAt: new Date().toISOString(),
+    board: b.base,
   };
   writeConnections(paths, connections);
 
   if (kind === "openbot") printOpenbot(b, created, dispatch);
   else {
     console.log(`✓ เชื่อม ${target.label} แล้ว — ${created.agent.name} (${created.agent.id}, สิทธิ์ ${created.agent.scope})`);
-    console.log(`  ตั้งค่า MCP server "${SERVER_NAME}" ใน ${target.where}`);
+    console.log(`  ตั้งค่า MCP server "${SERVER_NAME}" ใน ${target.where} → ${b.mcpUrl}`);
     if (backup) console.log(`  สำรองไฟล์เดิมไว้ที่ ${backup}`);
   }
   if (oldIds.size) console.log(`  revoke token เก่าแล้ว (${[...oldIds].join(", ")})`);
@@ -218,7 +249,7 @@ function openbotDispatch(agent: string): string[] | null {
   return probe.exitCode === 0 ? [cli, "run", agent] : null;
 }
 
-function printOpenbot(b: Board, created: Created, dispatch: string[] | null) {
+function printOpenbot(b: BoardTarget, created: Created, dispatch: string[] | null) {
   console.log(
     [
       `✓ สร้าง token ให้ ${created.agent.name} (${created.agent.id}, บทบาท ${created.agent.role}) แล้ว`,
@@ -241,25 +272,27 @@ function printOpenbot(b: Board, created: Created, dispatch: string[] | null) {
   );
 }
 
-async function listConnections() {
+async function listConnections(boardFlag: string | undefined) {
   const paths = resolvePaths();
   const connections = Object.values(readConnections(paths));
   if (!connections.length) {
     console.log("ยังไม่ได้เชื่อม Agent ใดบนเครื่องนี้ — devboard connect <agent>");
     return;
   }
-  const b = await board().catch(() => null);
+  const b = await resolveBoard(boardFlag).catch(() => null);
   const lines = await Promise.all(
     connections.map(async (c) => {
+      // Ask the board the Agent was connected to; an older record means the board this command resolves to.
+      const base = c.board ?? b?.base;
       let state = "บอร์ดไม่ได้รัน";
-      if (b) {
+      if (base) {
         try {
-          state = (await api<{ agent: Agent }>(b, "GET", `/api/agents/${encodeURIComponent(c.agentId)}`)).agent.status;
-        } catch {
-          state = "ถูก revoke แล้ว";
+          state = (await api<{ agent: Agent }>({ base }, "GET", `/api/agents/${encodeURIComponent(c.agentId)}`)).agent.status;
+        } catch (err) {
+          state = err instanceof ApiError ? "ถูก revoke แล้ว" : "ต่อบอร์ดไม่ได้";
         }
       }
-      return `${c.kind.padEnd(12)} ${c.name}  ${c.agentId}  ${state}\n${" ".repeat(13)}${c.where}`;
+      return `${c.kind.padEnd(12)} ${c.name}  ${c.agentId}  ${state}\n${" ".repeat(13)}${c.where}${c.board ? `  (บอร์ด ${c.board})` : ""}`;
     }),
   );
   console.log(lines.join("\n"));
@@ -278,9 +311,11 @@ export async function token(args: string[]) {
       scope: { type: "string" },
       role: { type: "string" },
       json: { type: "boolean" },
+      board: { type: "string" },
     },
   });
-  const b = await board();
+  if (!sub || !["create", "rotate", "revoke"].includes(sub)) throw new ConnectError(TOKEN_USAGE);
+  const b = await resolveBoard(values.board);
   const print = (created: Created, verb: string) => {
     if (values.json) console.log(JSON.stringify(created, null, 2));
     else {
@@ -294,8 +329,8 @@ export async function token(args: string[]) {
       const kind = option(values.kind ?? "custom", AGENT_KINDS, "kind") as AgentKind;
       const created = await api<Created>(b, "POST", "/api/agents", {
         kind,
-        name: values.name ?? `${kind}@${machine()}`,
-        host: machine(),
+        name: values.name ?? `${kind}@${machineOf(b)}`,
+        host: machineOf(b),
         scope: option(values.scope, AGENT_SCOPES, "scope"),
         role: option(values.role, AGENT_ROLES, "role"),
       });
@@ -329,9 +364,12 @@ export async function token(args: string[]) {
       return;
     }
     default:
-      throw new ConnectError("ใช้: devboard token create [--kind K] [--name N] [--scope S] [--role R] [--json] | rotate <agent-id> | revoke <agent-id>");
+      throw new ConnectError(TOKEN_USAGE);
   }
 }
+
+const TOKEN_USAGE =
+  "ใช้: devboard token create [--kind K] [--name N] [--scope S] [--role R] [--json] | rotate <agent-id> | revoke <agent-id>  (ทุกคำสั่งรับ --board <url>)";
 
 function requireId(id: string | undefined, verb: string): string {
   if (!id) throw new ConnectError(`ใช้: devboard token ${verb} <agent-id> (ดู id ได้จาก devboard connect --list หรือหน้า Agents)`);

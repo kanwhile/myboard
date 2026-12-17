@@ -208,7 +208,7 @@ function renderAgentCard(a: Agent): string {
         ${avatar(a.kind)}
         <div class="agent-name">
           <h3>${esc(a.name)} ${roleTag(ROLES[a.role])}</h3>
-          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · " + esc(a.host) : ""}</div>
+          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""}</div>
         </div>
         ${pill(s.tone, s.label, { dot: true })}
       </div>
@@ -259,7 +259,7 @@ export function renderProjectAgents(code: string, tickets: Ticket[]): string {
         ${avatar(a.kind)}
         <div class="feed-body">
           <div><b>${esc(a.name)}</b> ${roleTag(ROLES[a.role])} ${pill(s.tone, s.label, { dot: true })}</div>
-          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
+          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
           ${a.task ? `<div class="small">${esc(a.task)}</div>` : ""}
           ${cards.length ? `<div class="muted small">ถือ ${cards.map((t) => `<span class="mono">${esc(t.ref)}</span>`).join(", ")}</div>` : ""}
         </div>

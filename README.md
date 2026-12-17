@@ -54,6 +54,9 @@ devboard machine add <ชื่อ> | list | remove <ชื่อ>
 devboard runner setup --board <url> --token <token>
                               (ที่เครื่องอื่น) ตั้งค่าตัวรันประจำเครื่อง เขียนแค่ runner.json (0600) ไม่สร้างบอร์ดในเครื่องนั้น
 devboard runner               รันตัวรันค้างไว้ เครื่องนั้นขึ้น "ต่ออยู่" ในหน้า Agents; ต่อบอร์ดไม่ได้ก็ลองใหม่เอง
+devboard connect <agent> --board <url>
+                              (ที่เครื่องอื่น) เชื่อม MCP ของ Agent บนเครื่องนั้นกับบอร์ดกลาง — URL คือที่ SSH tunnel มาถึง เช่น http://127.0.0.1:4545
+                              ไม่ใส่ --board: ใช้บอร์ดใน runner.json ถ้าตั้งตัวรันไว้ ไม่งั้นใช้บอร์ดในเครื่อง (`devboard token …` รับ --board เหมือนกัน)
 devboard version
 devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
 devboard seed [--force]       ใส่ระบบตัวอย่าง — ฐานข้อมูลที่มีระบบอยู่แล้วต้องใส่ --force
