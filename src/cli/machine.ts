@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { Machine } from "../core/machine-domain.ts";
-import { HOSTNAME } from "../server.ts";
-import { CliError } from "./commands.ts";
+import { HOSTNAME } from "../address.ts";
+import { CliError } from "./common.ts";
 import { readConfig } from "./config.ts";
 import { resolvePaths } from "./paths.ts";
 

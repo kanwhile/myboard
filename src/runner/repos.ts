@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { CliError } from "../cli/commands.ts";
+import { CliError } from "../cli/common.ts";
 import { resolvePaths } from "../cli/paths.ts";
 import { slugOfRepo } from "../core/domain.ts";
 import { searchPath } from "../core/launcher.ts";

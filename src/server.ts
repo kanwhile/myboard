@@ -12,6 +12,7 @@ import { createPrSync, type GithubOptions } from "./core/pr-sync.ts";
 import { createTracker } from "./core/tracker.ts";
 import { createWaker } from "./core/waker.ts";
 import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
+import { DEFAULT_PORT, HOSTNAME } from "./address.ts";
 import { openDatabase } from "./db.ts";
 import { agentRoutes } from "./http/agents-rest.ts";
 import { attachmentRoutes } from "./http/attachments-rest.ts";
@@ -28,10 +29,6 @@ import { systemRoutes } from "./http/system.ts";
 import { trackerRoutes } from "./http/tracker-rest.ts";
 import { guardRoutes } from "./http/guard.ts";
 import indexPage from "../public/index.html";
-
-/** The board only ever listens on loopback (ADR-0001). */
-export const HOSTNAME = "127.0.0.1";
-export const DEFAULT_PORT = 4545;
 
 export type ServerOptions = {
   dbPath: string;

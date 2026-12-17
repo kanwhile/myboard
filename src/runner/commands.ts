@@ -1,6 +1,6 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { CliError, logs as boardLogs, openBrowser, stageUpdate } from "../cli/commands.ts";
+import { CliError, logs as boardLogs, openBrowser, stageUpdate } from "../cli/common.ts";
 import { resolvePaths, type Paths } from "../cli/paths.ts";
 import { isAlive, isRegistered, runnerUnit, unregister } from "../cli/service.ts";
 import type { Machine } from "../core/machine-domain.ts";

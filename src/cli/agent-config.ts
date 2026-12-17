@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CliError } from "./commands.ts";
+import { CliError } from "./common.ts";
 
 /**
  * How `devboard connect` finds and writes the `devboard` MCP server in each

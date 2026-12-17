@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { CliError } from "../cli/commands.ts";
+import { CliError } from "../cli/common.ts";
 import type { ServiceManager } from "../cli/config.ts";
 import { resolvePaths, type Paths } from "../cli/paths.ts";
 import { detectManager, ourHealth, register, runnerUnit, startBoard, stopBoard, unregister, waitFor, writeUnitFile } from "../cli/service.ts";

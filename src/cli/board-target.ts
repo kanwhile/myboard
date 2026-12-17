@@ -1,8 +1,8 @@
 import type { Machine } from "../core/machine-domain.ts";
 import { callBoard } from "../runner/client.ts";
 import { boardOrigin, readRunnerConfig } from "../runner/config.ts";
-import { HOSTNAME } from "../server.ts";
-import { CliError } from "./commands.ts";
+import { HOSTNAME } from "../address.ts";
+import { CliError } from "./common.ts";
 import { readConfig } from "./config.ts";
 import { resolvePaths, type Paths } from "./paths.ts";
 import { ourHealth } from "./service.ts";

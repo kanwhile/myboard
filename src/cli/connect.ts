@@ -6,7 +6,7 @@ import { AGENT_KINDS, AGENT_ROLES, AGENT_SCOPES, type Agent, type AgentKind } fr
 import { agentInstructions } from "../core/agent-instructions.ts";
 import { CONNECTABLE, ConfigError, SERVER_NAME, targetFor, which, type ConnectableKind } from "./agent-config.ts";
 import { resolveBoard, unreachable, type BoardTarget } from "./board-target.ts";
-import { CliError } from "./commands.ts";
+import { CliError } from "./common.ts";
 import { resolvePaths, type Paths } from "./paths.ts";
 
 /**

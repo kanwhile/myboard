@@ -7,6 +7,7 @@
  * Env: DEVBOARD_DB (SQLite file), DEVBOARD_PORT (port) override the user data folder / config.
  */
 import * as cli from "./cli/commands.ts";
+import { CliError } from "./cli/common.ts";
 import { connect, token } from "./cli/connect.ts";
 import { machine } from "./cli/machine.ts";
 import { resolvePaths } from "./cli/paths.ts";
@@ -116,7 +117,7 @@ try {
       process.exit(2);
   }
 } catch (err) {
-  if (err instanceof cli.CliError) {
+  if (err instanceof CliError) {
     console.error(`devboard: ${err.message}`);
     process.exit(1);
   }
