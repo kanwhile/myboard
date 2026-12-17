@@ -22,6 +22,8 @@ export type Menu = {
   countTone: "danger" | "neutral";
   /** In order; the first is where the menu goes when picked */
   subs: SubTab[];
+  /** The page draws its own sub-tab row (beside its search and filters), so the shared row stays hidden. */
+  pageTabs?: boolean;
 };
 
 const one = (view: string, label: string, icon: string): SubTab[] => [{ view, label, icon }];
@@ -34,6 +36,7 @@ export const MENUS: Menu[] = [
     id: "systems",
     label: "ระบบ",
     countTone: "neutral",
+    pageTabs: true,
     subs: [
       { view: "overview", label: "การ์ด / ตาราง", icon: "grid-2" },
       { view: "pipeline", label: "Phase Pipeline", icon: "columns" },
