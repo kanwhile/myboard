@@ -34,11 +34,14 @@ let ctx: InboxContext;
 
 export const inboxViews = [{ id: "inbox", label: "รอคุณ", render: renderInbox, badge: () => state.summary.open }];
 
-/* Attention Needed and the number strip are drawn by overview.ts (ticket 10); they read these. */
+/* ต้องโฟกัส (attention.ts) and the ระบบ card (system-card.ts) read these. */
 export const attentionItems = () => state.attention;
 export const inboxSummary = () => state.summary;
-export function blockingTodo(code: string): string | null {
-  return state.requests.find((r) => r.status === "open" && r.blocking && r.project === code)?.title ?? null;
+/** Open todos of a ระบบ, oldest first. */
+export function openTodos(code: string): InboxRequest[] {
+  return state.requests
+    .filter((r) => r.status === "open" && r.project === code)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /* ===== Data ===== */
@@ -89,12 +92,6 @@ export function resyncInbox() {
 /* ===== Pieces other views embed ===== */
 
 /** "รอคุณ n" chip for a ระบบ card; empty when nothing waits. */
-export function inboxChip(code: string): string {
-  const n = state.summary.byProject[code]?.open ?? 0;
-  if (!n) return "";
-  return `<a class="badge-link" href="#/inbox" title="todo ที่รอคุณในระบบนี้">${pill("warning", `รอคุณ ${n}`, { icon: "bell" })}</a>`;
-}
-
 /** The ระบบ page's right-hand "รอคุณ" box (ticket 02 places it). */
 export function renderProjectTodos(code: string): string {
   const open = state.requests.filter((r) => r.status === "open" && r.project === code);

@@ -17,17 +17,16 @@ import { connectLive, createRenderGuard } from "./live.ts";
 import { initMachines, onMachineChange, renderRunTargets, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
-  blockingTodo,
-  inboxSummary,
   inboxViews,
   initInbox,
   onInboxChange,
+  openTodos,
   renderProjectTodos,
   resyncInbox,
 } from "./inbox.ts";
 import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
-import { initOverview, overviewViews } from "./overview.ts";
 import { initSystems, systemsViews } from "./systems.ts";
+import { attentionViews, initAttention } from "./attention.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
 import { todayViews } from "./today.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
@@ -66,7 +65,7 @@ const VIEWS: View[] = [
   systemsViews.overview,
   ...inboxViews,
   systemsViews.pipeline,
-  overviewViews.attention,
+  ...attentionViews,
   systemsViews.roadmap,
   ...queueViews,
   ...notesViews,
@@ -1302,14 +1301,13 @@ function setLive(online: boolean) {
   el.lastElementChild!.textContent = online ? "สด" : "กำลังเชื่อมต่อใหม่…";
 }
 
-initOverview({
+initAttention({
   render,
   toast,
+  attention: attentionItems,
   projects: () => state.projects,
   loadError: () => state.loadError,
-  attention: attentionItems,
-  inbox: inboxSummary,
-  blockingTodo,
+  openTodos,
   reload() {
     load(true);
     resyncInbox();

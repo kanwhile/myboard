@@ -418,21 +418,10 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .snip .copy { position: absolute; top: 4px; right: 4px; }
 .waiting { display: flex; align-items: center; gap: 8px; padding: 16px 0; color: var(--muted-foreground); }
 
-/* ===== รอคุณ (Inbox) + Attention (ticket 06) ===== */
+/* ===== รอคุณ (Inbox) (ticket 06) ===== */
 .group-title { font-size: 12px; font-weight: 600; }
 .waiting-text { color: var(--warning); }
 .success-text { color: var(--success); font-weight: 600; }
-.blocker-text { color: var(--error); font-size: 12px; }
-.kpis { display: grid; grid-template-columns: 1fr; gap: 12px; }
-@media (min-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 280px)); } }
-.kpi-link { text-decoration: none; color: inherit; border-radius: var(--radius-cards); }
-.kpi-link:focus-visible { outline: var(--wa-focus-ring); }
-.kpi { --spacing: 14px 16px; border-left: 3px solid var(--kpi-accent); }
-.kpi-link:hover .kpi { border-color: var(--kpi-accent); }
-.kpi::part(body) { display: flex; flex-direction: column; gap: 2px; }
-.kpi-title { font-size: 12px; color: var(--muted-foreground); }
-.kpi-value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.kpi-sub { font-size: 12px; color: var(--muted-foreground); }
 .todo-list { overflow: hidden; }
 .todo { display: flex; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--card-border); font-size: 12px; }
 .todo:first-child { border-top: 0; }
@@ -495,25 +484,9 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .section-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quota-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ===== Overview views: number strip, filters, table, Pipeline, Attention, Roadmap (ticket 10) ===== */
-@media (min-width: 640px) { .kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 900px) { .kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-.kpis-5 .kpi { height: 100%; }
-.kpis-5 .kpi-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; }
-.filter-bar .filter-search { flex: 1 1 220px; max-width: 320px; }
-.filter-bar .filter-select { min-width: 170px; }
-.filter-bar .spacer { flex: 1; }
-.truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ===== Shared ===== */
 .link-plain { color: inherit; text-decoration: none; font-weight: 600; }
 .link-plain:hover { text-decoration: underline; }
-.attention-row { display: flex; flex-direction: column; gap: 12px; }
-@media (min-width: 1000px) { .attention-row { flex-direction: row; align-items: center; justify-content: space-between; } }
-.attention-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
-.attention-name { font-size: 14px; }
-.attention-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.attention-meta b { color: var(--wa-color-text-normal); font-weight: 600; }
-.attention-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 
 
 /* ===== แผนจาก OpenBot (ticket 05) ===== */
@@ -742,3 +715,26 @@ kbd {
 .rm-bar.no-target { background: var(--sunk); color: var(--ink-2); border: 1px dashed var(--ink-3); }
 .rm-bar.is-late { box-shadow: inset 0 0 0 2px var(--coral); }
 .rm-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ===== ต้องโฟกัส (redesign ticket 05, attention.ts): wide cards with a Check-in box ===== */
+.focus-filters { gap: 8px; }
+.focus-list { display: flex; flex-direction: column; gap: 16px; }
+.focus-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 22px;
+  background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--line);
+  border-radius: var(--radius-cards);
+}
+@media (min-width: 900px) { .focus-card { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; } }
+.focus-card.is-blocked { border-left-color: var(--coral); }
+.focus-card.is-risk { border-left-color: var(--sun); }
+.focus-card.is-other { border-left-color: var(--ink-3); }
+.focus-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.focus-main h3 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+.focus-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.focus-reasons li::before { content: "• "; color: var(--ink-3); }
+.focus-reasons b { font-weight: 600; }
+.focus-reasons a { color: var(--blue); font-weight: 500; text-decoration: none; }
+.focus-reasons a:hover { text-decoration: underline; }
+.coral-text { color: var(--coral-ink); }
+.checkin-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--canvas); align-self: start; }
+.checkin-box > b { font-size: 13px; }
+
