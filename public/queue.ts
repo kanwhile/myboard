@@ -107,12 +107,12 @@ function canRun(t: Ticket): boolean {
   return t.status === "queued" || t.status === "in-progress" || (t.status === "in-review" && prNeedsFix(t));
 }
 
-/** "รัน" / "รันอีกครั้ง" / what it fixes in the PR, or "" when the Ticket cannot run now. */
-export function runButton(t: Ticket): string {
+/** "รัน" / "รันอีกครั้ง" / what it fixes in the PR, or "" when the Ticket cannot run now. Lists use the ghost look ("filled"): one primary button per screen (DESIGN.md). */
+export function runButton(t: Ticket, look: "accent" | "filled" = "accent"): string {
   if (!canRun(t)) return "";
   const busy = startingRuns.has(t.ref);
   const label = t.pr?.state === "DIRTY" ? "รันแก้ conflict" : prNeedsFix(t) ? "รันแก้ตามรีวิว" : t.run ? "รันอีกครั้ง" : "รัน";
-  return `<wa-button size="s" variant="brand" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
+  return `<wa-button size="s" variant="brand" appearance="${look}" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
 }
 
 /** Where the latest run stands; "" for a Ticket never run from the board. */
@@ -330,7 +330,7 @@ function runningCard(t: Ticket): string {
       <div class="run-foot muted small">
         ${t.branch ? `<code>${esc(t.branch)}</code>` : "<span>ยังไม่รายงาน branch</span>"}
         ${prPill(t.pr)}
-        ${runButton(t)}
+        ${runButton(t, "filled")}
       </div>
     </article>`;
 }
@@ -347,7 +347,7 @@ function queuedRow(t: QueueView["queued"][number]): string {
       ${
         t.blocked
           ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> รอ ${esc(t.waitingOn.join(", "))}</span>`
-          : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t)}`
+          : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t, "filled")}`
       }
     </div>`;
 }
@@ -387,7 +387,7 @@ function reviewRow(t: QueueView["review"][number]): string {
       ${prPill(t.pr)}
       ${t.by ? `<span class="muted small">${esc(t.by)}</span>` : ""}
       <span class="small ${t.next === "owner-review" ? "waiting-text" : "muted"}">${NEXT_LABEL[t.next]}</span>
-      ${runButton(t)}
+      ${runButton(t, "filled")}
     </div>`;
 }
 
