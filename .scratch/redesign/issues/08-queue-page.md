@@ -6,7 +6,7 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] หัวหน้าเป็นประโยค "Agent ทำอยู่ N ใบ และมีอีก M ใบรอหยิบ" (แถบ mint / sun)
 - [x] กำลังรัน: การ์ดต่อการรัน มี Agent, ref, เครื่อง, แถบขั้นตอน, เวลา, branch / PR
@@ -26,3 +26,5 @@
 - `kindOf` ใน `public/drawer.ts` export แล้ว (ชื่อผู้ทำ → ชนิด Agent สำหรับ avatar)
 - ตรวจด้วยมือ (seed, HOME ชั่วคราว, 1291px): ธีมสว่างและมืด, กดแถวเปิด drawer ทับหน้าคิว, K เลื่อนตามลำดับในหน้า, ปุ่ม /run-task-queue เปิด dialog คำสั่ง — ไม่ได้ตรวจ empty state ใน browser และ seed ไม่มีการรันจากบอร์ด (ไม่เห็นเครื่อง / ขาดการติดต่อบนการ์ด)
 
+
+- 2026-12-17: Merged into redesign/daily-brief (2001aad). Closed by the coordinator. Not built: CI status on PR rows, because PR data has no CI field. The "รอ X จบ" reason is worked out in the page from `/api/queue`, because `GET /api/tickets/:ref/run` gives no reason. Not checked by hand: the empty state, and running cards for runs started from the board.
