@@ -1,7 +1,7 @@
 import type { PublishedChange } from "../src/core/changes.ts";
-import { SERVER_MACHINE, type Machine } from "../src/core/machine-domain.ts";
+import { SERVER_MACHINE, type Machine, type RunTarget } from "../src/core/machine-domain.ts";
 import { ask, pill } from "./kit.ts";
-import { api, esc } from "./format.ts";
+import { ago, api, esc, snippet } from "./format.ts";
 
 /**
  * เครื่อง (ADR-0007): the section of the Agents page that lists the other
@@ -70,11 +70,8 @@ export function resyncMachines() {
 
 /* ===== Where a ระบบ can run ===== */
 
-/** A machine "รัน" may go to; `name` is what the run request takes ("server" = the board's own machine). */
-export type RunTarget = { name: string; connected: boolean };
-
-/** The server (when the ระบบ has a repo path there) and every เครื่อง that declared the ระบบ. */
-export function runTargets(project: { code: string; repoPath: string }): RunTarget[] {
+/** For display on a ระบบ page; where one Ticket's run goes is the board's answer (`GET /api/tickets/:ref/run`). */
+function runTargets(project: { code: string; repoPath: string }): RunTarget[] {
   return [
     ...(project.repoPath ? [{ name: SERVER_MACHINE, connected: true }] : []),
     ...state.machines
@@ -136,14 +133,6 @@ function renderMachine(m: Machine): string {
     </div>`;
 }
 
-function ago(iso: string) {
-  const d = Date.now() - Date.parse(iso);
-  if (d < 60_000) return "เมื่อกี้";
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)} นาทีที่แล้ว`;
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)} ชม.ที่แล้ว`;
-  return `${Math.floor(d / 86_400_000)} วันที่แล้ว`;
-}
-
 /* ===== Add / remove ===== */
 
 const TOKEN_DIALOG = `
@@ -153,10 +142,6 @@ const TOKEN_DIALOG = `
   </wa-dialog>`;
 
 const tokenDialog = () => document.getElementById("machineTokenDialog") as HTMLElement & { open: boolean };
-
-function snippet(id: string, code: string): string {
-  return `<div class="snip"><wa-copy-button class="copy" from="${id}" copy-label="คัดลอก" success-label="คัดลอกแล้ว"></wa-copy-button><pre><code id="${id}">${esc(code)}</code></pre></div>`;
-}
 
 async function add() {
   const name = await ask("เพิ่มเครื่อง", {
@@ -170,7 +155,7 @@ async function add() {
       <wa-callout variant="warning" size="s">token ของเครื่อง <b>${esc(machine.name)}</b> แสดงครั้งนี้ครั้งเดียว — ปิดหน้าต่างนี้แล้วดูอีกไม่ได้ (ถอดเครื่องแล้วเพิ่มใหม่เพื่อออก token ใหม่)</wa-callout>
       <div class="stack-sm">
         <div class="small">รันที่เครื่อง <b>${esc(machine.name)}</b> หลังเปิด SSH tunnel มาที่บอร์ดนี้แล้ว:</div>
-        ${snippet("machineSetupCmd", `devboard runner setup --board ${location.origin} --token ${token}\ndevboard runner`)}
+        ${snippet(`devboard runner setup --board ${location.origin} --token ${token}\ndevboard runner`)}
       </div>`;
     tokenDialog().open = true;
   } catch (err) {

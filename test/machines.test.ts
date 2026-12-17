@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { RUNNER_PROTOCOL } from "../src/runner/protocol.ts";
+import { RUNNER_PROTOCOL } from "../src/core/runner-protocol.ts";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { addMachine, eventually, freePort, listMachines, makeTestHome, runnerFetch, type TestHome } from "./machine-helpers.ts";
 import { openEventStream } from "./sse-helpers.ts";

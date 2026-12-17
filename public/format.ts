@@ -72,3 +72,20 @@ export async function apiText(path: string): Promise<string> {
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return res.text();
 }
+
+/** "5 นาทีที่แล้ว" for a moment in the past. */
+export function ago(iso: string) {
+  const d = Date.now() - Date.parse(iso);
+  if (d < 60_000) return "เมื่อกี้";
+  if (d < 3_600_000) return `${Math.floor(d / 60_000)} นาทีที่แล้ว`;
+  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)} ชม.ที่แล้ว`;
+  return `${Math.floor(d / 86_400_000)} วันที่แล้ว`;
+}
+
+let snippetId = 0;
+
+/** A block of text to copy (a command, a config), with its copy button. */
+export function snippet(code: string) {
+  const id = `snip-${++snippetId}`;
+  return `<div class="snip"><wa-copy-button class="copy" from="${id}" copy-label="คัดลอก" success-label="คัดลอกแล้ว"></wa-copy-button><pre><code id="${id}">${esc(code)}</code></pre></div>`;
+}

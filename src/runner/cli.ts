@@ -5,12 +5,13 @@ import { CliError } from "../cli/commands.ts";
 import type { ServiceManager } from "../cli/config.ts";
 import { resolvePaths, type Paths } from "../cli/paths.ts";
 import { detectManager, ourHealth, register, runnerUnit, startBoard, stopBoard, unregister, waitFor, writeUnitFile } from "../cli/service.ts";
+import { START_GRACE_MS, WATCH_POLL_MS } from "../core/launcher.ts";
 import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
 import { handleJob, resumeRuns, type JobContext } from "./jobs.ts";
-import { POLL_HOLD_MS } from "./protocol.ts";
+import { POLL_HOLD_MS } from "../core/runner-protocol.ts";
 import { announceRepos, repo } from "./repos.ts";
 import { compiled, installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
 import { clearRunnerState, commandOf, liveRunner, readRunnerState, writeRunnerState, type RunnerState } from "./state.ts";
@@ -254,8 +255,8 @@ async function run() {
   const other = liveRunner(paths);
   if (other) throw new CliError(`ตัวรันของเครื่องนี้รันอยู่แล้ว (pid ${other.pid}) — devboard stop ก่อนถ้าจะรันเอง`);
   const retryMs = ms("DEVBOARD_RUNNER_RETRY_MS", RETRY_MS);
-  const graceMs = ms("DEVBOARD_RUNNER_GRACE_MS", 3000);
-  const pollMs = ms("DEVBOARD_RUNNER_POLL_MS", 5000);
+  const graceMs = ms("DEVBOARD_RUNNER_GRACE_MS", START_GRACE_MS);
+  const pollMs = ms("DEVBOARD_RUNNER_POLL_MS", WATCH_POLL_MS);
 
   const stopping = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => stopping.abort());
@@ -289,11 +290,31 @@ async function run() {
   const save = () => writeRunnerState(paths, state);
   save();
 
+  /**
+   * Something that keeps failing (the tunnel, the board): say why once, not on
+   * every try, and wait longer each time — up to 6x `retryMs` (30 s by default).
+   */
+  function retrying() {
+    let said = "";
+    let failures = 0;
+    return {
+      /** Log `line` unless it is what was said last. */
+      say(line: string) {
+        if (said !== line) log((said = line));
+      },
+      /** It failed again: wait before the next try (cut short when the runner stops). */
+      wait: () => sleep(retryMs * Math.min(6, 2 ** failures++)),
+      /** It works again: the next failure starts from the short wait. */
+      recovered() {
+        failures = 0;
+      },
+    };
+  }
+
   /** Keep `ssh -N -L` open for as long as the runner lives; when it drops, open it again. */
   const tunnelling = ssh ? keepTunnel(ssh) : Promise.resolve();
   async function keepTunnel(ssh: SshConfig) {
-    let said = "";
-    let failures = 0;
+    const link = retrying();
     while (!stopping.signal.aborted) {
       const tunnel = openTunnel(config!.board, ssh);
       let why = "ไม่พบคำสั่ง ssh ในเครื่องนี้";
@@ -306,22 +327,20 @@ async function run() {
         why = await tunnel.ended;
         stopping.signal.removeEventListener("abort", close);
         if (stopping.signal.aborted) break;
-        if (Date.now() - opened > 30_000) failures = 0;
+        if (Date.now() - opened > 30_000) link.recovered();
       }
       state.tunnel = { pid: null, problem: why };
       save();
-      const line = `SSH tunnel ไป ${ssh.target} ไม่อยู่ (${why}) — จะต่อใหม่เอง`;
-      if (said !== line) log((said = line));
-      await sleep(retryMs * Math.min(6, 2 ** failures++));
+      link.say(`SSH tunnel ไป ${ssh.target} ไม่อยู่ (${why}) — จะต่อใหม่เอง`);
+      await link.wait();
     }
   }
   const jobs: JobContext = { paths, graceMs, retryMs, pollMs, stopping: stopping.signal, log };
   // Runs the runner before this one left unfinished: watch them again and report how they end.
   void resumeRuns(jobs, config);
 
-  /** The last thing logged about the connection, so a long outage is one line, not thousands. */
-  let said = "";
-  let failures = 0;
+  /** The connection to the board: a long outage is one line in the log, not thousands. */
+  const connection = retrying();
   /** The board has this machine's list of repos (told again after every outage: a machine added again starts with none). */
   let announced = false;
   while (!stopping.signal.aborted) {
@@ -344,14 +363,13 @@ async function run() {
       if (stopping.signal.aborted) break;
     }
     if (reply.ok) {
-      const line = `ต่อบอร์ดแล้ว — เครื่อง ${reply.data.machine.name}`;
-      if (said !== line) log((said = line));
+      connection.say(`ต่อบอร์ดแล้ว — เครื่อง ${reply.data.machine.name}`);
       if (!state.connected) {
         state.connected = true;
         state.problem = null;
         save();
       }
-      failures = 0;
+      connection.recovered();
       // Not awaited: the next poll goes out at once, so the machine stays connected while a run starts.
       if (reply.data.job) {
         void handleJob(jobs, reply.data.job).catch((err) =>
@@ -360,16 +378,14 @@ async function run() {
       }
     } else {
       announced = false;
-      const line = `${explain(reply, config.board)} — จะลองใหม่เอง`;
-      if (said !== line) log((said = line));
       const problem = explain(reply, config.board);
+      connection.say(`${problem} — จะลองใหม่เอง`);
       if (state.connected || state.problem !== problem) {
         state.connected = false;
         state.problem = problem;
         save();
       }
-      // Back off to 6x (30 s by default) while it keeps failing.
-      await sleep(retryMs * Math.min(6, 2 ** failures++));
+      await connection.wait();
     }
   }
   await tunnelling;

@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { resolvePaths } from "../src/cli/paths.ts";
-import { RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../src/runner/protocol.ts";
+import { RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../src/core/runner-protocol.ts";
 import type { Machine } from "../src/core/machine-domain.ts";
 import type { TestBoard } from "./helpers.ts";
 
@@ -208,5 +208,215 @@ process.on("SIGTERM", () => process.exit(0));
             .split("\n")
             .map((line) => JSON.parse(line))
         : [],
+  };
+}
+
+/* ===== A machine that takes runs (remote-run, lost-contact, review-fixes tests) ===== */
+
+export function git(cwd: string, ...args: string[]): string {
+  const p = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd });
+  if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+  return p.stdout.toString().trim();
+}
+
+/** A git repo with one commit on `main`, at `<dir>/<name>`. */
+export function makeRepo(dir: string, name: string): string {
+  const repo = join(dir, name);
+  git(dir, "init", "-q", "-b", "main", repo);
+  writeFileSync(join(repo, "a.txt"), "a");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "init");
+  return repo;
+}
+
+/** What a fake opencode does: say `output`, exit with `exit`; `hold` = only once `<dir>/release` exists. */
+export type Fake = { exit?: number; output?: string; hold?: boolean };
+
+/** A fake opencode in its own folder (returned; put it first on PATH); calls are recorded under `<dir>/<name>-calls`. */
+export function writeFake(dir: string, name: string, { exit = 0, output = "", hold = false }: Fake = {}): string {
+  const binDir = join(dir, `${name}-bin`);
+  const callDir = join(dir, `${name}-calls`);
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(callDir, { recursive: true });
+  writeFileSync(join(dir, `${name}-output`), output);
+  writeFileSync(
+    join(binDir, "opencode"),
+    `#!/bin/sh
+printf '%s\\0' "$PWD" "$@" > "${callDir}/call-$$.tmp" && mv "${callDir}/call-$$.tmp" "${callDir}/call-$$"
+${hold ? `while [ -d "${dir}" ] && [ ! -e "${dir}/release" ]; do sleep 0.05; done` : ""}
+cat "${dir}/${name}-output"
+exit ${exit}
+`,
+    { mode: 0o755 },
+  );
+  return binDir;
+}
+
+/** How the fake opencode `name` was called so far. */
+export function fakeCalls(dir: string, name: string): { cwd: string; argv: string[] }[] {
+  const callDir = join(dir, `${name}-calls`);
+  return readdirSync(callDir)
+    .filter((f) => /^call-\d+$/.test(f))
+    .map((f) => {
+      const [cwd, ...argv] = readFileSync(join(callDir, f), "utf8").split("\0").slice(0, -1);
+      return { cwd: cwd!, argv };
+    });
+}
+
+/** Let every held fake opencode under `dir` end. */
+export const releaseFakes = (dir: string) => writeFileSync(join(dir, "release"), "");
+
+export type TestMachine = {
+  name: string;
+  home: TestHome;
+  repo: string;
+  token: string;
+  runner: RunningCli | null;
+  start(): Promise<void>;
+  /** The runner dies with no chance to tidy up, as in a crash or power cut. */
+  crash(): Promise<void>;
+  /** What the runner keeps about its runs (`runner-runs.json`), by Ticket. */
+  records(): Record<string, any>;
+  /** Replace what the runner keeps about its runs (only while no runner is up). */
+  writeRecords(runs: Record<string, any>): void;
+};
+
+export type TestMachineOptions = {
+  fake?: Fake;
+  /** `false`: OpenCode on the machine is not connected to the board. */
+  connect?: boolean;
+  /** `false`: the machine has not said it holds a repo of POS. */
+  declare?: boolean;
+  /** `false`: set up only; call `start()` for the runner. */
+  start?: boolean;
+  graceMs?: number;
+  /** Where this machine reaches the board, when not directly (a `faultyBoard` in between). */
+  boardUrl?: string;
+};
+
+/**
+ * Another machine: its own throwaway HOME, a repo of ระบบ POS under `dir`, a fake
+ * opencode FIRST on PATH (the launcher also looks in the usual install folders, so
+ * never spawn a runner that may launch without it), and a running `devboard runner`.
+ */
+export async function runMachine(board: TestBoard, dir: string, name: string, opts: TestMachineOptions = {}): Promise<TestMachine> {
+  const home = makeTestHome();
+  const repo = makeRepo(dir, `${name}-repo`);
+  const bin = writeFake(dir, name, opts.fake ?? { hold: true });
+  const { token } = await addMachine(board, name);
+  const ok = async (args: string[]) => {
+    const res = await home.devboard(args);
+    if (res.code !== 0) throw new Error(`devboard ${args.join(" ")}: ${res.err || res.out}`);
+  };
+  await ok(["runner", "setup", "--board", opts.boardUrl ?? board.url, "--token", token]);
+  if (opts.connect !== false) {
+    mkdirSync(join(home.home, ".config/opencode"), { recursive: true });
+    await ok(["connect", "opencode", "--yes"]);
+  }
+  if (opts.declare !== false) await ok(["runner", "repo", "add", "POS", repo]);
+  const runsFile = join(home.paths.dataDir, "runner-runs.json");
+  const m: TestMachine = {
+    name,
+    home,
+    repo,
+    token,
+    runner: null,
+    async start() {
+      m.runner = home.spawn(["runner"], {
+        PATH: `${bin}:${home.env.PATH}`,
+        DEVBOARD_RUNNER_GRACE_MS: String(opts.graceMs ?? 250),
+        DEVBOARD_RUNNER_RETRY_MS: "100",
+        DEVBOARD_RUNNER_POLL_MS: "50",
+      });
+      await eventually(async () => (await listMachines(board)).find((x) => x.name === name)?.connected);
+    },
+    async crash() {
+      m.runner!.proc.kill("SIGKILL");
+      await m.runner!.proc.exited;
+    },
+    records: () => JSON.parse(readFileSync(runsFile, "utf8")).runs,
+    writeRecords: (runs) => writeFileSync(runsFile, JSON.stringify({ version: 1, runs })),
+  };
+  if (opts.start !== false) await m.start();
+  return m;
+}
+
+/** A machine played by the test itself over HTTP: registered, declared POS, and seen just now. */
+export async function rawMachine(board: TestBoard, name: string) {
+  const { token, machine: registered } = await addMachine(board, name);
+  const send = (path: string, body?: unknown, method = "POST") => runnerFetch(board, path, { token, body, method });
+  const declared = await send("/api/runner/repos", { repos: [{ code: "POS", repo: "" }] }, "PUT");
+  if (declared.status !== 200) throw new Error(`declare repos: HTTP ${declared.status}`);
+  const beat = () => send("/api/runner/heartbeat");
+  if ((await beat()).status !== 200) throw new Error("heartbeat refused");
+  const poll = async () => (await (await send("/api/runner/jobs/next")).json()).job;
+  const report = (jobId: string, what: string, body: unknown) => send(`/api/runner/jobs/${jobId}/${what}`, body);
+  return {
+    id: registered.id,
+    token,
+    send,
+    beat,
+    poll,
+    report,
+    /** Take the job "รัน" hands over and say it started. */
+    async take(started: Record<string, string>) {
+      const job = await eventually(poll);
+      const res = await report(job.id, "started", started);
+      if (res.status !== 200) throw new Error(`started: HTTP ${res.status} ${await res.text()}`);
+      return job as { id: string; ref: string };
+    },
+  };
+}
+
+/**
+ * The board as a machine reaches it over a link that can fail: a local server
+ * that passes every request on to `board`, except those a rule picks out.
+ *   "503"        answered 503 here; the board never hears the request
+ *   "lose-reply" the board hears and answers, but the machine gets a 502 instead
+ * Give its `url` to `runMachine(..., { boardUrl })`.
+ */
+export function faultyBoard(board: TestBoard) {
+  type Fault = "503" | "lose-reply";
+  let rule: ((path: string) => Fault | null) | null = null;
+  const hits: { path: string; fault: Fault | null }[] = [];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const fault = rule?.(url.pathname) ?? null;
+      hits.push({ path: url.pathname, fault });
+      const broken = (status: number) => Response.json({ error: { kind: "internal", message: "link down" } }, { status });
+      if (fault === "503") return broken(503);
+      const headers = new Headers(req.headers);
+      headers.delete("host");
+      let res: Response;
+      try {
+        res = await fetch(board.url + url.pathname + url.search, {
+          method: req.method,
+          headers,
+          body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(),
+          signal: req.signal,
+        });
+      } catch {
+        return broken(502);
+      }
+      if (fault === "lose-reply") return broken(502);
+      return new Response(res.status === 204 ? null : await res.arrayBuffer(), { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
+    },
+  });
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    /** From now on, requests whose path matches fail this way. */
+    fail(match: RegExp, fault: Fault) {
+      rule = (path) => (match.test(path) ? fault : null);
+    },
+    heal() {
+      rule = null;
+    },
+    /** Requests that matched the rule so far. */
+    faults: () => hits.filter((h) => h.fault !== null),
+    stop: () => server.stop(true),
   };
 }

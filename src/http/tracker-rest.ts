@@ -27,6 +27,8 @@ export function trackerRoutes(tracker: Tracker, runner: Runner) {
       POST: (req: RefRequest) => handle(() => Response.json(tracker.pick(req.params.ref))),
     },
     "/api/tickets/:ref/run": {
+      /** Where the run would go and whether the owner has to choose a machine first. */
+      GET: (req: RefRequest) => handle(() => Response.json(runner.where(req.params.ref))),
       POST: (req: RefRequest, server?: { timeout(req: Request, seconds: number): void }) =>
         handle(async () => {
           // `{ machine? }`; older callers send no body. On another machine the answer may take a minute.

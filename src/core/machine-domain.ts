@@ -6,7 +6,7 @@ export type Machine = {
   /** Stable id; a name that is removed and added again gets a new one. */
   id: number;
   name: string;
-  /** Seen within the last 60 seconds, by the board's clock. */
+  /** Its runner was heard from recently enough (`seenWithin`), by the board's clock. */
   connected: boolean;
   /** Last request from this machine's runner; null until it first connects. */
   lastSeenAt: string | null;
@@ -21,6 +21,21 @@ export type MachineProject = { code: string; repo: string };
 
 /** The server machine in `{ machine }` of a run request and in a run's `machine`. It is not a row of `machines`. */
 export const SERVER_MACHINE = "server";
+
+/** A machine "รัน" may go to; `name` is what the run request takes (`"server"` = the board's own machine). */
+export type RunTarget = { name: string; connected: boolean };
+
+/** Where a Ticket's next run may go, as the board decides it (`GET /api/tickets/:ref/run`). */
+export type RunPlacement = {
+  /** Code of the Ticket's ระบบ. */
+  project: string;
+  /** The machine the run will go to whatever is asked (work in progress stays where its last run was), or null. */
+  pinned: string | null;
+  /** Every machine that can run the Ticket's ระบบ. */
+  targets: RunTarget[];
+  /** The run request must name one of `targets` — ask the owner. */
+  choose: boolean;
+};
 
 /** Names that mean the server machine itself (it needs no runner). */
 export const RESERVED_MACHINE_NAMES = [SERVER_MACHINE];

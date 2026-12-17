@@ -12,8 +12,8 @@ import {
 } from "../src/core/domain.ts";
 import { ask, pill, toast, type Tone } from "./kit.ts";
 import { ApiError, api, esc } from "./format.ts";
-import { SERVER_MACHINE } from "../src/core/machine-domain.ts";
-import { machineLabel, runTargets, type RunTarget } from "./machines.ts";
+import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
+import { machineLabel } from "./machines.ts";
 
 /**
  * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
@@ -158,16 +158,14 @@ async function runTicket(ref: string, unknown: boolean) {
   const busy = (on: boolean) => document.querySelectorAll(`[data-run="${CSS.escape(ref)}"]`).forEach((b) => b.toggleAttribute("loading", on));
   busy(true);
   try {
-    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}`);
-    const { project } = await api<{ project: Project }>(`/api/projects/${encodeURIComponent(ticket.project)}`);
-    const targets = runTargets(project);
-    // Work in progress goes on where its last run was (the board decides); otherwise the owner picks when there is a choice.
-    const stays = ticket.status === "in-progress" && ticket.run && targets.some((m) => m.name === ticket.run!.machine);
+    // Where it can run, and whether there is anything to choose, is the board's rule: ask it.
+    const where = await api<RunPlacement>(`/api/tickets/${encodeURIComponent(ref)}/run`);
+    const code = where.project;
     let machine: string | null = null;
-    if (!targets.length) {
-      if (!(await ensureRepoPath(project.code))) return;
-    } else if (!stays && targets.length > 1) {
-      machine = await chooseMachine(ref, project.code, targets);
+    if (!where.targets.length) {
+      if (!(await ensureRepoPath(code))) return;
+    } else if (where.choose) {
+      machine = await chooseMachine(ref, code, where.targets);
       if (machine === null) return;
     }
     const result = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/run`, { body: machine ? { machine } : {} });

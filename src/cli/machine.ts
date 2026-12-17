@@ -6,17 +6,17 @@ import { readConfig } from "./config.ts";
 import { resolvePaths } from "./paths.ts";
 
 /**
- * `devboard machine add <name> | list | remove <name>` — run on the server
+ * `devboard machine add <name> | list | remove <name> [--yes]` — run on the server
  * machine; talks to the running board on loopback so open pages update (ADR-0007).
  */
 
-const USAGE = "ใช้: devboard machine add <ชื่อ> [--json] | list [--json] | remove <ชื่อ>";
+const USAGE = "ใช้: devboard machine add <ชื่อ> [--json] | list [--json] | remove <ชื่อ> [--yes]";
 
 export async function machine(args: string[]) {
   const [sub, ...rest] = args;
-  let parsed: { values: { json?: boolean }; positionals: string[] };
+  let parsed: { values: { json?: boolean; yes?: boolean }; positionals: string[] };
   try {
-    parsed = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: "boolean" } } });
+    parsed = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: "boolean" }, yes: { type: "boolean" } } });
   } catch (err) {
     throw new CliError(`${err instanceof Error ? err.message : err}\n${USAGE}`);
   }
@@ -79,6 +79,18 @@ export async function machine(args: string[]) {
     }
     case "remove": {
       if (!name) throw new CliError(USAGE);
+      // Runs still open there end as failed, and what was not pushed from that machine is gone for the board: ask first.
+      const { runs } = await call<{ runs: { ref: string }[] }>("GET", `/api/machines/${encodeURIComponent(name)}/runs`);
+      if (runs.length && !values.yes) {
+        const notice = [
+          `เครื่อง ${name} ยังมีการรันค้างอยู่: ${runs.map((r) => r.ref).join(", ")}`,
+          "ถ้าถอด การรันเหล่านี้จะถูกปิดเป็นล้มเหลว และงานที่ยังไม่ push บนเครื่องนั้นจะไม่ตามมา (รันต่อที่เครื่องอื่นจะเริ่ม session และ worktree ใหม่)",
+        ].join("\n");
+        const answer = process.stdin.isTTY ? (prompt(`${notice}\nถอดเครื่อง ${name} ไหม? [y/N]`) ?? "") : "";
+        if (!/^y(es)?$/i.test(answer.trim())) {
+          throw new CliError(`${notice}\nยังไม่ได้ถอด — ถ้าตั้งใจ รันคำสั่งเดิมอีกครั้งพร้อม --yes`);
+        }
+      }
       await call("DELETE", `/api/machines/${encodeURIComponent(name)}`);
       console.log(
         `ถอดเครื่อง ${name} แล้ว — token ของเครื่องนั้นใช้ไม่ได้อีก\nการรันที่ค้างอยู่บนเครื่องนั้น (ถ้ามี) ถูกปิดเป็นล้มเหลว งานที่ยังไม่ push บนเครื่องนั้นไม่ตามมา: รันต่อที่เครื่องอื่นจะเริ่ม session และ worktree ใหม่`,

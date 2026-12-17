@@ -1,7 +1,7 @@
 import type { Machines } from "../core/machines.ts";
 import type { Runner } from "../core/runner.ts";
 import type { Machine } from "../core/machine-domain.ts";
-import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../runner/protocol.ts";
+import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../core/runner-protocol.ts";
 import { bearer } from "./mcp.ts";
 import { apiNotFound, handle, readJson } from "./rest.ts";
 
@@ -9,7 +9,7 @@ import { apiNotFound, handle, readJson } from "./rest.ts";
  * REST adapter for เครื่อง (ADR-0007).
  *
  *   /api/machines*   the owner (page and `devboard machine …`); no token, loopback only
- *   /api/runner/*    a ตัวรันประจำเครื่อง; the contract is in src/runner/protocol.ts
+ *   /api/runner/*    a ตัวรันประจำเครื่อง; the contract is in src/core/runner-protocol.ts
  */
 
 type NameRequest = Request & { params: { name: string } };
@@ -17,12 +17,16 @@ type CodeRequest = Request & { params: { code: string } };
 type JobRequest = Request & { params: { id: string } };
 type Server = { timeout(req: Request, seconds: number): void };
 
-export function machineRoutes(machines: Machines) {
+export function machineRoutes(machines: Machines, runner: Runner) {
   return {
     "/api/machines": {
       GET: () => handle(() => Response.json({ machines: machines.listMachines() })),
       POST: (req: Request) =>
         handle(async () => Response.json(machines.addMachine(await readJson(req)), { status: 201 })),
+    },
+    /** Runs still open on the machine: what removing it would close (asked before removing). */
+    "/api/machines/:name/runs": {
+      GET: (req: NameRequest) => handle(() => Response.json({ runs: runner.openRunsOn(req.params.name) })),
     },
     "/api/machines/:name": {
       GET: (req: NameRequest) => handle(() => Response.json({ machine: machines.getMachine(req.params.name) })),
@@ -116,7 +120,12 @@ export function runnerRoutes(machines: Machines, runner: Runner) {
     "/api/runner/jobs/:id/started": report(runner.reportStarted),
     "/api/runner/jobs/:id/failed": report(runner.reportFailed),
     "/api/runner/jobs/:id/ended": report(runner.reportEnded),
-    /** "I am still here." Any other runner request counts as one too. */
+    /**
+     * "I am still here", carrying protocol and version like every runner request.
+     * `devboard runner` itself no longer calls it: its long-poll (`jobs/next`) is
+     * what keeps the เครื่อง connected. Kept as the plain way to be seen without
+     * taking a job — the tests of เครื่อง and of runs play a runner with it.
+     */
     "/api/runner/heartbeat": {
       POST: runnerRoute(machines, (machine) => Response.json({ machine, protocol: RUNNER_PROTOCOL })),
     },

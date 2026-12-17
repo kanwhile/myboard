@@ -245,7 +245,8 @@ export type QueueView = {
 
 /* ===== Errors and input checks shared by every Board Core module ===== */
 
-export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden";
+/** `unavailable`: nothing wrong with the request — the board cannot deal with it right now; ask again. */
+export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden" | "unavailable";
 
 /** A domain rule said no; adapters map `kind` onto their own status codes. */
 export class BoardError extends Error {

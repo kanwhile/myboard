@@ -1,10 +1,26 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
-import { addMachine, eventually, listMachines, makeTestHome, runnerFetch, type RunningCli, type TestHome } from "./machine-helpers.ts";
+import {
+  addMachine,
+  eventually,
+  fakeCalls,
+  git,
+  listMachines,
+  makeRepo as makeRepoIn,
+  rawMachine as rawMachineOn,
+  releaseFakes,
+  runMachine,
+  runnerFetch,
+  writeFake as writeFakeIn,
+  type Fake,
+  type TestHome,
+  type TestMachine,
+  type TestMachineOptions,
+} from "./machine-helpers.ts";
 
 /**
  * multi-machine-runs 04 — "รัน" on another machine.
@@ -25,54 +41,10 @@ afterEach(async () => {
   dir = "";
 });
 
-type Fake = { exit?: number; output?: string; hold?: boolean };
-
-function git(cwd: string, ...args: string[]): string {
-  const p = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd });
-  if (p.exitCode !== 0) throw new Error(p.stderr.toString());
-  return p.stdout.toString().trim();
-}
-
-function makeRepo(name: string): string {
-  const repo = join(dir, name);
-  git(dir, "init", "-q", "-b", "main", repo);
-  writeFileSync(join(repo, "a.txt"), "a");
-  git(repo, "add", ".");
-  git(repo, "commit", "-qm", "init");
-  return repo;
-}
-
-/** A fake opencode in its own folder; calls are recorded under `<dir>/<name>-calls`. */
-function writeFake(name: string, { exit = 0, output = "", hold = false }: Fake = {}): string {
-  const binDir = join(dir, `${name}-bin`);
-  const callDir = join(dir, `${name}-calls`);
-  mkdirSync(binDir, { recursive: true });
-  mkdirSync(callDir, { recursive: true });
-  writeFileSync(join(dir, `${name}-output`), output);
-  writeFileSync(
-    join(binDir, "opencode"),
-    `#!/bin/sh
-printf '%s\\0' "$PWD" "$@" > "${callDir}/call-$$.tmp" && mv "${callDir}/call-$$.tmp" "${callDir}/call-$$"
-${hold ? `while [ -d "${dir}" ] && [ ! -e "${dir}/release" ]; do sleep 0.05; done` : ""}
-cat "${dir}/${name}-output"
-exit ${exit}
-`,
-  );
-  chmodSync(join(binDir, "opencode"), 0o755);
-  return binDir;
-}
-
-function calls(name: string): { cwd: string; argv: string[] }[] {
-  const callDir = join(dir, `${name}-calls`);
-  return readdirSync(callDir)
-    .filter((f) => /^call-\d+$/.test(f))
-    .map((f) => {
-      const [cwd, ...argv] = readFileSync(join(callDir, f), "utf8").split("\0").slice(0, -1);
-      return { cwd: cwd!, argv };
-    });
-}
-
-const release = () => writeFileSync(join(dir, "release"), "");
+const makeRepo = (name: string) => makeRepoIn(dir, name);
+const writeFake = (name: string, fake: Fake = {}) => writeFakeIn(dir, name, fake);
+const calls = (name: string) => fakeCalls(dir, name);
+const release = () => releaseFakes(dir);
 const event = (type: string, extra: object) => JSON.stringify({ type, sessionID: "x", ...extra }) + "\n";
 
 /** A board with ระบบ POS; `server: true` gives the server machine its own repo and fake opencode. */
@@ -83,62 +55,14 @@ async function setup(opts: { server?: boolean; run?: NonNullable<TestBoardOption
   await board.post("/api/projects", { code: "POS", name: "POS", ...(opts.server ? { repoPath: makeRepo("server-repo") } : {}) });
 }
 
-type TestMachine = { name: string; home: TestHome; repo: string; token: string; runner: RunningCli | null; start(): Promise<void> };
-
-/** Another machine: its own HOME, repo of POS, fake opencode, and (unless told not to) a running runner. */
-async function machine(
-  name: string,
-  opts: { fake?: Fake; connect?: boolean; declare?: boolean; start?: boolean; graceMs?: number } = {},
-): Promise<TestMachine> {
-  const home = makeTestHome();
-  homes.push(home);
-  const repo = makeRepo(`${name}-repo`);
-  const bin = writeFake(name, opts.fake ?? { hold: true });
-  const { token } = await addMachine(board, name);
-  const ok = async (args: string[]) => {
-    const res = await home.devboard(args);
-    if (res.code !== 0) throw new Error(`devboard ${args.join(" ")}: ${res.err || res.out}`);
-  };
-  await ok(["runner", "setup", "--board", board.url, "--token", token]);
-  if (opts.connect !== false) {
-    mkdirSync(join(home.home, ".config/opencode"), { recursive: true });
-    await ok(["connect", "opencode", "--yes"]);
-  }
-  if (opts.declare !== false) await ok(["runner", "repo", "add", "POS", repo]);
-  const m: TestMachine = {
-    name,
-    home,
-    repo,
-    token,
-    runner: null,
-    async start() {
-      // The fake comes first on PATH: the launcher also looks in the usual install folders.
-      m.runner = home.spawn(["runner"], {
-        PATH: `${bin}:${home.env.PATH}`,
-        DEVBOARD_RUNNER_GRACE_MS: String(opts.graceMs ?? 250),
-        DEVBOARD_RUNNER_RETRY_MS: "100",
-      });
-      await eventually(async () => (await listMachines(board)).find((x) => x.name === name)?.connected);
-    },
-  };
-  if (opts.start !== false) await m.start();
+/** Another machine with a real runner (see `runMachine`); cleaned up after the test. */
+async function machine(name: string, opts: TestMachineOptions = {}): Promise<TestMachine> {
+  const m = await runMachine(board, dir, name, opts);
+  homes.push(m.home);
   return m;
 }
 
-/** A machine played by the test itself: registered, declared POS, and seen just now. */
-async function rawMachine(name: string) {
-  const { token, machine: registered } = await addMachine(board, name);
-  const send = (path: string, body?: unknown, method = "POST") => runnerFetch(board, path, { token, body, method });
-  expect((await send("/api/runner/repos", { repos: [{ code: "POS", repo: "" }] }, "PUT")).status).toBe(200);
-  expect((await send("/api/runner/heartbeat")).status).toBe(200);
-  return {
-    id: registered.id,
-    token,
-    send,
-    poll: async () => (await (await send("/api/runner/jobs/next")).json()).job,
-    report: (jobId: string, what: string, body: unknown) => send(`/api/runner/jobs/${jobId}/${what}`, body),
-  };
-}
+const rawMachine = (name: string) => rawMachineOn(board, name);
 
 const addTicket = (input: Record<string, unknown> = {}) => board.post("/api/projects/POS/tickets", { title: "งาน", ...input });
 const run = (ref: string, body: Record<string, unknown> = {}) => board.post(`/api/tickets/${ref}/run`, body);
@@ -486,6 +410,74 @@ describe("choosing the machine", () => {
   });
 });
 
+describe("where the next run of a Ticket goes", () => {
+  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[] };
+
+  test("the board says which machines can take it and whether the owner has to choose", async () => {
+    await setup({ server: true });
+    await addTicket();
+    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }] });
+
+    const { token } = await addMachine(board, "asleep");
+    await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
+    await rawMachine("macbook");
+
+    expect(await where("POS-1")).toEqual({
+      project: "POS",
+      pinned: null,
+      choose: true,
+      targets: [
+        { name: "server", connected: true },
+        { name: "asleep", connected: false },
+        { name: "macbook", connected: true },
+      ],
+    });
+    expect((await board.get("/api/tickets/POS-99/run")).status).toBe(404);
+  });
+
+  test("work in progress stays on the machine of its last run: nothing to choose", async () => {
+    await setup({ server: true });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const there = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    await a.report(job.id, "started", started);
+    await there;
+    await a.report(job.id, "ended", { failed: false, note: "" });
+
+    expect(await where("POS-1")).toMatchObject({ pinned: "macbook", choose: false });
+    // What the board says is what it does: no machine named, and it goes there.
+    const again = run("POS-1");
+    expect((await eventually(a.poll)).ref).toBe("POS-1");
+    void again.catch(() => {});
+  });
+
+  test("a machine removed and added again under its old name does not hold the Ticket: the owner chooses", async () => {
+    await setup({ server: true });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const there = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    await a.report(job.id, "started", started);
+    await there;
+    await board.delete("/api/machines/macbook");
+    expect((await ticket("POS-1")).run).toMatchObject({ machine: "macbook", state: "failed" });
+    const b = await rawMachine("macbook");
+
+    // The run's machine name matches a machine again, but it is not that machine.
+    const next = await where("POS-1");
+    expect(next).toMatchObject({ pinned: null, choose: true });
+    expect(next.targets.map((t) => t.name)).toEqual(["server", "macbook"]);
+    expect((await run("POS-1")).status).toBe(400);
+
+    const chosen = run("POS-1", { machine: "macbook" });
+    const fresh = await eventually(b.poll);
+    expect(fresh).toMatchObject({ ref: "POS-1", previousSessionId: null });
+    expect((await b.report(fresh.id, "started", { ...started, sessionId: "ses_devboardnew" })).status).toBe(200);
+    expect((await chosen).status).toBe(200);
+  });
+});
+
 describe("what a runner may and may not do", () => {
   test("a machine reports only its own runs", async () => {
     await setup();
@@ -512,6 +504,24 @@ describe("what a runner may and may not do", () => {
     expect(t.run.state).toBe("failed");
     expect(t.run.note.length).toBeLessThanOrEqual(1000);
     expect((await a.report("no-such-job", "ended", { failed: false, note: "" })).status).toBe(404);
+  });
+
+  test("a start naming a branch that is not a plain branch name is refused, and nothing of it is kept", async () => {
+    await setup();
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const waiting = run("POS-1");
+    const job = await a.poll();
+
+    // The board later hands the Ticket's branch to git and to a prompt, here and on other machines.
+    for (const branch of ["-x", "--upload-pack=touch /tmp/x", "task/../../etc", "task/pos 1", "task/pos-1;id", "t".repeat(201)]) {
+      const res = await a.report(job.id, "started", { ...started, branch });
+      expect([branch, res.status]).toEqual([branch, 400]);
+    }
+    expect((await ticket("POS-1")).run).toBeNull();
+
+    expect((await a.report(job.id, "started", { ...started, branch: "slice/7-scan.v2" })).status).toBe(200);
+    expect((await (await waiting).json()).ticket).toMatchObject({ branch: "slice/7-scan.v2", status: "in-progress" });
   });
 
   test("a job nobody reported on in time is cancelled: a runner that asks later gets nothing", async () => {
@@ -580,4 +590,6 @@ test("the page bundle lets the owner choose the machine and shows where a Ticket
   ).join("\n");
 
   for (const text of ["data-run-machine", "devboard-run-machine:", "รันได้ที่", "session อยู่ที่เครื่องนั้น"]) expect(bundle).toContain(text);
+  // Whether to ask is the board's answer (GET /api/tickets/:ref/run), not a rule the page repeats.
+  expect(bundle).toMatch(/\.choose\b/);
 });

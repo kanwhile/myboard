@@ -53,6 +53,12 @@ const LOG_TAIL_BYTES = 256 * 1024;
 /** In the repo, where pick-task keeps its worktrees too. */
 const WORKTREES = ".claude/worktrees";
 
+/** A process that fails within this long never started — the default grace on the board and on a machine's runner. */
+export const START_GRACE_MS = 3000;
+
+/** How often to look at a run whose process this one did not start itself (picked up after a restart). */
+export const WATCH_POLL_MS = 5000;
+
 /**
  * Make (or reuse) the worktree and start OpenCode in it. Resolves as soon as
  * the process is spawned — follow with `endedWithin` to learn whether it
