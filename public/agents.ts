@@ -347,7 +347,7 @@ function renderNow(a: Agent): string {
   const more = tickets.length > 1 ? `<span class="hint">และอีก ${tickets.length - 1} Ticket</span>` : "";
   const inbox = a.status === "waiting" ? '<a class="link" href="#/inbox">ไปที่รอคุณ <wa-icon name="arrow-right"></wa-icon></a>' : "";
   const body = ticket
-    ? `<a class="agent-task" href="${ticketHref(ticket.project, ticket.ref)}" title="เปิด ${esc(ticket.ref)}">
+    ? `<a class="agent-task" href="${ticketHref(ticket.project, ticket.ref)}" data-open-ticket="${esc(ticket.ref)}" title="เปิด ${esc(ticket.ref)}">
         <span class="mono hint">${esc(ticket.ref)}</span>
         <b>${esc(ticket.title)}</b>
       </a>
