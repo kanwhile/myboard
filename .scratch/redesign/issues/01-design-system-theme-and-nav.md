@@ -6,7 +6,7 @@
 
 **Blocked by:** — (เริ่มได้เมื่อ merge ที่ค้างใน working tree เสร็จ)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] `DESIGN.md` เขียนใหม่เป็น style reference "Daily Brief": สี (canvas, paper, sunk, เส้น, ink 3 ระดับ, primary สีเดียว, สีเน้น coral / sun / mint / lilac / sky แบบเข้ม + อ่อน + สีตัวอักษร), ความหมายของสี, รูปทรง (pill, การ์ด 16px, การ์ดเด่น 18–22px), ตัวอักษร sans + serif สำหรับเนื้อหาเชิงอ่าน (font stack ของระบบ ไม่ bundle font ใหม่), pattern หัวหน้าแบบประโยค, กฎเงา, ธีมมืด — คงกฎ "ห้าม emoji ใน UI"
 - [x] token ธีมสว่างและ `.wa-dark` ตาม mockup ทั้ง token ของ Web Awesome และ token ของบอร์ด; ปุ่มสลับธีมเดิมใช้ได้
@@ -25,3 +25,5 @@
 - ของใช้ร่วมสำหรับ ticket 02–11: `public/nav.ts` (`MENUS`, `menuOf`, `viewFromHash`, `DEFAULT_VIEW` — ticket 04 เปลี่ยนเป็น `"today"`), `public/today.ts` (placeholder), `kit.ts` (`pageHead`, `hl`, `meaningPill` + `MEANING`, `stepBar` แบบ `compact`, `avatar`, `countBadge(…, { loud })`, tone `sky` / `ink`, ปุ่ม `class="ink"`), CSS `.page`, `.page-head`, `.hl-*`, `.avatar`, `.row` ใน `app.css`
 - Agents แยกเป็น view `agents`, `agents/machines`, `agents/connect` แล้ว (หน้าตาเดิม) — ticket 10 จัด layout
 - เหลือให้ ticket อื่น: ปุ่มใน `wa-button-group` กลายเป็น pill แยกกันทีละปุ่ม (ตัวกรองความเคลื่อนไหว, แก้ไข / ดูผล) · `.focus-box` และ KPI ยังเป็นหน้าตาเดิม · AGENTS.md ยังชี้ mockup เดิม (ticket 11)
+
+- 2026-12-17: Merged into redesign/daily-brief (f00e816). Closed by the coordinator.
