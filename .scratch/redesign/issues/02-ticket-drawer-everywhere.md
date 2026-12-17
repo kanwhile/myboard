@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] เปิดจาก view ใดก็ได้ด้วย parameter ของ Ticket ต่อท้าย route ของ view ปัจจุบัน (เช่น `#/queue?ticket=<ref>`); `#/p/<code>/<ref>` ยังทำงานเหมือนเดิม; ปิดด้วย ✕ / Esc / คลิกพื้นหลัง / Back แล้ว route กลับไปที่ view เดิม
 - [x] หัว drawer: ระบบ › ref, ↑ ↓ (J / K) เลื่อนในรายการที่เปิดมา, คัดลอกลิงก์, ปิด
@@ -25,3 +25,5 @@
 - ยังไม่ได้ทำ (ต้องเพิ่ม REST ซึ่ง redesign ห้าม): ปุ่ม "หยุด" การรัน · เหตุผล "รอ X จบก่อน · รันทีละงานต่อระบบ" ก่อนกด (GET `/run` ไม่บอก — บอร์ดตอบเป็น toast ตอนกดรัน) · "ดู log" แสดงความเคลื่อนไหวของระบบที่พูดถึง ref นี้ ไม่ใช่ log ของ OpenCode · "ฝากถึง Agent" บันทึกเป็นความเคลื่อนไหวของระบบ (Agent อ่านผ่าน `get_project`) เพราะไม่มี endpoint ฝากข้อความราย Ticket
 - ตรวจด้วยมือ: เปิด `#/queue?ticket=INV-POS-3` (seed, HOME ชั่วคราว, ธีมสว่าง) drawer ชิดขวา หน้าเดิมหรี่ เนื้อหาและ footer ครบ · ยังไม่ได้ตรวจ 6 สถานะ × การรัน 4 แบบ × 2 ธีม (สิทธิ์ใช้ browser ถูกปฏิเสธกลางทาง และ seed ไม่มีการรัน)
 
+
+- 2026-12-17: Merged into redesign/daily-brief (4f71199, merge 52ccee4). Closed by the coordinator. Not built, because each needs a REST change: the หยุด button, the "รอ X จบก่อน" reason before รัน, and OpenCode log in ดู log. Not checked by hand: the 6 statuses, the 4 run states, the dark theme, and Esc, Back and J / K.
