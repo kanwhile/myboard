@@ -6,7 +6,7 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 09, 10
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] dialog เพิ่มระบบ: มุมมน 22px, ชิปเลือกเฟสและสุขภาพงาน, ช่องเดิมครบ, validation เดิม
 - [x] dialog จดโน้ต: ชิปเลือกชนิด, หัวข้อ, เนื้อหา markdown, ผูกระบบ, การมองเห็น, คำเตือนความลับ, คำใบ้ ⌘/Ctrl+Enter
@@ -31,3 +31,5 @@
 - ลบแล้ว: `renderProjectTodos` และ handler ของกล่อง todo เดิม, `projectTodos` (ใช้ `openTodos` แล้วเรียงเอง), `renderProjectAgents`, `renderProjectNotes` + note row, `MENU_VIEWS`, `healthTone` / `statusTone` / `priorityTone` / `updatedLabel`, CSS ของ class ที่ไม่มีหน้าไหนวาด และ alias สีที่ไม่มีใครอ่านใน `theme.css`
 - ปัญหาที่เห็นแต่ไม่ได้แก้ (ใหญ่กว่างานนี้): ตารางระบบที่ 1100px คอลัมน์กำหนดส่งถูกตัด ต้องเลื่อนแนวนอน · ต้องโฟกัสบนบอร์ดว่างขึ้นหัวว่า "ทุกระบบเดินหน้าตามแผน" ทั้งที่ยังไม่มีระบบ · dialog ตรวจแผนยังเปิดค้างเมื่อเปลี่ยน route ด้วย hash
 
+
+- 2026-12-17: Merged into redesign/daily-brief (c89e7de). Closed by the coordinator. "รอบที่" on the ตรวจแผน dialog is not built, because plans have no round field. Open issues for the code review: the ระบบ table cuts off กำหนดส่ง at 1100px, ต้องโฟกัส says "ทุกระบบเดินหน้าตามแผน" on an empty board, and the ตรวจแผน dialog stays open when only the hash changes.
