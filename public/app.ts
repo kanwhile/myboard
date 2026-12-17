@@ -29,6 +29,8 @@ import {
 } from "./inbox.ts";
 import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
 import { initOverview, overviewViews } from "./overview.ts";
+import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
+import { todayViews } from "./today.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
@@ -61,6 +63,7 @@ const state = {
 type View = { id: string; label: string; render: () => string; badge?: () => number };
 
 const VIEWS: View[] = [
+  ...todayViews,
   overviewViews.overview,
   ...inboxViews,
   overviewViews.pipeline,
@@ -70,12 +73,12 @@ const VIEWS: View[] = [
   ...notesViews,
   ...agentViews,
 ];
-const DEFAULT_VIEW = "overview";
+const VIEW_IDS = VIEWS.map((v) => v.id);
 
 function currentView(): View {
-  // `#/<view>` with an optional `?query` (the overview views keep their filters there).
-  const id = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0] || "";
-  return VIEWS.find((v) => v.id === id) ?? VIEWS.find((v) => v.id === DEFAULT_VIEW)!;
+  // `#/<view>` (or `#/<view>/<sub>`) with an optional `?query` (the overview views keep their filters there).
+  const id = viewFromHash(location.hash, VIEW_IDS);
+  return VIEWS.find((v) => v.id === id)!;
 }
 
 const PROJECT_ROUTE = /^#\/p\/([^/]+)(?:\/([^/]+))?$/;
@@ -92,9 +95,9 @@ function ticketRoute(): string | null {
   return ref ? decodeURIComponent(ref).toUpperCase() : null;
 }
 
-/** The view tab that belongs to the current route; a ระบบ page sits under Command Center. */
-function routeTab(): string {
-  return projectRoute() ? DEFAULT_VIEW : currentView().id;
+/** The view the route shows; "project" on a ระบบ page. */
+function routeView(): string {
+  return projectRoute() ? "project" : currentView().id;
 }
 
 window.addEventListener("hashchange", onRoute);
@@ -131,40 +134,73 @@ function onRoute() {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 type TabGroup = HTMLElement & { active: string };
-const viewTabs = $<TabGroup>("viewTabs");
-viewTabs.innerHTML = VIEWS.map(
-  (v) => `<wa-tab slot="nav" panel="${v.id}">${esc(v.label)}<span class="tab-badge" data-tab-badge="${v.id}"></span></wa-tab>`,
+
+/* The top menu: seven menus, each holding one or more views as sub-tabs (nav.ts). */
+const menuTabs = $<TabGroup>("menuTabs");
+menuTabs.innerHTML = MENUS.map(
+  (m) => `<wa-tab slot="nav" panel="${m.id}">${esc(m.label)}<span class="menu-count" data-menu-count="${m.id}"></span></wa-tab>`,
 ).join("");
+const subTabs = $<TabGroup>("subTabs");
 
 // A tab the user picks becomes the route; syncing `active` to the route below
 // emits the same event with the route's own tab, which is ignored.
-viewTabs.addEventListener("wa-tab-show", (e) => {
-  const name = (e as CustomEvent<{ name: string }>).detail.name;
-  if (e.target === viewTabs && name !== routeTab()) location.hash = `#/${name}`;
+menuTabs.addEventListener("wa-tab-show", (e) => {
+  if (e.target !== menuTabs) return;
+  const menu = MENUS.find((m) => m.id === (e as CustomEvent<{ name: string }>).detail.name);
+  if (menu && menu.id !== menuOf(routeView()).id) location.hash = `#/${menuTarget(menu)}`;
 });
-// On a ระบบ page the Command Center tab is already active; clicking it goes back.
-viewTabs.addEventListener("click", (e) => {
+// On a ระบบ page the ระบบ menu is already lit; clicking it goes back to the views.
+menuTabs.addEventListener("click", (e) => {
   const tab = (e.target as HTMLElement).closest("wa-tab");
-  if (tab?.getAttribute("panel") === DEFAULT_VIEW && projectRoute()) location.hash = `#/${DEFAULT_VIEW}`;
+  if (tab?.getAttribute("panel") === PROJECT_MENU && projectRoute()) location.hash = `#/${menuTarget(menuOf("project"))}`;
 });
+subTabs.addEventListener("wa-tab-show", (e) => {
+  const view = (e as CustomEvent<{ name: string }>).detail.name;
+  if (e.target === subTabs && view !== routeView()) location.hash = `#/${view}`;
+});
+
+/** Menu counts: the sum of the badges of the views a menu holds. */
+function menuCount(menu: Menu): number {
+  return menu.subs.reduce((n, s) => n + (VIEWS.find((v) => v.id === s.view)?.badge?.() ?? 0), 0);
+}
+
+/** Light the menu (and sub-tab) holding the current view; draw the sub-tabs when the menu changes. */
+function renderNav() {
+  const view = routeView();
+  visit(view);
+  const menu = menuOf(view);
+  menuTabs.active = menu.id;
+  for (const m of MENUS) {
+    const n = menuCount(m);
+    menuTabs.querySelector(`[data-menu-count="${m.id}"]`)!.innerHTML = n
+      ? countBadge(m.countTone, n, { loud: m.countTone === "danger" })
+      : "";
+  }
+  const showSubs = menu.subs.length > 1 && view !== "project";
+  subTabs.hidden = !showSubs;
+  if (!showSubs) return;
+  if (subTabs.dataset.menu !== menu.id) {
+    subTabs.dataset.menu = menu.id;
+    subTabs.innerHTML = menu.subs
+      .map((s) => `<wa-tab slot="nav" panel="${esc(s.view)}"><wa-icon name="${esc(s.icon)}"></wa-icon>${esc(s.label)}</wa-tab>`)
+      .join("");
+  }
+  subTabs.active = view;
+}
 
 function render() {
   renderPage();
   renderTicketDrawer();
 }
 
-/** Everything but the Ticket drawer: tab badges and the view (or ระบบ page) in mainView. */
+/** Everything but the Ticket drawer: the menu (counts, sub-tabs) and the view (or ระบบ page) in mainView. */
 function renderPage() {
   const code = projectRoute();
   const view = code ? null : currentView();
   if (view && location.hash.split("?")[0] !== `#/${view.id}`) {
     history.replaceState(null, "", `#/${view.id}`);
   }
-  viewTabs.active = routeTab();
-  for (const v of VIEWS) {
-    const n = v.badge?.() ?? 0;
-    viewTabs.querySelector(`[data-tab-badge="${v.id}"]`)!.innerHTML = n ? countBadge("warning", n) : "";
-  }
+  renderNav();
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
 }
 
@@ -1339,8 +1375,8 @@ initOverview({
   },
 });
 onRoute();
-initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
-initMachines({ render, liveRender, toast, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
+initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: routeView });
+initMachines({ render, liveRender, toast, currentViewId: routeView });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
 initQueue({
   render,

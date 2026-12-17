@@ -19,8 +19,8 @@ export type MachinesContext = {
 const state = { machines: [] as Machine[], error: "" };
 let ctx: MachinesContext;
 
-/** The Agents page lists the machines; a ระบบ page says which of them can run it. */
-const shown = () => ctx.currentViewId() === "agents" || ctx.currentViewId() === "project";
+/** The เครื่อง sub-tab of Agents lists the machines; a ระบบ page says which of them can run it. */
+const shown = () => ctx.currentViewId() === "agents/machines" || ctx.currentViewId() === "project";
 
 async function load(live = false) {
   try {

@@ -14,32 +14,30 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner container">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">DC</div>
-        <div class="brand-text">
-          <h1>Dev Command Center</h1>
-          <p class="muted">ศูนย์รวมติดตามสถานะการพัฒนาระบบทั้งหมด</p>
-        </div>
-      </div>
+      <a class="brand" href="#/" title="Dev Command Center">
+        <span class="brand-mark" aria-hidden="true"><wa-icon name="sparkle"></wa-icon></span>
+        <span class="brand-name">Command Center</span>
+      </a>
+      <wa-tab-group id="menuTabs" class="menu-seg" aria-label="เมนู" without-scroll-controls></wa-tab-group>
       <div class="topbar-actions">
         <wa-badge id="liveStatus" class="live-status" variant="warning" appearance="filled" pill data-online="false" role="status" title="กำลังเชื่อมต่อ"><span class="dot" aria-hidden="true"></span><span>กำลังเชื่อมต่อ…</span></wa-badge>
-        <wa-button id="themeBtn" appearance="outlined" title="สลับธีมสว่าง / มืด">
+        <wa-button id="themeBtn" appearance="outlined" title="สลับธีมสว่าง / มืด" class="icon-btn">
           <wa-icon name="circle-half-stroke" label="สลับธีมสว่าง / มืด"></wa-icon>
         </wa-button>
         <wa-button id="noteBtn" appearance="outlined" title="จดโน้ตเร็ว (กด N จากหน้าไหนก็ได้)">
           <wa-icon slot="start" name="pen"></wa-icon>
-          จดโน้ต <kbd class="kbd-hint" slot="end">N</kbd>
+          <span class="label-long">จดโน้ต</span> <kbd class="kbd-hint" slot="end">N</kbd>
         </wa-button>
-        <wa-button id="openAddBtn" variant="brand">
+        <wa-button id="openAddBtn" class="ink">
           <wa-icon slot="start" name="plus"></wa-icon>
-          เพิ่มระบบใหม่
+          ระบบใหม่
         </wa-button>
       </div>
     </div>
   </header>
 
   <main class="container main">
-    <wa-tab-group id="viewTabs" class="panel view-tabs" aria-label="มุมมอง" without-scroll-controls></wa-tab-group>
+    <wa-tab-group id="subTabs" class="subnav" aria-label="มุมมองย่อย" without-scroll-controls hidden></wa-tab-group>
     <section id="mainView" aria-live="polite"></section>
   </main>
 
