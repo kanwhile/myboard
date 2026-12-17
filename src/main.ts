@@ -24,10 +24,11 @@ const HELP = `devboard ${VERSION} — Dev Command Center
   devboard update [--force] [--file <binary>]
                                อัปเดตจาก GitHub Releases (หรือไฟล์ในเครื่อง) — สำรองฐานข้อมูลก่อน
   devboard uninstall [--purge] ถอน service และ binary (ถามก่อนลบข้อมูล)
-  devboard connect <claude-code|opencode|codex|cursor|openbot> [--scope S] [--role R] [--name N] [--yes]
+  devboard connect <claude-code|opencode|codex|cursor|openbot> [--scope S] [--role R] [--name N] [--yes] [--board <url>]
                                สร้าง token และตั้งค่า MCP ของ Agent บนเครื่องนี้ (สำรอง config เดิมก่อนแก้)
+                               --board: บอร์ดอยู่เครื่องอื่น (URL ที่ SSH tunnel มาถึง); ไม่ใส่ = บอร์ดของตัวรันเครื่องนี้ หรือบอร์ดในเครื่อง
   devboard connect --list      Agent ที่ตั้งค่าไว้บนเครื่องนี้
-  devboard token create [--kind K] [--name N] [--scope S] [--json] | rotate <id> | revoke <id>
+  devboard token create [--kind K] [--name N] [--scope S] [--json] | rotate <id> | revoke <id>   (รับ --board <url> เช่นกัน)
   devboard machine add <ชื่อ> | list | remove <ชื่อ>
                                (ที่เครื่อง server) เพิ่ม / ดู / ถอดเครื่องอื่นที่รับการรันได้ — add แสดง token ครั้งเดียว
   devboard runner setup --board <url> --token <token> [--ssh <user@host> [--port <n>]] [--yes]

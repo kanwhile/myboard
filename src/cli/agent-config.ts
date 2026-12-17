@@ -17,7 +17,10 @@ export class ConfigError extends CliError {}
 export type ConnectableKind = "claude-code" | "opencode" | "codex" | "cursor" | "openbot";
 export const CONNECTABLE: ConnectableKind[] = ["claude-code", "opencode", "codex", "cursor", "openbot"];
 
-export type Existing = { present: boolean; token: string | null };
+/** The current `devboard` entry: whether there is one, and the token and MCP URL found in it. */
+export type Existing = { present: boolean; token: string | null; url: string | null };
+
+const NONE: Existing = { present: false, token: null, url: null };
 
 export type AgentTarget = {
   kind: ConnectableKind;
@@ -33,6 +36,7 @@ export type AgentTarget = {
 };
 
 const TOKEN_RE = /dvb_[A-Za-z0-9_-]+/;
+const URL_RE = /https?:\/\/[^\s"']+/;
 
 export function which(cmd: string): string | null {
   return Bun.which(cmd, { PATH: process.env.PATH ?? "" });
@@ -67,7 +71,7 @@ export function targetFor(kind: ConnectableKind, home: string): AgentTarget {
         where: "OpenBot → Marketplace → Apps (ตั้งเอง)",
         missing: () =>
           which("openbot-cli") || existsSync("/Applications/OpenBot.app") ? null : "openbot-cli หรือ /Applications/OpenBot.app",
-        existing: () => ({ present: false, token: null }),
+        existing: () => NONE,
         write: () => null,
       };
   }
@@ -89,7 +93,8 @@ function claudeCode(): AgentTarget {
     missing: () => (which("claude") ? null : "คำสั่ง claude"),
     existing() {
       const got = run(["get", SERVER_NAME]);
-      return got.ok ? { present: true, token: got.out.match(TOKEN_RE)?.[0] ?? null } : { present: false, token: null };
+      if (!got.ok) return NONE;
+      return { present: true, token: got.out.match(TOKEN_RE)?.[0] ?? null, url: got.out.match(URL_RE)?.[0] ?? null };
     },
     write(url, token) {
       if (run(["get", SERVER_NAME]).ok && !run(["remove", SERVER_NAME, "--scope", "user"]).ok) {
@@ -151,8 +156,9 @@ function jsonTarget(
     missing: () => (which(cmd) || existsSync(dir) ? null : `คำสั่ง ${cmd} หรือ ${dir}`),
     existing() {
       const current = servers(read(), false)?.[SERVER_NAME];
-      if (current === undefined) return { present: false, token: null };
-      return { present: true, token: JSON.stringify(current).match(TOKEN_RE)?.[0] ?? null };
+      if (current === undefined) return NONE;
+      const url = typeof current?.url === "string" ? current.url : null;
+      return { present: true, token: JSON.stringify(current).match(TOKEN_RE)?.[0] ?? null, url };
     },
     write(url, token) {
       const config = read();
@@ -191,7 +197,9 @@ function codex(dir: string): AgentTarget {
     missing: () => (which("codex") || existsSync(dir) ? null : `คำสั่ง codex หรือ ${dir}`),
     existing() {
       const { ours } = splitToml(read());
-      return ours.length ? { present: true, token: ours.join("\n").match(TOKEN_RE)?.[0] ?? null } : { present: false, token: null };
+      if (!ours.length) return NONE;
+      const text = ours.join("\n");
+      return { present: true, token: text.match(TOKEN_RE)?.[0] ?? null, url: text.match(URL_RE)?.[0] ?? null };
     },
     write(url, token) {
       const body = splitToml(read()).rest.join("\n").replace(/\n+$/, "");

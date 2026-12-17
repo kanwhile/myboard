@@ -55,6 +55,9 @@ devboard runner setup --board <url> --token <token> [--ssh <user@host> [--port <
                               (ที่เครื่องอื่น) ตั้งเครื่องนั้นเป็นตัวรันประจำเครื่อง: เขียน runner.json (0600) และลง service
                               ที่รัน `devboard runner` — ไม่สร้างบอร์ดในเครื่องนั้น (ดู "เพิ่มเครื่องที่สอง")
 devboard runner               รันตัวรันเอง (ที่ service เรียก) เครื่องนั้นขึ้น "ต่ออยู่" ในหน้า Agents; ต่อบอร์ดไม่ได้ก็ลองใหม่เอง
+devboard connect <agent> --board <url>
+                              (ที่เครื่องอื่น) เชื่อม MCP ของ Agent บนเครื่องนั้นกับบอร์ดกลาง — URL คือที่ SSH tunnel มาถึง เช่น http://127.0.0.1:4545
+                              ไม่ใส่ --board: ใช้บอร์ดใน runner.json ถ้าตั้งตัวรันไว้ ไม่งั้นใช้บอร์ดในเครื่อง (`devboard token …` รับ --board เหมือนกัน)
 devboard version
 devboard serve [--seed]       รัน server ตรง ๆ (ที่ service เรียก)
 devboard seed [--force]       ใส่ระบบตัวอย่าง — ฐานข้อมูลที่มีระบบอยู่แล้วต้องใส่ --force
@@ -75,7 +78,7 @@ devboard setup                ตั้งค่าหลังติดตั�
 
    `--board` คือ URL ที่เครื่องนี้ใช้เปิดบอร์ด (พอร์ตในเครื่องนี้) · `--ssh` ให้ตัวรันเปิด `ssh -N -L` ไปที่พอร์ตของบอร์ดบนเครื่อง server และต่อใหม่เองเมื่อหลุด · `--port <n>` ถ้าพอร์ตของบอร์ดที่ server ไม่ตรงกับพอร์ตใน `--board` · พอร์ต SSH ที่ไม่ใช่ 22 หรือ key เฉพาะ ตั้งใน `~/.ssh/config` แล้วใช้ชื่อ Host แทน `user@server`
    ไม่มีการเก็บรหัสผ่าน และตัวรันไม่ถามอะไรตอนรัน (`BatchMode`) — key ที่มี passphrase ต้องอยู่ใน ssh-agent / Keychain
-4. **ที่เครื่องที่สอง** เชื่อม Agent กับบอร์ดกลาง: `devboard connect opencode --board http://127.0.0.1:4545` (และ `claude-code` ถ้าใช้) — ตัวรันไม่รับงานถ้า OpenCode ของเครื่องนั้นยังไม่ได้เชื่อม
+4. **ที่เครื่องที่สอง** เชื่อม Agent กับบอร์ดกลาง: `devboard connect opencode` (และ `claude-code` ถ้าใช้; บนเครื่องตัวรันไม่ต้องใส่ `--board` — ใช้บอร์ดใน `runner.json`) — ตัวรันไม่รับงานถ้า OpenCode ของเครื่องนั้นยังไม่ได้เชื่อม
 5. **ที่เครื่องที่สอง** บอกว่า repo ของระบบไหนอยู่ที่ไหน: `devboard runner repo add <code> <path>`
 
 จากนั้นบนเครื่องที่สอง `devboard status` บอก URL ของบอร์ด, ต่อได้ไหม, tunnel อยู่ไหม, ระบบที่ประกาศ และการรันที่ค้าง · `devboard open` เปิดหน้าบอร์ดกลางผ่าน tunnel · `start` / `stop` / `logs` / `update` / `uninstall` หมายถึงตัวรัน (`update` ไม่มีฐานข้อมูลให้สำรอง — อัปเดตให้เวอร์ชันตรงกับเครื่อง server)
