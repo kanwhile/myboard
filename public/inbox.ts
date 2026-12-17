@@ -41,6 +41,12 @@ export function blockingTodo(code: string): string | null {
   return state.requests.find((r) => r.status === "open" && r.blocking && r.project === code)?.title ?? null;
 }
 
+/** Open todos of one ระบบ, blocking first (the ระบบ page's "รอคุณในระบบนี้" box). */
+export function projectTodos(code: string): InboxRequest[] {
+  const open = state.requests.filter((r) => r.status === "open" && r.project === code);
+  return [...open.filter((r) => r.blocking), ...open.filter((r) => !r.blocking)];
+}
+
 /* ===== Data ===== */
 
 
