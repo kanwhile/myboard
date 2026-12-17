@@ -11,7 +11,7 @@ import {
   type TicketPr,
 } from "../src/core/domain.ts";
 import { ask, pill, toast, type Tone } from "./kit.ts";
-import { ApiError, api, esc } from "./format.ts";
+import { ApiError, api, esc, ticketHref } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
 
@@ -111,11 +111,11 @@ function canRun(t: Ticket): boolean {
 }
 
 /** "รัน" / "รันอีกครั้ง" / what it fixes in the PR, or "" when the Ticket cannot run now. Lists use the ghost look ("filled"): one primary button per screen (DESIGN.md). */
-export function runButton(t: Ticket, look: "accent" | "filled" = "accent"): string {
+export function runButton(t: Ticket, look: "accent" | "filled" = "accent", size: "s" | "l" = "s"): string {
   if (!canRun(t)) return "";
   const busy = startingRuns.has(t.ref);
   const label = t.pr?.state === "DIRTY" ? "รันแก้ conflict" : prNeedsFix(t) ? "รันแก้ตามรีวิว" : t.run ? "รันอีกครั้ง" : "รัน";
-  return `<wa-button size="s" variant="brand" appearance="${look}" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
+  return `<wa-button size="${size}" variant="brand" appearance="${look}" class="${size === "l" ? "run-button" : ""}" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
 }
 
 /** Where the latest run stands; "" for a Ticket never run from the board. */
@@ -376,7 +376,7 @@ function renderQueue(): string {
 }
 
 function refLink(t: Ticket): string {
-  return `<a class="mono ref-link" href="#/p/${encodeURIComponent(t.project)}"><b>${esc(t.ref)}</b></a>`;
+  return `<a class="mono ref-link" href="${ticketHref(t.project, t.ref)}"><b>${esc(t.ref)}</b></a>`;
 }
 
 function runningCard(t: Ticket): string {
