@@ -624,7 +624,7 @@ function previewDocument(source: string): string {
   meta.content = PREVIEW_CSP;
   doc.head.prepend(meta);
   // Keep the file's own doctype so it does not render in quirks mode.
-  const doctype = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>` : "";
+  const doctype = doc.doctype ? `<!DOCTYPE ${esc(doc.doctype.name)}>` : "";
   return doctype + doc.documentElement.outerHTML;
 }
 
@@ -787,8 +787,18 @@ function footer(t: Ticket): string {
     <div class="dw-keys muted small"><kbd>J</kbd> <kbd>K</kbd> เลื่อน Ticket · <kbd>Esc</kbd> ปิด</div>`;
 }
 
-const disabledRun = (label: string, why: string) =>
-  `<wa-button variant="brand" disabled><wa-icon slot="start" name="play"></wa-icon>${esc(label)}</wa-button><span class="muted small dw-why">${why}</span>`;
+/** A greyed รัน and why, as plain text. */
+const disabledRun = (label: string, why: string) => disabledRunHtml(label, esc(why));
+
+/** A greyed รัน waiting on other Tickets, each a link to its page. */
+function waitingRun(refs: string[]): string {
+  const links = refs.map((r) => `<a class="mono" href="${ticketHref(refProject(r), r)}">${esc(r)}</a>`).join(", ");
+  return disabledRunHtml("รัน", `รอ ${links} เสร็จก่อน`);
+}
+
+/** `whyHtml` must already be escaped: only `disabledRun` and `waitingRun` call this. */
+const disabledRunHtml = (label: string, whyHtml: string) =>
+  `<wa-button variant="brand" disabled><wa-icon slot="start" name="play"></wa-icon>${esc(label)}</wa-button><span class="muted small dw-why">${whyHtml}</span>`;
 
 /**
  * รัน, and where: the machines come from the board's answer. A picker only
@@ -803,7 +813,7 @@ function runControls(t: Ticket, label = runLabel(t)): string {
   if (p.pinned) {
     const pinned = p.targets.find((x) => x.name.toLowerCase() === p.pinned!.toLowerCase());
     const where = `<span class="dw-machine" title="ต้องรันต่อบนเครื่องเดิม เพราะ session และงานที่ยังไม่ push อยู่ที่นั่น"><wa-icon name="server" aria-hidden="true"></wa-icon> ${esc(machineName(p.pinned))} · เครื่องเดิม</span>`;
-    if (pinned && !pinned.connected) return disabledRun(label, `${esc(machineName(p.pinned))} ไม่ได้ต่ออยู่ — รันต่อได้เฉพาะเครื่องเดิม`);
+    if (pinned && !pinned.connected) return disabledRun(label, `${machineName(p.pinned)} ไม่ได้ต่ออยู่ — รันต่อได้เฉพาะเครื่องเดิม`);
     return `<wa-button variant="brand" data-run="${esc(t.ref)}" ${unknown}><wa-icon slot="start" name="play"></wa-icon>${esc(label)}</wa-button>${where}`;
   }
   // No machine has the repo yet: รัน asks for the server's path (queue.ts), as before.
@@ -839,10 +849,7 @@ function actions(t: Ticket): string {
         <wa-button variant="brand" data-dw-status="done"><wa-icon slot="start" name="check"></wa-icon>ปิดเป็น done</wa-button>`;
     case "queued": {
       if (t.quotaStop) return requeueButton(t.ref);
-      if (t.blocked) {
-        const waiting = t.blockedBy.map((r) => `<a class="mono" href="${ticketHref(refProject(r), r)}">${esc(r)}</a>`).join(", ");
-        return disabledRun("รัน", `รอ ${waiting} เสร็จก่อน`);
-      }
+      if (t.blocked) return waitingRun(t.blockedBy);
       return `${runControls(t)}
         <span class="spacer"></span>
         <wa-button appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่ง /pick-task ไปรันเอง">หยิบไปรันเอง</wa-button>`;
