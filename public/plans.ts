@@ -100,6 +100,11 @@ export function renderPlanBars(code?: string): string {
   return `<div class="plan-bars">${plans.map(planBar).join("")}</div>`;
 }
 
+/** Open plans of one ระบบ (the ระบบ page's "รอคุณในระบบนี้" box). */
+export function projectPlans(code: string): Plan[] {
+  return state.plans.filter((p) => p.project === code);
+}
+
 function planBar(plan: Plan): string {
   const n = drafts(plan).length;
   const revising = plan.status === "revising";
