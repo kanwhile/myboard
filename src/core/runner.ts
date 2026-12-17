@@ -1,19 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { closeSync, existsSync, mkdirSync, openSync, readSync, fstatSync, appendFileSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
 import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
 import { BoardError, prNeedsFix, type Ticket } from "./domain.ts";
-import { runPrompt } from "./run-prompt.ts";
+import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched } from "./launcher.ts";
 import { latestRunRow, type RunRow } from "./runs.ts";
 
 /**
  * Board Core — "รัน" (ADR-0006): start OpenCode on a Ticket.
  *
- * The board makes the Ticket's worktree and branch, then starts `opencode run`
- * there as a detached process writing to a log file, so it outlives a board
- * restart. The board only watches for the process to end; the Agent reports its
+ * This is the board's side: whether the Ticket may run, the `ticket_runs` row,
+ * the Ticket's status and Activity. Making the worktree and starting and
+ * watching the `opencode run` process is the launcher (launcher.ts), which
+ * knows nothing of the board. The process is detached, so it outlives a board
+ * restart; the board only watches for it to end, and the Agent reports its
  * work over MCP like any other.
  */
 
@@ -25,12 +24,6 @@ export type RunOptions = {
   /** How often to look at runs started before this board process. */
   pollMs?: number;
 };
-
-const MAX_NOTE = 1000;
-const FETCH_TIMEOUT_MS = 20_000;
-const LOG_TAIL_BYTES = 256 * 1024;
-/** In the repo, where pick-task keeps its worktrees too. */
-const WORKTREES = ".claude/worktrees";
 
 export type Runner = ReturnType<typeof createRunner>;
 
@@ -64,7 +57,7 @@ export function createRunner(
 
   function checkAdopted() {
     for (const run of liveRuns()) {
-      if (!adopted.has(run.id) || isAlive(run)) continue;
+      if (!adopted.has(run.id) || isAlive({ pid: run.pid, sessionId: run.session_id })) continue;
       adopted.delete(run.id);
       settle(run.id, run.ref, null);
     }
@@ -94,57 +87,44 @@ export function createRunner(
 
     starting.add(project.code);
     try {
-      return await launch(card, project.repoPath);
+      return await run(card, project.repoPath);
     } finally {
       starting.delete(project.code);
     }
   }
 
-  async function launch(card: Ticket, repo: string): Promise<{ ticket: Ticket }> {
-    const path = searchPath();
-    const bin = options.bin ?? Bun.which("opencode", { PATH: path });
-    if (!bin || !existsSync(bin)) throw new BoardError("conflict", "ไม่พบคำสั่ง opencode ในเครื่องนี้");
+  async function run(card: Ticket, repo: string): Promise<{ ticket: Ticket }> {
     const { id: ticketId } = db.query("SELECT id FROM tickets WHERE ref = ?").get(card.ref) as { id: number };
-
-    const name = card.ref.toLowerCase();
     const fix = prNeedsFix(card);
-    // A PR opened by pick-task may sit on another branch, in another worktree.
-    const branch = (fix && card.branch) || `task/${name}`;
-    const own = join(repo, WORKTREES, name);
-    const worktree = fix ? await preparePrWorktree(repo, own, branch) : own;
-    if (!fix) await prepareWorktree(repo, worktree, branch);
-
-    // The same worktree means the same conversation; a session belongs to its folder.
     const previous = latestRunRow(db, ticketId);
-    const sessionId =
-      previous?.worktree === worktree ? previous.session_id : `ses_devboard${crypto.randomUUID().replaceAll("-", "")}`;
-
-    mkdirSync(logDir, { recursive: true, mode: 0o700 });
-    const logPath = join(logDir, `${name}-${now().getTime()}.log`);
-    const log = openSync(logPath, "a", 0o600);
-    let proc: ReturnType<typeof Bun.spawn>;
+    let proc: Launched;
     try {
-      proc = Bun.spawn(
-        [bin, "run", "--session", sessionId, "--auto", "--format", "json", "--title", `${card.ref} ${clip(card.title, 80)}`,
-          runPrompt(card.ref, branch, fix ? card.pr : null)],
-        { cwd: worktree, env: { ...process.env, PATH: path, PWD: worktree }, stdin: "ignore", stdout: log, stderr: log, detached: true },
+      proc = await launch(
+        {
+          ref: card.ref,
+          title: card.title,
+          branch: card.branch || null,
+          pr: fix ? card.pr : null,
+          previous: previous && { worktree: previous.worktree, sessionId: previous.session_id },
+        },
+        repo,
+        { logDir, bin: options.bin, now },
       );
     } catch (err) {
-      throw new BoardError("conflict", `เริ่ม opencode ไม่ได้: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      closeSync(log);
+      if (err instanceof LaunchError) throw new BoardError("conflict", err.message);
+      throw err;
     }
-    proc.unref();
+    const { branch, worktree } = proc;
 
     const runId = Number(
       db
         .query(
           "INSERT INTO ticket_runs (ticket_id, session_id, worktree, log_path, pid, started_at) VALUES (?, ?, ?, ?, ?, ?)",
         )
-        .run(ticketId, sessionId, worktree, logPath, proc.pid, now().toISOString()).lastInsertRowid,
+        .run(ticketId, proc.sessionId, worktree, proc.logPath, proc.pid, now().toISOString()).lastInsertRowid,
     );
 
-    const early = await Promise.race([proc.exited, Bun.sleep(graceMs).then(() => null)]);
+    const early = await endedWithin(proc, graceMs);
     if (early !== null && early !== 0) {
       const note = finish(runId, early);
       changed(card.ref);
@@ -183,9 +163,7 @@ export function createRunner(
   /** `exitCode` null = unknown (the process outlived the board that started it): the log decides. */
   function finish(runId: number, exitCode: number | null): string {
     const { log_path } = db.query("SELECT log_path FROM ticket_runs WHERE id = ?").get(runId) as { log_path: string };
-    const log = readLog(log_path);
-    const failed = exitCode === null ? log.error !== "" : exitCode !== 0;
-    const note = clip(failed ? log.error || log.tail || `exit ${exitCode}` : log.text, MAX_NOTE);
+    const { failed, note } = runOutcome(log_path, exitCode);
     db.query("UPDATE ticket_runs SET ended_at = ?, failed = ?, note = ? WHERE id = ?").run(
       now().toISOString(),
       failed ? 1 : 0,
@@ -207,131 +185,4 @@ export function createRunner(
   }
 
   return { start, stop };
-}
-
-/** A board started by launchd / systemd has a bare PATH; add where developer tools usually are. */
-export function searchPath(): string {
-  const home = homedir();
-  const extra = [".opencode/bin", ".local/bin", ".bun/bin"].map((d) => join(home, d));
-  const current = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
-  return [...new Set([...current, ...extra, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])].join(delimiter);
-}
-
-async function git(cwd: string, args: string[], timeout?: number): Promise<{ ok: boolean; out: string; err: string }> {
-  try {
-    const proc = Bun.spawn(["git", ...args], {
-      cwd,
-      env: { ...process.env, PATH: searchPath(), GIT_TERMINAL_PROMPT: "0" },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout,
-    });
-    const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    return { ok: code === 0, out: out.trim(), err: err.trim() };
-  } catch (err) {
-    return { ok: false, out: "", err: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-/** Reuse the Ticket's worktree, or make it on its branch, new from origin's default branch. */
-async function prepareWorktree(repo: string, worktree: string, branch: string) {
-  if (existsSync(join(worktree, ".git"))) return;
-  await ignoreWorktrees(repo);
-  await git(repo, ["worktree", "prune"]);
-  const exists = (await git(repo, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`])).ok;
-  const args = exists ? [worktree, branch] : ["--no-track", "-b", branch, worktree, await baseRef(repo)];
-  const added = await git(repo, ["worktree", "add", ...args]);
-  if (!added.ok) throw new BoardError("conflict", `สร้าง worktree ไม่ได้: ${clip(added.err, 300)}`);
-}
-
-/** The worktree holding the PR's branch, made from the local or origin branch if there is none. Never a new branch. */
-async function preparePrWorktree(repo: string, own: string, branch: string): Promise<string> {
-  const current = existsSync(join(own, ".git")) ? (await git(own, ["branch", "--show-current"])).out : "";
-  if (current === branch) return own;
-  await git(repo, ["worktree", "prune"]);
-  const [main, ...others] = (await git(repo, ["worktree", "list", "--porcelain"])).out.split("\n\n").map((entry) => ({
-    path: /^worktree (.+)$/m.exec(entry)?.[1] ?? "",
-    branch: /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1] ?? "",
-  }));
-  if (main?.branch === branch) throw new BoardError("conflict", `branch ${branch} เปิดอยู่ใน checkout หลัก — สลับ branch ก่อนแล้วรันใหม่`);
-  const holder = others.find((w) => w.branch === branch);
-  if (holder) return holder.path;
-  if (current) throw new BoardError("conflict", `worktree ${own} อยู่บน branch ${current} ไม่ใช่ ${branch} ของ PR`);
-
-  await ignoreWorktrees(repo);
-  const has = async (ref: string) => (await git(repo, ["show-ref", "--verify", "--quiet", ref])).ok;
-  let args = [own, branch];
-  if (!(await has(`refs/heads/${branch}`))) {
-    await git(repo, ["fetch", "--quiet", "origin"], FETCH_TIMEOUT_MS);
-    if (!(await has(`refs/remotes/origin/${branch}`))) throw new BoardError("conflict", `ไม่พบ branch ${branch} ของ PR ใน repo`);
-    args = ["--track", "-b", branch, own, `origin/${branch}`];
-  }
-  const added = await git(repo, ["worktree", "add", ...args]);
-  if (!added.ok) throw new BoardError("conflict", `สร้าง worktree ไม่ได้: ${clip(added.err, 300)}`);
-  return own;
-}
-
-async function baseRef(repo: string): Promise<string> {
-  if (!(await git(repo, ["remote", "get-url", "origin"])).ok) return "HEAD";
-  // Offline is fine: branch from what was fetched last.
-  await git(repo, ["fetch", "--quiet", "origin"], FETCH_TIMEOUT_MS);
-  for (const ref of ["origin/HEAD", "origin/main", "origin/master"]) {
-    if ((await git(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).ok) return ref;
-  }
-  return "HEAD";
-}
-
-/** Keep the worktrees out of the owner's `git status`, without touching the repo's .gitignore. */
-async function ignoreWorktrees(repo: string) {
-  if ((await git(repo, ["check-ignore", "-q", `${WORKTREES}/x`])).ok) return;
-  const { ok, out } = await git(repo, ["rev-parse", "--git-path", "info/exclude"]);
-  if (!ok) return;
-  const file = resolve(repo, out);
-  mkdirSync(dirname(file), { recursive: true });
-  const before = existsSync(file) ? readFileSync(file, "utf8") : "";
-  appendFileSync(file, `${before && !before.endsWith("\n") ? "\n" : ""}${WORKTREES}/\n`);
-}
-
-/** The pid is still this run (pids are reused): its command line carries the session id. */
-function isAlive(run: RunRow): boolean {
-  const ps = Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(run.pid)], {
-    env: { ...process.env, PATH: searchPath() },
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  return ps.stdout.toString().includes(run.session_id);
-}
-
-/** Last error, last text from the Agent and last plain line of an `--format json` log. */
-function readLog(path: string): { error: string; text: string; tail: string } {
-  const found = { error: "", text: "", tail: "" };
-  let raw = "";
-  try {
-    const fd = openSync(path, "r");
-    try {
-      const size = fstatSync(fd).size;
-      const buffer = Buffer.alloc(Math.min(size, LOG_TAIL_BYTES));
-      readSync(fd, buffer, 0, buffer.length, size - buffer.length);
-      raw = buffer.toString("utf8");
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return found;
-  }
-  for (const line of raw.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const event = JSON.parse(line);
-      if (event.type === "error") found.error = String(event.error?.message ?? event.error?.type ?? "error");
-      if (event.type === "text" && event.part?.text) {
-        found.text = String(event.part.text).trim();
-        found.error = ""; // it went on after the error
-      }
-    } catch {
-      if (!line.startsWith("{")) found.tail = line.trim();
-    }
-  }
-  return found;
 }
