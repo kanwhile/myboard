@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] ลำดับในกอง: todo ที่ blocking ก่อน (เก่าสุดก่อน) แล้วเรื่องอื่นตามอายุ; แผนที่รอตรวจเป็นแผ่นหนึ่งในกอง
 - [x] แผ่นหน้า + ขอบของอีกสูงสุด 2 แผ่นโผล่ด้านล่าง; แผ่นมีแถบสีชนิดที่ขอบบน, ตราประทับ "Agent รออยู่" เมื่อ blocking, จากใคร + อายุ, หัวเรื่อง, เนื้อความ serif บนเส้นบรรทัด
@@ -29,3 +29,5 @@
 - route: `#/inbox?todo=<id>` และ `#/inbox?plan=<id>` (ticket 04 / 07 ใช้ได้เลย) — แผ่นที่ขอจะขึ้นหน้าเมื่อข้อมูลโหลดถึง
 - ไม่ได้ทำเพราะ todo ไม่มี action นั้น (ไม่เพิ่ม API ตาม spec): secret "ฝากถึง Agent" และ "ยกเลิก todo", manual "ลบ", approve "สถานะ CI" และความเห็นตอนอนุมัติ (ความเห็นใช้กับ "ขอแก้" เท่านั้น); decision ที่มีเหตุผลส่งเป็น `answer` ข้อความ ("เลือก: … — เหตุผล: …") แทน `option`
 - "เสร็จวันนี้" แสดงเฉพาะวันนี้ ที่เก่ากว่าพับไว้ใน "ก่อนหน้านี้" (ยังเก็บเป็นโน้ตได้เหมือนเดิม)
+
+- 2026-12-17: Merged into redesign/daily-brief (5bb0e77). Closed by the coordinator. Not built, because no todo action exists for them: ฝากถึง Agent and ยกเลิก on secret, ลบ on manual, CI status, and a comment on approve.
