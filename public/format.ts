@@ -86,6 +86,19 @@ export async function apiText(path: string): Promise<string> {
   return res.text();
 }
 
+/**
+ * Loads overlap (every pushed change refetches), so an older response can
+ * arrive after a newer one. Call the returned `begin()` when a load starts; the
+ * check it returns says whether that load is still the newest when it lands.
+ */
+export function latestOnly(): () => () => boolean {
+  let newest = 0;
+  return () => {
+    const mine = ++newest;
+    return () => mine === newest;
+  };
+}
+
 /** "5 นาทีที่แล้ว" for a moment in the past. */
 export function ago(iso: string) {
   const d = Date.now() - Date.parse(iso);

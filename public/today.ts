@@ -8,7 +8,7 @@ import { attentionItems, inboxRequests } from "./inbox.ts";
 import { pendingPlans } from "./plans.ts";
 import { systemCard } from "./system-card.ts";
 import { avatar, hl, pageHead, stepBar } from "./kit.ts";
-import { ago, api, esc, ticketHref } from "./format.ts";
+import { ago, api, esc, latestOnly, ticketHref } from "./format.ts";
 
 /**
  * หน้า "วันนี้" (spec "หน้า วันนี้"), the board's first page: one sentence on
@@ -48,9 +48,14 @@ export function initToday(context: TodayContext) {
   refresh();
 }
 
+const beginRefresh = latestOnly();
+
 async function refresh() {
+  const newest = beginRefresh();
   try {
-    state.recent = (await api<{ activity: ActivityEntry[] }>(`/api/activity?limit=${RECENT}`)).activity.slice(0, RECENT);
+    const { activity } = await api<{ activity: ActivityEntry[] }>(`/api/activity?limit=${RECENT}`);
+    if (!newest()) return;
+    state.recent = activity.slice(0, RECENT);
     state.loaded = true;
   } catch {
     return; // keep what is shown; the next change or resync tries again

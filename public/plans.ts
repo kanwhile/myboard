@@ -3,7 +3,7 @@ import { PRIORITIES, type Ticket } from "../src/core/domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
 import { createRenderGuard } from "./live.ts";
 import { ask, avatar, fromOptionValue, optionValue, pill, toast } from "./kit.ts";
-import { api, esc } from "./format.ts";
+import { api, esc, latestOnly } from "./format.ts";
 
 /**
  * แผนจาก OpenBot: the marigold "ส่งแผน" bar on the Command Center and on a
@@ -42,9 +42,14 @@ export function onPlansRefreshed(fn: () => void) {
 }
 
 
+const beginRefresh = latestOnly();
+
 async function refresh() {
+  const newest = beginRefresh();
   try {
-    state.plans = (await api<{ plans: Plan[] }>("/api/plans")).plans;
+    const { plans } = await api<{ plans: Plan[] }>("/api/plans");
+    if (!newest()) return;
+    state.plans = plans;
   } catch {
     return; // keep what is shown; the next change or resync tries again
   }

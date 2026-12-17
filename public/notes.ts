@@ -11,7 +11,7 @@ import {
   type NoteVisibility,
   type NoteWrite,
 } from "../src/core/note-domain.ts";
-import { codeTag, api, esc, projectHref, refProject, ticketHref } from "./format.ts";
+import { codeTag, api, esc, latestOnly, projectHref, refProject, ticketHref } from "./format.ts";
 import { ask, avatar, choiceChips, type Tone, fromOptionValue, hl, optionValue, pageHead, pill } from "./kit.ts";
 import { renderMarkdown } from "./markdown.ts";
 
@@ -67,17 +67,22 @@ const unreviewedCount = () => state.all.filter((n) => n.unreviewed).length;
 
 /* ===== Data ===== */
 
+const beginRefresh = latestOnly();
+
 async function refresh(live = false) {
+  const newest = beginRefresh();
   try {
     const [list, lifted] = await Promise.all([
       api<{ notes: Note[] }>("/api/notes"),
       api<{ sources: Record<string, number> }>("/api/notes/sources"),
     ]);
+    if (!newest()) return;
     state.all = list.notes;
     state.sources = lifted.sources;
     state.loaded = true;
     state.error = "";
   } catch (err) {
+    if (!newest()) return;
     state.error = err instanceof Error ? err.message : String(err);
   }
   await refreshResults(false);

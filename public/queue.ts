@@ -10,7 +10,7 @@ import {
 } from "../src/core/domain.ts";
 import { ask, avatar, hl, meaningPill, pageHead, pill, stepBar, toast, type Tone } from "./kit.ts";
 import { kindOf } from "./drawer.ts";
-import { ApiError, api, esc } from "./format.ts";
+import { ApiError, api, esc, latestOnly } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
 
@@ -49,13 +49,18 @@ export const queueViews = [
 /* ===== Data ===== */
 
 
+const beginRefresh = latestOnly();
+
 async function refresh(live = false) {
+  const newest = beginRefresh();
   try {
     const [view, today] = await Promise.all([api<QueueView>("/api/queue"), countToday().catch(() => null)]);
+    if (!newest()) return;
     state.view = view;
     state.today = today;
     state.error = "";
   } catch (err) {
+    if (!newest()) return;
     state.error = err instanceof Error ? err.message : String(err);
   }
   if (live) ctx.liveRender();

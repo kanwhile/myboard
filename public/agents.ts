@@ -12,7 +12,7 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, avatar as kitAvatar, hl, meaningPill, pageHead, stepBar, type Meaning } from "./kit.ts";
-import { ago, api, esc, snippet, ticketHref } from "./format.ts";
+import { ago, api, esc, latestOnly, snippet, ticketHref } from "./format.ts";
 import { machineCounts, renderMachines } from "./machines.ts";
 
 /**
@@ -101,13 +101,16 @@ const isAgentsView = (view: string) => view === "agents" || view.startsWith("age
 
 /* ===== Data ===== */
 
-async function loadAgents() {
+/** Each loader fetches and returns what to apply; `refresh` applies it only if no newer load started. */
+async function loadAgents(): Promise<() => void> {
   const [{ agents }, { tools }] = await Promise.all([
     api<{ agents: Agent[] }>("/api/agents"),
     state.tools.length ? Promise.resolve({ tools: state.tools }) : api<{ tools: Tool[] }>("/api/mcp/tools"),
   ]);
-  state.agents = agents;
-  state.tools = tools;
+  return () => {
+    state.agents = agents;
+    state.tools = tools;
+  };
 }
 
 function activityQuery(): string {
@@ -118,32 +121,44 @@ function activityQuery(): string {
   return q.toString();
 }
 
-async function loadActivity() {
-  state.activity = (await api<{ activity: ActivityEntry[] }>(`/api/activity?${activityQuery()}`)).activity;
+async function loadActivity(): Promise<() => void> {
+  const { activity } = await api<{ activity: ActivityEntry[] }>(`/api/activity?${activityQuery()}`);
+  return () => {
+    state.activity = activity;
+  };
 }
 
 /** What the Agent cards add to the Agents: their in-progress Tickets and their last update. */
-async function loadCardExtras() {
+async function loadCardExtras(): Promise<() => void> {
   const [queue, { activity }] = await Promise.all([
     api<QueueView>("/api/queue"),
     api<{ activity: ActivityEntry[] }>("/api/activity?actor=agent&limit=200"),
   ]);
   const seen = new Set<string>();
-  state.working = [...queue.running, ...queue.quotaStopped].filter((t) => !seen.has(t.ref) && seen.add(t.ref));
-  state.recent = activity;
+  const working = [...queue.running, ...queue.quotaStopped].filter((t) => !seen.has(t.ref) && seen.add(t.ref));
+  return () => {
+    state.working = working;
+    state.recent = activity;
+  };
 }
+
+const beginRefresh = latestOnly();
 
 /** Refresh what the visible view needs, then re-render (`live`: through the render guard). */
 async function refresh(live: boolean | Event = false) {
   const view = ctx.currentViewId();
   if (view !== "agents/connect") forgetToken();
   if (!isAgentsView(view) && view !== "project" && view !== "today") return;
+  const newest = beginRefresh();
   try {
-    await loadAgents();
-    if (view === "activity") await loadActivity();
-    if (view === "agents" || view === "today") await loadCardExtras();
+    const apply = [await loadAgents()];
+    if (view === "activity") apply.push(await loadActivity());
+    if (view === "agents" || view === "today") apply.push(await loadCardExtras());
+    if (!newest()) return;
+    for (const fn of apply) fn();
     state.error = "";
   } catch (err) {
+    if (!newest()) return;
     state.error = err instanceof Error ? err.message : String(err);
   }
   if (live === true) ctx.liveRender();

@@ -1,7 +1,7 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
 import type { InboxRequest } from "../src/core/request-domain.ts";
-import { api } from "./format.ts";
+import { api, latestOnly } from "./format.ts";
 
 /**
  * The data behind รอคุณ (the pile in pile.ts) and ต้องโฟกัส: todos, their
@@ -53,18 +53,23 @@ export function openTodos(code: string): InboxRequest[] {
 /* ===== Data ===== */
 
 
+const beginRefresh = latestOnly();
+
 async function refresh(live = false) {
+  const newest = beginRefresh();
   try {
     const [summary, { requests }, { projects }] = await Promise.all([
       api<Summary>("/api/requests/summary"),
       api<{ requests: InboxRequest[] }>("/api/requests"),
       api<{ projects: AttentionItem[] }>("/api/attention"),
     ]);
+    if (!newest()) return;
     state.summary = summary;
     state.requests = requests;
     state.attention = projects;
     state.error = "";
   } catch (err) {
+    if (!newest()) return;
     state.error = err instanceof Error ? err.message : String(err);
   }
   for (const fn of refreshed) fn();
