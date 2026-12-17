@@ -29,6 +29,8 @@ export type Project = {
   blocker: string;
   stack: string[];
   links: Links;
+  /** Where the repo is on this machine (absolute), for "▶ รัน"; "" until the owner sets it. */
+  repoPath: string;
   startDate: string | null;
   targetDate: string | null;
   createdAt: string;
@@ -113,6 +115,22 @@ export type TicketAttachment = {
 /** When pick-task stopped for quota and what it wrote under `## หยุดเพราะโควตา`. */
 export type QuotaStop = { at: string; note: string };
 
+/**
+ * The latest "▶ รัน" of a Ticket. `ended` / `failed` say how the OpenCode process
+ * finished, not whether the work is done: that is the Ticket's status.
+ */
+export type TicketRun = {
+  state: "running" | "ended" | "failed";
+  sessionId: string;
+  worktree: string;
+  startedAt: string;
+  endedAt: string | null;
+  /** The error, or the Agent's last words; "" while running. */
+  note: string;
+  /** Shell command that opens the session in OpenCode. */
+  command: string;
+};
+
 export type TicketEvent = {
   at: string;
   actor: Actor;
@@ -155,6 +173,8 @@ export type Ticket = {
   attachments: TicketAttachment[];
   /** Set while pick-task is stopped for quota; cleared on any status change. */
   quotaStop: QuotaStop | null;
+  /** The latest run started from the board, or null. */
+  run: TicketRun | null;
   createdAt: string;
   updatedAt: string;
   /** Every status change, oldest first. */

@@ -96,6 +96,8 @@ Description=Dev Command Center board (devboard)
 ExecStart="${bin}" serve
 Restart=on-failure
 RestartSec=2
+# A restart of the board must not kill the Agents it started (ADR-0006).
+KillMode=process
 StandardOutput=append:${paths.logFile}
 StandardError=append:${paths.logFile}
 

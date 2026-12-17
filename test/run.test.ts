@@ -1,0 +1,253 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { callTool, connectAgent } from "./agent-helpers.ts";
+
+/**
+ * Ticket 18 — "▶ รัน" starts OpenCode on a Ticket.
+ * Never the real opencode: each test gets a fake executable that records its
+ * argv and cwd, and (with `hold`) runs until the test releases it.
+ */
+
+let board: TestBoard;
+let dir = "";
+
+afterEach(async () => {
+  if (dir) writeFileSync(join(dir, "release"), "");
+  await board?.stop();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = "";
+});
+
+type Fake = { exit?: number; output?: string; hold?: boolean };
+
+function git(cwd: string, ...args: string[]): string {
+  const p = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd });
+  if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+  return p.stdout.toString().trim();
+}
+
+/** A board whose ระบบ POS lives in a fresh git repo, with a fake opencode. */
+async function setup(fake: Fake = {}, opts: { repoPath?: boolean; graceMs?: number } = {}) {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "devboard-run-")));
+  const repo = join(dir, "repo");
+  git(dir, "init", "-q", "-b", "main", repo);
+  writeFileSync(join(repo, "a.txt"), "a");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "init");
+  const bin = join(dir, "opencode");
+  writeFake(fake);
+  board = await startTestBoard({ run: { bin, graceMs: opts.graceMs ?? 250, pollMs: 50 } });
+  await board.post("/api/projects", { code: "POS", name: "POS", ...(opts.repoPath === false ? {} : { repoPath: repo }) });
+  return { repo, bin };
+}
+
+function writeFake({ exit = 0, output = "", hold = false }: Fake) {
+  const bin = join(dir, "opencode");
+  writeFileSync(join(dir, "output"), output);
+  writeFileSync(
+    bin,
+    `#!/bin/sh
+printf '%s\\0' "$PWD" "$@" > "${dir}/call-$$.tmp" && mv "${dir}/call-$$.tmp" "${dir}/call-$$"
+${hold ? `while [ -d "${dir}" ] && [ ! -e "${dir}/release" ]; do sleep 0.05; done` : ""}
+cat "${dir}/output"
+exit ${exit}
+`,
+  );
+  chmodSync(bin, 0o755);
+}
+
+const release = () => writeFileSync(join(dir, "release"), "");
+
+function calls(): { cwd: string; argv: string[] }[] {
+  return readdirSync(dir)
+    .filter((f) => /^call-\d+$/.test(f))
+    .map((f) => {
+      const [cwd, ...argv] = readFileSync(join(dir, f), "utf8").split("\0").slice(0, -1);
+      return { cwd: cwd!, argv };
+    });
+}
+
+const addTicket = (input: Record<string, unknown> = {}, code = "POS") =>
+  board.post(`/api/projects/${code}/tickets`, { title: "งาน", ...input });
+const run = (ref: string) => board.post(`/api/tickets/${ref}/run`, {});
+const ticket = async (ref: string) => (await (await board.get(`/api/tickets/${ref}`)).json()).ticket;
+const message = async (res: Response) => (await res.json()).error.message as string;
+
+async function until<T>(probe: () => Promise<T | false | undefined> | T | false | undefined, what: string): Promise<T> {
+  for (let i = 0; i < 100; i++) {
+    const v = await probe();
+    if (v) return v;
+    await Bun.sleep(30);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+const ended = (ref: string) =>
+  until(async () => {
+    const t = await ticket(ref);
+    return t.run && t.run.state !== "running" && t;
+  }, `${ref} run to end`);
+
+const event = (type: string, extra: object) => JSON.stringify({ type, sessionID: "x", ...extra }) + "\n";
+
+describe("starting a run", () => {
+  test("opens a worktree on its own branch, starts opencode there and moves the Ticket to in-progress", async () => {
+    const { repo } = await setup({ hold: true });
+    await addTicket({ title: "--เชื่อมเครื่องสแกน" });
+    const res = await run("POS-1");
+    expect(res.status).toBe(200);
+    const t = (await res.json()).ticket;
+    const worktree = join(repo, ".claude/worktrees/pos-1");
+    expect(t).toMatchObject({ status: "in-progress", by: "opencode", branch: "task/pos-1", worktree, step: "worktree" });
+    expect(t.run).toMatchObject({ state: "running", worktree, endedAt: null });
+
+    const call = await until(() => calls()[0], "opencode to start");
+    expect(call!.cwd).toBe(worktree);
+    expect(call!.argv.slice(0, 3)).toEqual(["run", "--session", t.run.sessionId]);
+    expect(call!.argv).toContain("--auto");
+    expect(call!.argv.at(-1)).toContain("POS-1");
+    expect(t.run.command).toContain(t.run.sessionId);
+    expect(git(worktree, "branch", "--show-current")).toBe("task/pos-1");
+    expect(git(repo, "status", "--porcelain")).toBe(""); // the owner's checkout stays clean
+    const { activity } = await (await board.get("/api/activity?project=POS")).json();
+    expect(activity.some((a: any) => a.text.includes("รัน POS-1"))).toBe(true);
+  });
+
+  test("branches from origin's default branch, not from what the owner has checked out", async () => {
+    const { repo } = await setup({ hold: true });
+    const origin = join(dir, "origin.git");
+    git(dir, "clone", "-q", "--bare", repo, origin);
+    git(repo, "remote", "add", "origin", origin);
+    const main = git(repo, "rev-parse", "HEAD");
+    git(repo, "checkout", "-qb", "wip");
+    git(repo, "commit", "-q", "--allow-empty", "-m", "wip");
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+    expect(git(join(repo, ".claude/worktrees/pos-1"), "rev-parse", "HEAD")).toBe(main);
+  });
+
+  test("refuses drafts, blocked Tickets and unknown refs", async () => {
+    await setup();
+    await addTicket({ status: "draft" });
+    await addTicket({ blockedBy: ["POS-1"] });
+    expect((await run("POS-1")).status).toBe(409);
+    const blocked = await run("POS-2");
+    expect(blocked.status).toBe(409);
+    expect(await message(blocked)).toContain("POS-1");
+    expect((await run("POS-9")).status).toBe(404);
+    expect(calls()).toEqual([]);
+  });
+
+  test("one run per ระบบ at a time, also when two clicks race", async () => {
+    await setup({ hold: true });
+    await addTicket();
+    await addTicket();
+    const results = await Promise.all([run("POS-1"), run("POS-1"), run("POS-2")]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    expect((await run("POS-2")).status).toBe(409);
+    release();
+    await ended("POS-1");
+    expect((await run("POS-2")).status).toBe(200);
+  });
+});
+
+describe("when it cannot start, the Ticket stays in the queue and the reason is shown", () => {
+  test("no repo path set", async () => {
+    await setup({}, { repoPath: false });
+    await addTicket();
+    const res = await run("POS-1");
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("path");
+    expect((await ticket("POS-1")).status).toBe("queued");
+  });
+
+  test("opencode is missing", async () => {
+    const { bin } = await setup();
+    rmSync(bin);
+    await addTicket();
+    const res = await run("POS-1");
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("opencode");
+    expect((await ticket("POS-1")).status).toBe("queued");
+  });
+
+  test("opencode fails straight away", async () => {
+    await setup({ exit: 1, output: event("error", { error: { type: "provider.no-route", message: "Model unavailable" } }) }, { graceMs: 4000 });
+    await addTicket();
+    const res = await run("POS-1");
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("Model unavailable");
+    const t = await ticket("POS-1");
+    expect(t.status).toBe("queued");
+    expect(t.run).toMatchObject({ state: "failed", note: "Model unavailable" });
+  });
+});
+
+describe("after it ends", () => {
+  test("an unfinished Ticket keeps the Agent's last words and runs again in the same session and worktree", async () => {
+    await setup({ hold: true, output: event("text", { part: { type: "text", text: "ติดที่ test" } }) });
+    await addTicket();
+    const first = (await (await run("POS-1")).json()).ticket.run;
+    release();
+    const t = await ended("POS-1");
+    expect(t).toMatchObject({ status: "in-progress", run: { state: "ended", note: "ติดที่ test" } });
+
+    expect((await run("POS-1")).status).toBe(200);
+    const [a, b] = await until(() => calls().length === 2 && calls(), "the second start");
+    expect(a!.cwd).toBe(b!.cwd);
+    expect((await ticket("POS-1")).run.sessionId).toBe(first.sessionId);
+  });
+
+  test("a failure later on is kept with its reason", async () => {
+    await setup({ hold: true, exit: 3, output: "boom\n" });
+    await addTicket();
+    await run("POS-1");
+    release();
+    expect((await ended("POS-1")).run).toMatchObject({ state: "failed", note: "boom" });
+  });
+
+  test("a Ticket the owner picked by hand but nobody started can be run", async () => {
+    await setup({ hold: true });
+    await addTicket();
+    await board.post("/api/tickets/POS-1/pick", {});
+    expect((await run("POS-1")).status).toBe(200);
+  });
+
+  test("a Ticket stopped for quota goes back to the queue first", async () => {
+    await setup();
+    const { token } = await connectAgent(board);
+    await addTicket();
+    await board.post("/api/tickets/POS-1/pick", {});
+    await callTool(board, token, "append_card_section", { ref: "POS-1", heading: "หยุดเพราะโควตา", body: "x" });
+    expect((await run("POS-1")).status).toBe(409);
+  });
+});
+
+describe("board restart", () => {
+  test("the run keeps going and the new board sees it end", async () => {
+    await setup({ hold: true });
+    await addTicket();
+    await run("POS-1");
+    await board.restart();
+    expect((await ticket("POS-1")).run.state).toBe("running");
+    expect((await run("POS-1")).status).toBe(409);
+    release();
+    await ended("POS-1");
+  });
+});
+
+describe("repoPath of a ระบบ", () => {
+  test("must be an absolute path to a git repo; empty clears it", async () => {
+    const { repo } = await setup();
+    const patch = (repoPath: unknown) => board.patch("/api/projects/POS", { repoPath });
+    expect((await patch("relative/path")).status).toBe(400);
+    expect((await patch(join(dir, "nope"))).status).toBe(400);
+    expect((await patch(dir)).status).toBe(400);
+    expect((await patch(5)).status).toBe(400);
+    expect((await (await patch(`${repo}/`)).json()).project.repoPath).toBe(repo);
+    expect((await (await patch("")).json()).project.repoPath).toBe("");
+    expect(existsSync(repo)).toBe(true);
+  });
+});

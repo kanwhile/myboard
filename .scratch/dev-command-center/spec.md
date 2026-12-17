@@ -224,6 +224,10 @@ in-review  : PR = CHANGES_REQUESTED (เจ้าของขอแก้; ร�
 ### การปลุก Agent
 - เมื่อ todo ที่ blocking ใบสุดท้ายของ Agent ถูกปิด (ยังมีใบอื่น block อยู่ = ยังไม่ปลุก) หรือแผนถูกส่งกลับ: บอร์ดบันทึกเหตุการณ์ และถ้า Agent มีช่องทาง dispatch (OpenBot) จะเรียก `openbot-cli run <agent> <ข้อความ> --id <key>`; Agent อื่นใช้ `get_request` / poll
 
+### การรันจากบอร์ด (ticket 18, ADR-0006)
+- `POST /api/tickets/:ref/run` → `{ ticket }`: รัน OpenCode ใน worktree ของ Ticket; ใช้ได้กับ `queued` ที่ไม่ถูกบล็อก หรือ `in-progress` ที่ไม่มีการรันอยู่ ทีละงานต่อระบบ; เริ่มไม่ได้ = 409 และสถานะไม่เปลี่ยน
+- ระบบมี `repoPath` (เจ้าของตั้งผ่าน `PATCH /api/projects/:code`); Ticket มี `run` ล่าสุดหรือ `null`
+
 ### `pick-task` ชุดสกิล
 - เพิ่ม kind `devboard` ใน `trackers.md` (ทั้ง pick-task / run-task-queue / setup-task-queue) map 5 การกระทำไปยัง MCP tools ข้างต้น; การเขียนกลับใช้หัวข้อเดิมทุกตัว (`## คำถาม`, `## รอเจ้าของตัดสิน`, `## หยุดเพราะโควตา`)
 
@@ -251,7 +255,7 @@ in-review  : PR = CHANGES_REQUESTED (เจ้าของขอแก้; ร�
 - เปิดบอร์ดให้เข้าจากนอกเครื่อง, tunnel, deploy บน cloud
 - การเก็บหรือส่งต่อค่าความลับใด ๆ (key, รหัสผ่าน, OTP)
 - Sync สองทางกับ Notion / GitHub Project / GitHub Issues (บอร์ดเป็นที่เก็บหลัก)
-- การรัน herdr / สั่ง `/run-task-queue` จริงจากหน้าเว็บ (เฟสแรกบอร์ดบันทึกคำสั่งและแสดงคำสั่งให้คัดลอก; การสั่งรันจริงทำเฟสถัดไป)
+- การรัน herdr / สั่ง `/run-task-queue` ทั้งคิวจากหน้าเว็บ (รันทีละ Ticket ด้วย OpenCode ทำได้แล้ว — ticket 18, ADR-0006)
 - สแกน git ใน `~/Sites` อัตโนมัติเพื่อนำเข้าระบบ
 - แจ้งเตือนนอกบอร์ด (macOS notification, LINE, OpenBot messaging) — ยังไม่ได้ตัดสินช่องทาง
 - Windows (installer PowerShell + Task Scheduler) — ทำได้ภายหลังด้วย binary target เพิ่ม

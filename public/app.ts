@@ -31,7 +31,7 @@ import { initOverview, overviewViews } from "./overview.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
-import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, stepBar } from "./queue.ts";
+import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, runButton, runCommand, runStatus, stepBar } from "./queue.ts";
 import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 
@@ -361,6 +361,7 @@ function renderTicketCard(t: Ticket) {
       </div>
       ${t.pr ? `<div class="ticket-meta">${prPill(t.pr)}</div>` : ""}
       ${t.status === "in-progress" ? stepBar(t) : ""}
+      ${t.run && (t.status === "in-progress" || t.status === "queued") ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
     </article>`;
 }
 
@@ -402,6 +403,8 @@ function renderSide(p: Project, tickets: Ticket[]) {
         <dt>รอรีวิว PR</dt><dd>${inReview.length ? inReview.map(gitWork).join("") : "0"}</dd>
         <dt>Merged</dt><dd>${merged}</dd>
       </dl>
+      <wa-input class="side-label" label="path ของ repo ในเครื่อง" size="s" data-repo-path value="${esc(p.repoPath)}"
+        placeholder="~/Sites/inv-pos" hint="ปุ่ม ▶ รัน ทำงานใน repo นี้" autocomplete="off" spellcheck="false"></wa-input>
     </section>`;
 }
 
@@ -492,6 +495,10 @@ mainView.addEventListener("change", (e) => {
   const value = field ? fromOptionValue(el.value) : "";
   if (field === "phase") patchProject({ phase: value as Phase }, `เปลี่ยนเฟสเป็น ${value}`);
   if (field === "health") patchProject({ health: value as Health }, `เปลี่ยนสุขภาพงานเป็น ${value}`);
+  if (el.matches("[data-repo-path]")) {
+    const repoPath = el.value.trim();
+    if (repoPath !== state.page?.project?.repoPath) patchProject({ repoPath }, repoPath ? "บันทึก path ของ repo แล้ว" : "ล้าง path ของ repo แล้ว");
+  }
   if (el.matches("[data-next-focus]")) {
     const next = el.value.trim();
     if (next !== state.page?.project?.nextFocus) patchProject({ nextFocus: next }, "บันทึกขั้นถัดไปแล้ว");
@@ -952,13 +959,19 @@ function renderTicketWork(t: Ticket): string {
       ["บัญชี / โมเดล", t.model],
     ] as const
   ).filter(([, v]) => v);
+  const run = runButton(t);
   const canPick = t.status === "queued" && !t.blocked;
   const sections = renderSections(t);
-  if (!canPick && t.status !== "in-progress" && !rows.length && !t.pr && !sections) return "";
+  if (!run && !t.run && !canPick && t.status !== "in-progress" && !rows.length && !t.pr && !sections) return "";
   return `
     <div class="field work-box">
-      <span class="field-label">pick-task</span>
-      ${canPick ? `<div><wa-button size="s" variant="brand" data-pick="${esc(t.ref)}">▶ หยิบ Ticket นี้ <code>/pick-task ${esc(t.ref)}</code></wa-button></div>` : ""}
+      <span class="field-label">การทำงานของ Agent</span>
+      ${runStatus(t)}
+      ${
+        run || canPick
+          ? `<div class="run-actions">${run}${canPick ? `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>` : ""}</div>`
+          : ""
+      }
       ${
         t.quotaStop
           ? `<wa-callout variant="warning" size="small"><span class="small">⛽ หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>`
@@ -966,6 +979,7 @@ function renderTicketWork(t: Ticket): string {
       }
       ${t.status === "in-progress" ? stepBar(t) : ""}
       ${rows.length ? `<dl class="git">${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` : ""}
+      ${runCommand(t)}
       ${t.pr ? `<div>${prPill(t.pr)}</div>` : ""}
       ${sections}
     </div>`;

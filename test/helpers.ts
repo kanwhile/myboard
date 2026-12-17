@@ -21,13 +21,15 @@ export type TestBoardOptions = {
   remote?: ServerOptions["remote"];
   /** Wake-up command timeout (ticket 09). */
   wakeTimeoutMs?: number;
+  /** Fake opencode and timings for "▶ รัน" (ticket 18). */
+  run?: ServerOptions["run"];
 };
 
 /** Start a board server on a random port with a throwaway SQLite file. */
 export async function startTestBoard(options: TestBoardOptions = {}): Promise<TestBoard> {
   const dir = mkdtempSync(join(tmpdir(), "devboard-test-"));
   const dbPath = join(dir, "board.sqlite");
-  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs });
+  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run });
 
   const send = (method: string, path: string, body?: unknown) =>
     fetch(server.url + path, {
@@ -46,7 +48,7 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     delete: (path) => send("DELETE", path),
     async restart() {
       await server.stop();
-      server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs });
+      server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run });
     },
     async stop() {
       await server.stop();

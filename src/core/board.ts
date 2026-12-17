@@ -1,4 +1,7 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import {
   BoardError,
   HEALTHS,
@@ -36,6 +39,7 @@ export type ProjectInput = {
   blocker?: string;
   stack?: string[];
   links?: Partial<Links>;
+  repoPath?: string;
   startDate?: string | null;
   targetDate?: string | null;
 };
@@ -60,6 +64,7 @@ type ProjectRow = {
   blocker: string;
   stack: string;
   links: string;
+  repo_path: string;
   start_date: string | null;
   target_date: string | null;
   created_at: string;
@@ -105,6 +110,7 @@ export function createBoard(
       blocker: row.blocker,
       stack: JSON.parse(row.stack),
       links: JSON.parse(row.links),
+      repoPath: row.repo_path,
       startDate: row.start_date,
       targetDate: row.target_date,
       createdAt: row.created_at,
@@ -151,9 +157,9 @@ export function createBoard(
     });
 
     db.query(
-      `INSERT INTO projects (code, name, category, phase, health, next_focus, blocker, stack, links,
+      `INSERT INTO projects (code, name, category, phase, health, next_focus, blocker, stack, links, repo_path,
                              start_date, target_date, created_at, updated_at)
-       VALUES ($code, $name, $category, $phase, $health, $nextFocus, $blocker, $stack, $links,
+       VALUES ($code, $name, $category, $phase, $health, $nextFocus, $blocker, $stack, $links, $repoPath,
                $startDate, $targetDate, $createdAt, $updatedAt)`,
     ).run({
       code,
@@ -165,6 +171,7 @@ export function createBoard(
       blocker: fields.blocker ?? "",
       stack: JSON.stringify(fields.stack ?? []),
       links: JSON.stringify(fields.links ?? emptyLinks()),
+      repoPath: fields.repoPath ?? "",
       startDate: fields.startDate ?? null,
       targetDate: fields.targetDate ?? null,
       createdAt: stamp,
@@ -203,6 +210,7 @@ export function createBoard(
     if (fields.blocker !== undefined) columns.blocker = fields.blocker;
     if (fields.stack !== undefined) columns.stack = JSON.stringify(fields.stack);
     if (fields.links !== undefined) columns.links = JSON.stringify(fields.links);
+    if (fields.repoPath !== undefined) columns.repo_path = fields.repoPath;
     if (fields.startDate !== undefined) columns.start_date = fields.startDate;
     if (fields.targetDate !== undefined) columns.target_date = fields.targetDate;
     columns.updated_at = now().toISOString();
@@ -306,6 +314,7 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
       ["category", "หมวด", before.category],
       ["stack", "stack", JSON.parse(before.stack)],
       ["links", "links", JSON.parse(before.links)],
+      ["repoPath", "path ของ repo", before.repo_path],
       ["startDate", "วันเริ่ม", before.start_date],
       ["targetDate", "กำหนดส่ง", before.target_date],
     ] as const
@@ -373,6 +382,7 @@ type NormalizedFields = {
   blocker?: string;
   stack?: string[];
   links?: Links;
+  repoPath?: string;
   startDate?: string | null;
   targetDate?: string | null;
 };
@@ -418,6 +428,7 @@ function normalizeFields(input: ProjectPatch, base: Links = emptyLinks()): Norma
     }
     out.links = links;
   }
+  if (input.repoPath !== undefined) out.repoPath = normalizeRepoPath(input.repoPath);
   for (const key of ["startDate", "targetDate"] as const) {
     const value = input[key];
     if (value === undefined) continue;
@@ -431,4 +442,15 @@ function normalizeFields(input: ProjectPatch, base: Links = emptyLinks()): Norma
     out[key] = value;
   }
   return out;
+}
+
+/** The top folder of a git repo on this machine; `~/` is expanded, "" clears it. */
+function normalizeRepoPath(value: unknown): string {
+  if (typeof value !== "string") throw new BoardError("invalid", "repoPath ต้องเป็นข้อความ");
+  const typed = value.trim();
+  if (!typed) return "";
+  const path = typed.startsWith("~/") ? join(homedir(), typed.slice(2)) : typed;
+  if (!isAbsolute(path)) throw new BoardError("invalid", "path ของ repo ต้องเป็น path เต็ม เช่น ~/Sites/inv-pos");
+  if (!existsSync(join(path, ".git"))) throw new BoardError("invalid", `ไม่พบ git repo ที่ ${path}`);
+  return resolve(path);
 }

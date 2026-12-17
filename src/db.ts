@@ -186,6 +186,21 @@ const MIGRATIONS: string[] = [
      INSERT INTO notes_fts (notes_fts, rowid, title, body, tags) VALUES ('delete', old.id, old.title, old.body, old.tags);
      INSERT INTO notes_fts (rowid, title, body, tags) VALUES (new.id, new.title, new.body, new.tags);
    END`,
+  // "▶ รัน" (ADR-0006): where a ระบบ's repo is on this machine, and each OpenCode run of a Ticket.
+  `ALTER TABLE projects ADD COLUMN repo_path TEXT NOT NULL DEFAULT '';
+   CREATE TABLE ticket_runs (
+     id         INTEGER PRIMARY KEY,
+     ticket_id  INTEGER NOT NULL REFERENCES tickets(id),
+     session_id TEXT NOT NULL,
+     worktree   TEXT NOT NULL,
+     log_path   TEXT NOT NULL,
+     pid        INTEGER NOT NULL,
+     started_at TEXT NOT NULL,
+     ended_at   TEXT,
+     failed     INTEGER NOT NULL DEFAULT 0,
+     note       TEXT NOT NULL DEFAULT ''
+   );
+   CREATE INDEX ticket_runs_by_ticket ON ticket_runs (ticket_id, id)`,
 ];
 
 export function openDatabase(path: string): Database {

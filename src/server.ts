@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
 import { createInbox } from "./core/inbox.ts";
@@ -5,6 +6,7 @@ import { createNotes } from "./core/notes.ts";
 import { createNoteBridges } from "./core/note-bridges.ts";
 import { createPlans } from "./core/plans.ts";
 import { createAttention } from "./core/attention.ts";
+import { createRunner, type RunOptions } from "./core/runner.ts";
 import { createTracker } from "./core/tracker.ts";
 import { createWaker } from "./core/waker.ts";
 import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
@@ -37,6 +39,8 @@ export type ServerOptions = {
   remote?: RemoteOptions;
   /** How long a wake-up command may run before it counts as started (tests). */
   wakeTimeoutMs?: number;
+  /** The opencode executable and timings for "▶ รัน" (tests). */
+  run?: RunOptions;
 };
 
 export type RunningServer = {
@@ -57,6 +61,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
+  const runner = createRunner(db, board, desk, join(dirname(options.dbPath), "runs"), options.now, options.run);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
@@ -77,7 +82,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...noteRoutes(notes),
         ...noteBridgeRoutes(noteBridges),
         ...mcpRoutes({ board, desk, inbox, tracker, plans, notes }),
-        ...trackerRoutes(tracker),
+        ...trackerRoutes(tracker, runner),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
         ...events.routes,
@@ -95,6 +100,7 @@ export function startServer(options: ServerOptions): RunningServer {
       stopped ??= (async () => {
         events.closeAll();
         remote.stop();
+        runner.stop();
         await waker.stop();
         await server.stop(true);
         db.close();

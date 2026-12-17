@@ -385,6 +385,9 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .ref-link:hover { text-decoration: underline; }
 .command-box { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-buttons); background: var(--background); }
 .command-box code { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+.run-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.run-note { border-left: 2px solid var(--border); padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow-y: auto; }
+.run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .git-work { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .git-work-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .work-box { display: flex; flex-direction: column; gap: 8px; }

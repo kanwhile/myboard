@@ -55,6 +55,12 @@ devboard seed [--force]       ใส่ระบบตัวอย่าง — 
 devboard setup                ตั้งค่าหลังติดตั้ง (install.sh เรียกเอง)
 ```
 
+### รัน Ticket จากบอร์ด
+
+กด ▶ รัน ใน Ticket หรือแท็บคิว บอร์ดเปิด OpenCode เบื้องหลังใน worktree แยกของ repo ให้ทำจนเปิด PR
+ต้องมี `opencode` ในเครื่อง เชื่อมบอร์ดแล้ว (`devboard connect opencode`) และตั้ง path ของ repo ในหน้าระบบ (ถ้ายังไม่ตั้ง บอร์ดจะถามตอนกด)
+OpenCode รันแบบไม่ถามสิทธิ์ (`--auto`) และ worktree ไม่ใช่ sandbox — ดู ADR-0006
+
 ### ดู todo จากมือถือ (กระจกอ่านอย่างเดียว)
 
 ปิดเป็นค่าเริ่มต้น เมื่อเปิด บอร์ดส่งเฉพาะ todo ที่ยังเปิดอยู่ (ชื่อ ประเภท รหัสระบบ ref Agent blocking เวลา ชื่อเครื่อง — ไม่มี detail / path / URL / ตัวเลือก) ออกไปที่ Todo Mirror บน Cloudflare Workers ของคุณเอง
