@@ -137,11 +137,11 @@ async function loadCardExtras() {
 async function refresh(live: boolean | Event = false) {
   const view = ctx.currentViewId();
   if (view !== "agents/connect") forgetToken();
-  if (!isAgentsView(view) && view !== "project") return;
+  if (!isAgentsView(view) && view !== "project" && view !== "today") return;
   try {
     await loadAgents();
     if (view === "activity") await loadActivity();
-    if (view === "agents") await loadCardExtras();
+    if (view === "agents" || view === "today") await loadCardExtras();
     state.error = "";
   } catch (err) {
     state.error = err instanceof Error ? err.message : String(err);
@@ -171,7 +171,7 @@ let cardRefetch: ReturnType<typeof setTimeout> | undefined;
 export function onAgentChange(change: PublishedChange) {
   const view = ctx.currentViewId();
   if (change.type.startsWith("ticket.")) {
-    if (view !== "agents") return;
+    if (view !== "agents" && view !== "today") return;
     clearTimeout(cardRefetch);
     cardRefetch = setTimeout(() => refresh(true), 50);
     return;
@@ -197,8 +197,19 @@ export function onAgentChange(change: PublishedChange) {
       state.activity = [entry, ...state.activity].slice(0, 200);
     }
   } else return;
-  if (isAgentsView(view) || (view === "project" && change.type !== "activity.added")) ctx.liveRender();
+  if (isAgentsView(view) || view === "today" || (view === "project" && change.type !== "activity.added")) ctx.liveRender();
 }
+
+/* ===== What the วันนี้ page (today.ts) reads ===== */
+
+/** Every Agent (loaded on the Agents views, a ระบบ page and วันนี้). */
+export const agentList = (): Agent[] => state.agents;
+/** In-progress Tickets (and those stopped for quota), oldest first. */
+export const workingTickets = (): Ticket[] => state.working;
+/** The in-progress Tickets an Agent holds. */
+export const agentTickets = (a: Agent): Ticket[] => state.working.filter((t) => t.by === a.name);
+/** Agent status labels and colours, shared with the วันนี้ page. */
+export { statusPill as agentStatusPill };
 
 function shownInFeed(entry: ActivityEntry): boolean {
   const who = state.who.startsWith("agent:")
