@@ -12,9 +12,13 @@ export type RunnerReply<T> =
        * unreachable  no answer (board down, tunnel down, timeout)
        * unauthorized 401 — the token is wrong or the เครื่อง was removed
        * protocol     426 — board and runner must be the same version
-       * refused      any other non-2xx; `status` and the board's `kind` say which
+       * unavailable  5xx — the board (or something on the way) could not deal with it now
+       * refused      any other non-2xx (4xx): the board's answer; `status` and its `kind` say which
+       *
+       * Only `refused` is an answer about what was asked. After any of the
+       * others the board may or may not have acted: ask again.
        */
-      reason: "unreachable" | "unauthorized" | "protocol" | "refused";
+      reason: "unreachable" | "unauthorized" | "protocol" | "unavailable" | "refused";
       status?: number;
       kind?: string;
       message: string;
@@ -50,6 +54,12 @@ export async function callBoard<T>(
   const kind = typeof data?.error?.kind === "string" ? (data.error.kind as string) : undefined;
   const message = typeof data?.error?.message === "string" ? (data.error.message as string) : `HTTP ${res.status}`;
   const reason =
-    res.status === 401 ? "unauthorized" : res.status === 426 || kind === PROTOCOL_MISMATCH ? "protocol" : "refused";
+    res.status === 401
+      ? "unauthorized"
+      : res.status === 426 || kind === PROTOCOL_MISMATCH
+        ? "protocol"
+        : res.status >= 500
+          ? "unavailable"
+          : "refused";
   return { ok: false, reason, status: res.status, kind, message };
 }

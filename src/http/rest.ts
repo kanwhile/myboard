@@ -14,6 +14,7 @@ const STATUS: Record<BoardErrorKind, number> = {
   conflict: 409,
   unauthorized: 401,
   forbidden: 403,
+  unavailable: 503,
 };
 
 /** A route request with an `:id` path parameter. */

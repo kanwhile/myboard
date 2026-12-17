@@ -367,3 +367,56 @@ export async function rawMachine(board: TestBoard, name: string) {
     },
   };
 }
+
+/**
+ * The board as a machine reaches it over a link that can fail: a local server
+ * that passes every request on to `board`, except those a rule picks out.
+ *   "503"        answered 503 here; the board never hears the request
+ *   "lose-reply" the board hears and answers, but the machine gets a 502 instead
+ * Give its `url` to `runMachine(..., { boardUrl })`.
+ */
+export function faultyBoard(board: TestBoard) {
+  type Fault = "503" | "lose-reply";
+  let rule: ((path: string) => Fault | null) | null = null;
+  const hits: { path: string; fault: Fault | null }[] = [];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 0,
+    async fetch(req) {
+      const url = new URL(req.url);
+      const fault = rule?.(url.pathname) ?? null;
+      hits.push({ path: url.pathname, fault });
+      const broken = (status: number) => Response.json({ error: { kind: "internal", message: "link down" } }, { status });
+      if (fault === "503") return broken(503);
+      const headers = new Headers(req.headers);
+      headers.delete("host");
+      let res: Response;
+      try {
+        res = await fetch(board.url + url.pathname + url.search, {
+          method: req.method,
+          headers,
+          body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(),
+          signal: req.signal,
+        });
+      } catch {
+        return broken(502);
+      }
+      if (fault === "lose-reply") return broken(502);
+      return new Response(res.status === 204 ? null : await res.arrayBuffer(), { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
+    },
+  });
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    /** From now on, requests whose path matches fail this way. */
+    fail(match: RegExp, fault: Fault) {
+      rule = (path) => (match.test(path) ? fault : null);
+    },
+    heal() {
+      rule = null;
+    },
+    /** Requests that matched the rule so far. */
+    faults: () => hits.filter((h) => h.fault !== null),
+    stop: () => server.stop(true),
+  };
+}

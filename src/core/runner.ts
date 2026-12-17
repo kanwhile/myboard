@@ -401,7 +401,10 @@ export function createRunner(
       throw gone();
     }
     if (run.ended_at !== null) return; // said twice
-    settle(run.id, run.ref, {
+    // "ok" means the end is kept. While shutting down nothing is written any more:
+    // say so, and the runner — which keeps the end until it is taken — says it again later.
+    if (stopped) throw new BoardError("unavailable", "บอร์ดกำลังปิด — รายงานอีกครั้งเมื่อบอร์ดกลับมา");
+    record(run.id, run.ref, {
       failed: input.failed === true,
       note: typeof input.note === "string" ? clip(input.note, 1000) : "",
     });
@@ -432,21 +435,30 @@ export function createRunner(
 
   // --- the end of a run --------------------------------------------------------------
 
-  /** The run is over: keep how it ended, and tell the owner if the Ticket is not finished. */
+  /**
+   * The board itself noticed a run is over (its own process exited, its machine
+   * was removed). Nobody waits for an answer: while shutting down it is left for
+   * the next board process, and a failure to keep it is only logged.
+   */
   function settle(runId: number, ref: string, outcome: { failed: boolean; note: string }) {
     if (stopped) return; // the database may be closed; the next board process picks it up
     try {
-      finish(runId, outcome);
-      const card = board.getTicket(ref);
-      const unfinished = card.status === "in-progress" && !card.quotaStop;
-      desk.recordActivity({
-        project: card.project,
-        text: unfinished ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}` : `OpenCode จบการรัน ${ref}`,
-      });
-      changed(ref, unfinished ? `${ref} หยุดกลางทาง` : undefined);
+      record(runId, ref, outcome);
     } catch (err) {
       console.error("run: could not record the end", err);
     }
+  }
+
+  /** The run is over: keep how it ended, and tell the owner if the Ticket is not finished. Throws when it could not be kept. */
+  function record(runId: number, ref: string, outcome: { failed: boolean; note: string }) {
+    finish(runId, outcome);
+    const card = board.getTicket(ref);
+    const unfinished = card.status === "in-progress" && !card.quotaStop;
+    desk.recordActivity({
+      project: card.project,
+      text: unfinished ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}` : `OpenCode จบการรัน ${ref}`,
+    });
+    changed(ref, unfinished ? `${ref} หยุดกลางทาง` : undefined);
   }
 
   function finish(runId: number, outcome: { failed: boolean; note: string }) {

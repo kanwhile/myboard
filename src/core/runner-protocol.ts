@@ -15,10 +15,10 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 2;
+export const RUNNER_PROTOCOL = 3;
 
 /**
- * Runs (protocol 2). The runner asks; the board never calls a machine.
+ * Runs (since protocol 2). The runner asks; the board never calls a machine.
  *
  *   PUT  /api/runner/repos            { repos: [{ code, repo }] }   the machine's whole list (on connect)
  *   PUT  /api/runner/repos/:code      { repo }                      one ระบบ; DELETE takes it away
@@ -27,8 +27,20 @@ export const RUNNER_PROTOCOL = 2;
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
  *   POST /api/runner/jobs/:id/ended   { failed, note }                  the run is over (note ≤ 1000 chars)
  *
- * A report is accepted only from the เครื่อง the job went to. 404 on `started`
- * means the board gave up on the job (it waits 60 s): stop what was started.
+ * A report is accepted only from the เครื่อง the job went to.
+ *
+ * Answers to a report (protocol 3) — the runner keeps its record of the run
+ * until the board has answered about that run:
+ *   200  the board has it (also when said twice)
+ *   4xx  the board's "no": 404 it is not (or no longer) waiting for that job or
+ *        run — on `started`, it gave up (it waits 60 s): stop what was started;
+ *        403 the job is another machine's; 400 a field is not acceptable
+ *        (`branch` and `sessionId` must pass the checks below); 409 `ended`
+ *        before `started`. Final: the runner clears its record.
+ *   5xx  (503 `unavailable` while the board shuts down), no answer, 401, 426:
+ *        nothing is known about the report — say it again later. A `started`
+ *        may have been taken, so OpenCode goes on meanwhile.
+ * Protocol 2 runners took a 5xx for a final answer and dropped the run.
  */
 
 /**
