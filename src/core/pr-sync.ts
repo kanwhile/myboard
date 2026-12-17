@@ -1,6 +1,7 @@
 import type { Board } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox, Resolution } from "./inbox.ts";
+import type { Machines } from "./machines.ts";
 import { BoardError, slugOfRepo, type Ticket } from "./domain.ts";
 import { searchPath } from "./launcher.ts";
 import { REVIEW_PR, type Tracker } from "./tracker.ts";
@@ -12,7 +13,8 @@ import { REVIEW_PR, type Tracker } from "./tracker.ts";
  * - Ticking "รีวิวและ merge PR" is refused while GitHub says the PR is not merged.
  * - A PR merged on GitHub closes its Ticket without a tick.
  *
- * When GitHub cannot be asked (no gh, offline, a PR elsewhere) the owner's tick counts.
+ * GitHub is asked from the server machine only, also for a repo that another
+ * เครื่อง holds. When it cannot be asked (no gh, offline, a PR elsewhere) the owner's tick counts.
  */
 
 export type GithubOptions = {
@@ -28,7 +30,14 @@ const LOOKUP_TIMEOUT_MS = 10_000;
 
 export type PrSync = ReturnType<typeof createPrSync>;
 
-export function createPrSync(board: Board, desk: AgentDesk, inbox: Inbox, tracker: Tracker, options: GithubOptions = {}) {
+export function createPrSync(
+  board: Board,
+  desk: AgentDesk,
+  inbox: Inbox,
+  tracker: Tracker,
+  machines: Machines,
+  options: GithubOptions = {},
+) {
   let stopped = false;
   let polling = false;
   const timer = setInterval(() => void poll(), options.pollMs ?? 60_000);
@@ -73,12 +82,16 @@ export function createPrSync(board: Board, desk: AgentDesk, inbox: Inbox, tracke
     }
   }
 
-  /** An Agent reports the PR, so without the owner's tick only a PR of the ระบบ's own repo may close a Ticket. */
+  /**
+   * An Agent reports the PR, so without the owner's tick only a PR of the ระบบ's own repo may close a Ticket:
+   * the repo link, the origin of the server's `repoPath`, or the repo a registered เครื่อง holds of it (ADR-0007).
+   */
   async function isOwnPr(card: Ticket): Promise<boolean> {
     const slug = card.pr && slugOfPr(card.pr);
     if (!slug) return false;
     const project = board.getProject(card.project);
     if (slugOfRepo(project.links.repo) === slug) return true;
+    if (machines.machinesFor(project.code).some((m) => m.projects.some((p) => p.code === project.code && p.repo === slug))) return true;
     if (!project.repoPath) return false;
     return slugOfRepo((await output(["git", "-C", project.repoPath, "remote", "get-url", "origin"])) ?? "") === slug;
   }
