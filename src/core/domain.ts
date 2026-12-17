@@ -120,15 +120,23 @@ export type QuotaStop = { at: string; note: string };
  * finished, not whether the work is done: that is the Ticket's status.
  */
 export type TicketRun = {
-  state: "running" | "ended" | "failed";
+  /**
+   * `lost` = it has not ended as far as the board knows, but the เครื่อง it runs on
+   * is not connected: nobody can say how it is doing until that machine's runner is back.
+   */
+  state: "running" | "lost" | "ended" | "failed";
   sessionId: string;
   worktree: string;
   startedAt: string;
   endedAt: string | null;
+  /** When its เครื่อง was last heard from; set only while `state` is `lost`. */
+  lostSince: string | null;
   /** The error, or the Agent's last words; "" while running. */
   note: string;
-  /** Shell command that opens the session in OpenCode. */
+  /** Shell command that opens the session in OpenCode — on the machine named in `machine`. */
   command: string;
+  /** Where it ran: the name of a เครื่อง, or "server" for the board's own machine. */
+  machine: string;
 };
 
 export type TicketEvent = {
@@ -237,7 +245,8 @@ export type QueueView = {
 
 /* ===== Errors and input checks shared by every Board Core module ===== */
 
-export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden";
+/** `unavailable`: nothing wrong with the request — the board cannot deal with it right now; ask again. */
+export type BoardErrorKind = "invalid" | "not-found" | "conflict" | "unauthorized" | "forbidden" | "unavailable";
 
 /** A domain rule said no; adapters map `kind` onto their own status codes. */
 export class BoardError extends Error {
@@ -269,4 +278,15 @@ export function optionalText(value: unknown, field: string, max = Infinity): str
   if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
   if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
   return value.trim();
+}
+
+/** Keep Activity lines short. */
+export function clip(text: string, max = 200) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** `owner/repo` (lowercase) of a repo link or git remote on github.com; null for anything else. */
+export function slugOfRepo(link: string): string | null {
+  const m = /(?:^|[/@])github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(link.trim());
+  return m ? m[1]!.toLowerCase() : null;
 }

@@ -15,6 +15,7 @@ import {
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, projectAgents, renderActivityEntry, renderProjectAgents, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
+import { initMachines, onMachineChange, renderRunTargets, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
   blockingTodo,
@@ -402,9 +403,10 @@ function renderSide(p: Project, tickets: Ticket[]) {
         <dt>กำลังทำ</dt><dd>${running.length ? running.map(gitWork).join("") : "—"}</dd>
         <dt>รอรีวิว PR</dt><dd>${inReview.length ? inReview.map(gitWork).join("") : "0"}</dd>
         <dt>Merged</dt><dd>${merged}</dd>
+        <dt title="เครื่องที่ปุ่ม “รัน” ส่งงานของระบบนี้ไปได้">รันได้ที่</dt><dd>${renderRunTargets(p)}</dd>
       </dl>
-      <wa-input class="side-label" label="path ของ repo ในเครื่อง" size="s" data-repo-path value="${esc(p.repoPath)}"
-        placeholder="~/Sites/inv-pos" hint="ปุ่ม “รัน” ทำงานใน repo นี้" autocomplete="off" spellcheck="false"></wa-input>
+      <wa-input class="side-label" label="path ของ repo ในเครื่อง server" size="s" data-repo-path value="${esc(p.repoPath)}"
+        placeholder="~/Sites/inv-pos" hint="เครื่องอื่นตั้งที่เครื่องนั้นด้วย devboard runner repo add ${esc(p.code)} &lt;path&gt;" autocomplete="off" spellcheck="false"></wa-input>
     </section>`;
 }
 
@@ -1169,6 +1171,7 @@ initOverview({
 });
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
+initMachines({ render, liveRender, toast, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
 initQueue({
   render,
@@ -1194,6 +1197,7 @@ connectLive({
     }
     if (state.page && change.project === state.page.code) refetchPageSoon(state.page.code);
     onAgentChange(change);
+    onMachineChange(change);
     onInboxChange(change);
     onQueueChange(change);
     onPlanChange(change);
@@ -1203,6 +1207,7 @@ connectLive({
     if (state.page) loadProjectPage(state.page.code, true);
     load(true);
     resyncAgents();
+    resyncMachines();
     resyncInbox();
     resyncQueue();
     resyncPlans();

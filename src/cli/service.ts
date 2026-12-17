@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Config, ServiceManager } from "./config.ts";
-import { LAUNCHD_LABEL, SYSTEMD_UNIT, type Paths } from "./paths.ts";
+import { LAUNCHD_LABEL, RUNNER_LAUNCHD_LABEL, RUNNER_SYSTEMD_UNIT, SYSTEMD_UNIT, type Paths } from "./paths.ts";
 
 /** What `GET /api/health` answers; null when no board is listening. */
 export type Health = {
@@ -54,21 +54,51 @@ export function detectManager(paths: Paths): ServiceManager {
 
 // --- service files -------------------------------------------------------------
 
+/** One user service of this install: the board's, or the ตัวรันประจำเครื่อง's (ADR-0007). */
+export type ServiceUnit = {
+  /** launchd label. */
+  label: string;
+  /** systemd --user unit name. */
+  systemd: string;
+  file: string;
+  logFile: string;
+  description: string;
+  /** What the service runs after the binary, e.g. `["serve"]`. */
+  args: string[];
+};
+
+export const boardUnit = (paths: Paths): ServiceUnit => ({
+  label: LAUNCHD_LABEL,
+  systemd: SYSTEMD_UNIT,
+  file: paths.serviceFile,
+  logFile: paths.logFile,
+  description: "Dev Command Center board (devboard)",
+  args: ["serve"],
+});
+
+export const runnerUnit = (paths: Paths): ServiceUnit => ({
+  label: RUNNER_LAUNCHD_LABEL,
+  systemd: RUNNER_SYSTEMD_UNIT,
+  file: paths.runnerServiceFile,
+  logFile: paths.runnerLogFile,
+  description: "Dev Command Center runner (devboard runner)",
+  args: ["runner"],
+});
+
 const xml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Starts at login, restarts when it crashes (not after a clean `stop`). */
-export function launchdPlist(paths: Paths, bin: string): string {
+/** Starts at login, restarts when it crashes (not after a clean `stop`). `command` = binary + arguments. */
+export function launchdPlist(unit: ServiceUnit, command: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>${LAUNCHD_LABEL}</string>
+  <string>${unit.label}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${xml(bin)}</string>
-    <string>serve</string>
+${command.map((part) => `    <string>${xml(part)}</string>`).join("\n")}
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -80,37 +110,41 @@ export function launchdPlist(paths: Paths, bin: string): string {
   <key>ThrottleInterval</key>
   <integer>5</integer>
   <key>StandardOutPath</key>
-  <string>${xml(paths.logFile)}</string>
+  <string>${xml(unit.logFile)}</string>
   <key>StandardErrorPath</key>
-  <string>${xml(paths.logFile)}</string>
+  <string>${xml(unit.logFile)}</string>
 </dict>
 </plist>
 `;
 }
 
-export function systemdUnit(paths: Paths, bin: string): string {
+export function systemdUnit(unit: ServiceUnit, command: string[]): string {
   return `[Unit]
-Description=Dev Command Center board (devboard)
+Description=${unit.description}
 
 [Service]
-ExecStart="${bin}" serve
+ExecStart=${command.map((part) => `"${part}"`).join(" ")}
 Restart=on-failure
 RestartSec=2
-# A restart of the board must not kill the Agents it started (ADR-0006).
+# A restart must not kill the Agents this process started (ADR-0006).
 KillMode=process
-StandardOutput=append:${paths.logFile}
-StandardError=append:${paths.logFile}
+StandardOutput=append:${unit.logFile}
+StandardError=append:${unit.logFile}
 
 [Install]
 WantedBy=default.target
 `;
 }
 
-/** Always written (it documents how the board runs); only registered for a real manager. */
+/** Always written (it documents how the service runs); only registered for a real manager. */
+export function writeUnitFile(paths: Paths, unit: ServiceUnit, command: string[]) {
+  mkdirSync(dirname(unit.file), { recursive: true });
+  writeFileSync(unit.file, paths.serviceKind === "launchd" ? launchdPlist(unit, command) : systemdUnit(unit, command));
+}
+
 export function writeServiceFile(paths: Paths, bin: string) {
-  mkdirSync(dirname(paths.serviceFile), { recursive: true });
-  const body = paths.serviceKind === "launchd" ? launchdPlist(paths, bin) : systemdUnit(paths, bin);
-  writeFileSync(paths.serviceFile, body);
+  const unit = boardUnit(paths);
+  writeUnitFile(paths, unit, [bin, ...unit.args]);
 }
 
 // --- service control -------------------------------------------------------------
@@ -122,13 +156,13 @@ function sh(cmd: string[]): boolean {
 }
 
 /** Pid of the launchd job, or null when launchd has no live process for it. */
-function launchdPid(): number | null {
-  const proc = Bun.spawnSync(["launchctl", "print", `${domain()}/${LAUNCHD_LABEL}`], { stderr: "ignore" });
+export function launchdPid(label: string = LAUNCHD_LABEL): number | null {
+  const proc = Bun.spawnSync(["launchctl", "print", `${domain()}/${label}`], { stderr: "ignore" });
   const pid = proc.stdout.toString().match(/^\tpid = (\d+)$/m)?.[1];
   return pid ? Number(pid) : null;
 }
 
-function isAlive(pid: number): boolean {
+export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -137,51 +171,68 @@ function isAlive(pid: number): boolean {
   }
 }
 
-export function isRegistered(manager: ServiceManager): boolean {
-  if (manager === "launchd") return sh(["launchctl", "print", `${domain()}/${LAUNCHD_LABEL}`]);
-  if (manager === "systemd") return sh(["systemctl", "--user", "is-enabled", "--quiet", SYSTEMD_UNIT]);
+type UnitName = Pick<ServiceUnit, "label" | "systemd">;
+const BOARD: UnitName = { label: LAUNCHD_LABEL, systemd: SYSTEMD_UNIT };
+
+export function isRegistered(manager: ServiceManager, unit: UnitName = BOARD): boolean {
+  if (manager === "launchd") return sh(["launchctl", "print", `${domain()}/${unit.label}`]);
+  if (manager === "systemd") return sh(["systemctl", "--user", "is-enabled", "--quiet", unit.systemd]);
   return false;
 }
 
-/** Register the service so the board starts at login. Does not start it. */
-export function register(manager: ServiceManager) {
+/** Register the service so it starts at login. Does not start it. */
+export function register(manager: ServiceManager, unit: UnitName = BOARD) {
   // launchd: loading the agent also starts it, so unload any old copy here and
-  // let `startBoard` bootstrap the fresh plist.
-  if (manager === "launchd") sh(["launchctl", "bootout", `${domain()}/${LAUNCHD_LABEL}`]);
+  // let `startUnit` bootstrap the fresh plist.
+  if (manager === "launchd") sh(["launchctl", "bootout", `${domain()}/${unit.label}`]);
   if (manager !== "systemd") return;
   sh(["systemctl", "--user", "daemon-reload"]);
-  if (!sh(["systemctl", "--user", "enable", SYSTEMD_UNIT])) throw new Error("systemctl --user enable failed");
+  if (!sh(["systemctl", "--user", "enable", unit.systemd])) throw new Error("systemctl --user enable failed");
 }
 
-export function unregister(paths: Paths, manager: ServiceManager) {
-  if (manager === "launchd") sh(["launchctl", "bootout", `${domain()}/${LAUNCHD_LABEL}`]);
+export function unregister(paths: Paths, manager: ServiceManager, unit: ServiceUnit = boardUnit(paths)) {
+  if (manager === "launchd") sh(["launchctl", "bootout", `${domain()}/${unit.label}`]);
   if (manager === "systemd") {
-    sh(["systemctl", "--user", "disable", "--now", SYSTEMD_UNIT]);
+    sh(["systemctl", "--user", "disable", "--now", unit.systemd]);
   }
-  rmSync(paths.serviceFile, { force: true });
+  rmSync(unit.file, { force: true });
   if (manager === "systemd") sh(["systemctl", "--user", "daemon-reload"]);
 }
 
+/**
+ * Start a registered service, or with no service manager a detached background
+ * process (`command`) logging to the unit's log file.
+ */
+export function startUnit(unit: ServiceUnit, manager: ServiceManager, command: string[], env: NodeJS.ProcessEnv = process.env) {
+  mkdirSync(dirname(unit.logFile), { recursive: true });
+  if (manager === "launchd") {
+    if (isRegistered("launchd", unit)) {
+      const kicked = sh(["launchctl", "kickstart", `${domain()}/${unit.label}`]);
+      if (!kicked && launchdPid(unit.label) === null) throw new Error("launchctl kickstart failed");
+    } else if (!sh(["launchctl", "bootstrap", domain(), unit.file])) throw new Error("launchctl bootstrap failed");
+    return;
+  }
+  if (manager === "systemd") {
+    if (!sh(["systemctl", "--user", "start", unit.systemd])) throw new Error("systemctl --user start failed");
+    return;
+  }
+  const log = openSync(unit.logFile, "a");
+  const child = spawn(command[0]!, command.slice(1), { detached: true, stdio: ["ignore", log, log], env });
+  child.unref();
+}
+
+/** Ask the service manager to stop the service (SIGTERM). With no manager the caller signals the pid itself. */
+export function signalStop(unit: UnitName, manager: ServiceManager) {
+  if (manager === "launchd") sh(["launchctl", "kill", "SIGTERM", `${domain()}/${unit.label}`]);
+  else if (manager === "systemd") sh(["systemctl", "--user", "stop", unit.systemd]);
+}
+
 export function startBoard(paths: Paths, config: Config) {
-  mkdirSync(dirname(paths.logFile), { recursive: true });
-  if (config.service === "launchd") {
-    if (isRegistered("launchd")) {
-      const kicked = sh(["launchctl", "kickstart", `${domain()}/${LAUNCHD_LABEL}`]);
-      if (!kicked && launchdPid() === null) throw new Error("launchctl kickstart failed");
-    } else if (!sh(["launchctl", "bootstrap", domain(), paths.serviceFile])) throw new Error("launchctl bootstrap failed");
-    return;
-  }
-  if (config.service === "systemd") {
-    if (!sh(["systemctl", "--user", "start", SYSTEMD_UNIT])) throw new Error("systemctl --user start failed");
-    return;
-  }
-  // No service manager: a detached background process logging to the log file.
-  const log = openSync(paths.logFile, "a");
+  const unit = boardUnit(paths);
   const env = { ...process.env };
   delete env.DEVBOARD_PORT;
   delete env.DEVBOARD_DB;
-  const child = spawn(config.bin, ["serve"], { detached: true, stdio: ["ignore", log, log], env });
-  child.unref();
+  startUnit(unit, config.service, [config.bin, ...unit.args], env);
 }
 
 /**
@@ -191,8 +242,7 @@ export function startBoard(paths: Paths, config: Config) {
  */
 export async function stopBoard(paths: Paths, config: Config) {
   const pid = (await ourHealth(paths, config.port))?.pid;
-  if (config.service === "launchd") sh(["launchctl", "kill", "SIGTERM", `${domain()}/${LAUNCHD_LABEL}`]);
-  else if (config.service === "systemd") sh(["systemctl", "--user", "stop", SYSTEMD_UNIT]);
+  if (config.service !== "none") signalStop(BOARD, config.service);
   else if (pid) process.kill(pid, "SIGTERM");
   const gone = await waitFor(async () => {
     if (await ourHealth(paths, config.port)) return null;

@@ -9,8 +9,9 @@ export type TestBoard = {
   post(path: string, body: unknown): Promise<Response>;
   patch(path: string, body: unknown): Promise<Response>;
   delete(path: string): Promise<Response>;
-  /** Stop the server and start a new one on the same SQLite file. */
-  restart(): Promise<void>;
+  /** Stop the server and start a new one on the same SQLite file (`port`: listen there instead of a random port). */
+  /** `down` runs while nothing is listening: what happens while the board is off. */
+  restart(options?: { port?: number; down?: () => Promise<void> }): Promise<void>;
   stop(): Promise<void>;
 };
 
@@ -25,6 +26,8 @@ export type TestBoardOptions = {
   run?: ServerOptions["run"];
   /** Fake gh and poll interval (ticket 19); without it GitHub cannot be asked. */
   github?: ServerOptions["github"];
+  /** When a เครื่อง counts as dropped out / how often the board checks (multi-machine-runs 01). */
+  machines?: ServerOptions["machines"];
 };
 
 /** Tests never reach the real gh. */
@@ -34,7 +37,9 @@ const NO_GH = { bin: "/nonexistent/gh" };
 export async function startTestBoard(options: TestBoardOptions = {}): Promise<TestBoard> {
   const dir = mkdtempSync(join(tmpdir(), "devboard-test-"));
   const dbPath = join(dir, "board.sqlite");
-  let server: RunningServer = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run, github: options.github ?? NO_GH });
+  const start = (port = 0): RunningServer =>
+    startServer({ port, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run, github: options.github ?? NO_GH, machines: options.machines });
+  let server = start();
 
   const send = (method: string, path: string, body?: unknown) =>
     fetch(server.url + path, {
@@ -51,9 +56,10 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     post: (path, body) => send("POST", path, body),
     patch: (path, body) => send("PATCH", path, body),
     delete: (path) => send("DELETE", path),
-    async restart() {
+    async restart(opts = {}) {
       await server.stop();
-      server = startServer({ port: 0, dbPath, now: options.now, remote: options.remote, wakeTimeoutMs: options.wakeTimeoutMs, run: options.run, github: options.github ?? NO_GH });
+      await opts.down?.();
+      server = start(opts.port);
     },
     async stop() {
       await server.stop();

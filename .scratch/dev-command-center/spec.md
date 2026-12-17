@@ -166,7 +166,7 @@ Status: ready-for-agent
 - **CLI ของ binary เดียวกัน**: `serve [--seed]` (ที่ service เรียก), `setup` (ตั้งค่าหลังติดตั้ง — installer เรียก), `start`, `stop`, `status`, `open`, `logs`, `connect <agent>`, `token` (สร้าง / rotate / revoke), `remote`, `update`, `uninstall`, `version`, `seed [--force]` (ใส่ระบบตัวอย่าง; ฐานข้อมูลที่มีระบบแล้วต้อง `--force` เพื่อไม่ให้ข้อมูลตัวอย่างปนกับงานจริง)
 - **`connect`** เรียก API ของ server ที่รันอยู่เพื่อสร้าง token แล้วตั้งค่า Agent: Claude Code ผ่าน CLI ของมัน, OpenCode / Codex / Cursor ด้วยการแก้ไฟล์ config แบบ merge (สำรองไฟล์เดิมก่อน), OpenBot พิมพ์ค่าให้วางเอง
 - **อัปเดต**: เทียบเวอร์ชันกับ Releases → สำรองฐานข้อมูล → แทน binary → restart service → migration ของ schema รันตอน start (มีเลขเวอร์ชัน schema)
-- **บอร์ดของแต่ละเครื่องแยกกัน** — ไม่มีการ sync ข้อมูลระหว่างเครื่อง (ตาม ADR-0001)
+- **บอร์ดของแต่ละเครื่องแยกกัน** — ไม่มีการ sync ข้อมูลระหว่างเครื่อง (ตาม ADR-0001) — ADR-0007 ให้เครื่องอื่นใช้บอร์ดของเครื่อง server แทนการมีบอร์ดของตัวเอง
 
 ### กระจก todo อ่านอย่างเดียว (ดู ADR-0003)
 - **Outbound-only**: บอร์ดในเครื่องส่ง snapshot ของ todo ที่ยังเปิดอยู่ออกไปเมื่อ todo เปลี่ยน (debounce) และส่ง heartbeat เป็นระยะ — ไม่มีช่องทางให้กระจกเรียกกลับมาที่บอร์ด
@@ -239,6 +239,7 @@ in-review  → in-progress     (เจ้าของกดรัน เมื�
 - **Todo Mirror** เป็น deployable แยก จึงมี seam HTTP ของตัวเอง: test ส่ง snapshot ด้วย token ถูก/ผิด แล้วอ่านหน้า/JSON อ่านอย่างเดียว (รันบน runtime ของ Workers ในเครื่อง); ฝั่งบอร์ดทดสอบผ่าน seam เดิมโดยชี้ URL กระจกไปที่ตัวรับปลอม แล้วตรวจว่า snapshot มีเฉพาะฟิลด์ใน whitelist และถูกส่งเมื่อ todo เปลี่ยน
 - **ข้อยกเว้นของ seam: installer + CLI** อยู่นอก HTTP API จึงทดสอบแบบ smoke test ที่ระดับสูงสุดของมันเอง — รัน binary ที่ compile แล้วด้วย HOME ชั่วคราวและพอร์ตสุ่ม: install จากไฟล์ → `status` → เรียก HTTP API ได้ → `connect` เขียน config ถูก (merge + สำรอง) → `update` จากเวอร์ชันเก่าแล้วข้อมูลยังอยู่ → `uninstall` ไม่ลบข้อมูลถ้าไม่ยืนยัน; ไม่ลงทะเบียน service จริงใน test (ตรวจไฟล์ service ที่สร้างแทน) และรันบน macOS + Linux ใน CI
 - **ข้อยกเว้นของ seam: instructions แนะนำตามบทบาท** (`src/core/agent-instructions.ts`) เป็นข้อความล้วนที่ bundle เข้าหน้า connect และ `devboard connect` ไม่มี HTTP path ใดเสิร์ฟ (MCP `initialize` ส่งแค่ instructions กลาง ไม่แยกบทบาท) จึงทดสอบที่ฟังก์ชันนั้นโดยตรง (`test/agent-instructions.test.ts`) — เป็น test เดียวที่ import Board Core
+- **ข้อยกเว้นของ seam: ขอบเขตของตัวรัน** ตัวรันต้องไม่ bundle server, route, ฐานข้อมูล หรือโค้ดใดที่เปิด SQLite (ADR-0007) ซึ่งมองจาก HTTP ไม่เห็น จึงตรวจกราฟ import ของ `src/runner/*.ts` ด้วย `Bun.build` โดยตรง (`test/runner-boundary.test.ts`) ไม่ import โค้ดใดมาเรียก
 - **กลุ่ม test หลัก**:
   - แผน: `create_plan` → Tickets เป็น draft · อนุมัติบางใบ/ทั้งหมด → queued · ส่งกลับ → revising → `revise_plan` · `newProject` สร้างระบบใหม่
   - คิว: `list_cards(queued)` เรียง priority และข้าม Ticket ที่ถูกบล็อก · ปลดบล็อกเมื่อ Ticket ต้นทาง done · `set_card_status` ที่ผิด state machine ถูกปฏิเสธ
@@ -253,7 +254,7 @@ in-review  → in-progress     (เจ้าของกดรัน เมื�
 ## Out of Scope
 
 - Multi-user / ทีม / login ของคน (บอร์ดเป็นของเจ้าของคนเดียวในเครื่อง)
-- เปิดบอร์ดให้เข้าจากนอกเครื่อง, tunnel, deploy บน cloud
+- เปิดบอร์ดให้เข้าจากนอกเครื่อง, tunnel, deploy บน cloud — ADR-0007 ให้เครื่องอื่นของเจ้าของเข้าผ่าน SSH port-forward
 - การเก็บหรือส่งต่อค่าความลับใด ๆ (key, รหัสผ่าน, OTP)
 - Sync สองทางกับ Notion / GitHub Project / GitHub Issues (บอร์ดเป็นที่เก็บหลัก)
 - การรัน herdr / สั่ง `/run-task-queue` ทั้งคิวจากหน้าเว็บ (รันทีละ Ticket ด้วย OpenCode ทำได้แล้ว — ticket 18, ADR-0006)

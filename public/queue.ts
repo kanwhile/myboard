@@ -12,6 +12,8 @@ import {
 } from "../src/core/domain.ts";
 import { ask, pill, toast, type Tone } from "./kit.ts";
 import { ApiError, api, esc } from "./format.ts";
+import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
+import { machineLabel } from "./machines.ts";
 
 /**
  * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
@@ -103,7 +105,8 @@ const startingRuns = new Set<string>();
 
 /** May the owner press รัน now? Same rules as the board, which has the last word. */
 function canRun(t: Ticket): boolean {
-  if (t.run?.state === "running" || t.quotaStop || t.blocked) return false;
+  // A lost run has not ended: its machine may still be working on it.
+  if (t.run?.state === "running" || t.run?.state === "lost" || t.quotaStop || t.blocked) return false;
   return t.status === "queued" || t.status === "in-progress" || (t.status === "in-review" && prNeedsFix(t));
 }
 
@@ -120,18 +123,26 @@ export function runStatus(t: Ticket): string {
   const r = t.run;
   if (!r) return "";
   const at = (iso: string) => new Date(iso).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
-  if (r.state === "running") return `<div class="run-state">${pill("brand", "OpenCode กำลังทำ", { dot: true })} <span class="muted small">เริ่ม ${at(r.startedAt)}</span></div>`;
+  // Which machine it ran on; left out for the server so a board with one machine reads as before.
+  const where = r.machine === SERVER_MACHINE ? "" : ` · ${esc(machineLabel(r.machine))}`;
+  if (r.state === "running") return `<div class="run-state">${pill("brand", "OpenCode กำลังทำ", { dot: true })} <span class="muted small">เริ่ม ${at(r.startedAt)}${where}</span></div>`;
+  if (r.state === "lost") {
+    // Not ended, not known to be going: only that machine's runner can say (ADR-0007).
+    return `<div class="run-state">${pill("warning", "ขาดการติดต่อ", { dot: true })} <span class="muted small">ขาดการติดต่อกับ${esc(machineLabel(r.machine))} ตั้งแต่ ${at(r.lostSince ?? r.startedAt)} · เริ่มรัน ${at(r.startedAt)}</span></div>
+      <div class="muted small">งานอาจยังเดินอยู่บนเครื่องนั้น — บอร์ดจะรู้ผลเมื่อตัวรันของเครื่องกลับมาต่อ (ถ้าเครื่องไม่กลับมาแล้ว ถอดเครื่องในหน้า Agents เพื่อปิดการรันนี้)</div>`;
+  }
   const waiting = t.status === "in-progress" || t.status === "queued";
-  if (!waiting) return `<div class="run-state"><span class="muted small">OpenCode รันจบ ${at(r.endedAt!)}</span></div>`;
+  if (!waiting) return `<div class="run-state"><span class="muted small">OpenCode รันจบ ${at(r.endedAt!)}${where}</span></div>`;
   const label = r.state === "failed" ? "รันไม่สำเร็จ" : "หยุดกลางทาง";
-  return `<div class="run-state">${pill(r.state === "failed" ? "danger" : "warning", label)} <span class="muted small">${at(r.endedAt!)}</span></div>
+  return `<div class="run-state">${pill(r.state === "failed" ? "danger" : "warning", label)} <span class="muted small">${at(r.endedAt!)}${where}</span></div>
     ${r.note ? `<div class="run-note small">${esc(r.note)}</div>` : ""}`;
 }
 
 /** The command that opens the run's session in OpenCode, with a copy button. */
 export function runCommand(t: Ticket): string {
   if (!t.run) return "";
-  return `<div class="stack-sm"><span class="muted small">เปิดดูหรือคุยต่อใน terminal</span>
+  const where = t.run.machine === SERVER_MACHINE ? "" : ` ของ<b>${esc(machineLabel(t.run.machine))}</b> (session อยู่ที่เครื่องนั้น)`;
+  return `<div class="stack-sm"><span class="muted small">เปิดดูหรือคุยต่อใน terminal${where}</span>
     <div class="command-box"><code class="small">${esc(t.run.command)}</code>
     <wa-copy-button value="${esc(t.run.command)}" copy-label="คัดลอกคำสั่ง" success-label="คัดลอกแล้ว"></wa-copy-button></div></div>`;
 }
@@ -147,10 +158,19 @@ async function runTicket(ref: string, unknown: boolean) {
   const busy = (on: boolean) => document.querySelectorAll(`[data-run="${CSS.escape(ref)}"]`).forEach((b) => b.toggleAttribute("loading", on));
   busy(true);
   try {
-    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}`);
-    if (!(await ensureRepoPath(ticket.project))) return;
-    const result = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/run`, { body: {} });
-    toast(`OpenCode เริ่มทำ ${ref} แล้ว`, "success");
+    // Where it can run, and whether there is anything to choose, is the board's rule: ask it.
+    const where = await api<RunPlacement>(`/api/tickets/${encodeURIComponent(ref)}/run`);
+    const code = where.project;
+    let machine: string | null = null;
+    if (!where.targets.length) {
+      if (!(await ensureRepoPath(code))) return;
+    } else if (where.choose) {
+      machine = await chooseMachine(ref, code, where.targets);
+      if (machine === null) return;
+    }
+    const result = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/run`, { body: machine ? { machine } : {} });
+    const on = result.ticket.run && result.ticket.run.machine !== SERVER_MACHINE ? ` บน${machineLabel(result.ticket.run.machine)}` : "";
+    toast(`OpenCode เริ่มทำ ${ref} แล้ว${on}`, "success");
     ctx.picked(result.ticket);
   } catch (err) {
     toast(err instanceof Error ? err.message : String(err), "danger");
@@ -159,6 +179,46 @@ async function runTicket(ref: string, unknown: boolean) {
     busy(false);
     refresh(true);
   }
+}
+
+const lastMachineKey = (code: string) => `devboard-run-machine:${code}`;
+
+/** Ask which machine runs it; the one used last for this ระบบ comes preselected. Null = cancelled. */
+function chooseMachine(ref: string, code: string, targets: RunTarget[]): Promise<string | null> {
+  const usable = targets.filter((t) => t.connected);
+  const last = localStorage.getItem(lastMachineKey(code));
+  const preset = usable.find((t) => t.name === last)?.name ?? usable[0]?.name ?? "";
+  const dialog = document.createElement("wa-dialog") as HTMLElement & { open: boolean };
+  dialog.setAttribute("label", `รัน ${ref} ที่เครื่องไหน`);
+  dialog.style.setProperty("--width", "440px");
+  dialog.innerHTML = `
+    <wa-radio-group label="เครื่องที่มี repo ของ ${esc(code)}" data-run-machine value="${esc(preset)}">
+      ${targets
+        .map(
+          (t) =>
+            `<wa-radio value="${esc(t.name)}" ${t.connected ? "" : "disabled"}>${esc(machineLabel(t.name))}${t.name === SERVER_MACHINE ? ' <span class="muted small">เครื่องที่รันบอร์ดนี้</span>' : t.connected ? "" : ' <span class="muted small">ไม่ได้ต่อ</span>'}</wa-radio>`,
+        )
+        .join("")}
+    </wa-radio-group>
+    <wa-button slot="footer" appearance="outlined" data-dialog="close">ยกเลิก</wa-button>
+    <wa-button slot="footer" variant="brand" data-run-here autofocus><wa-icon slot="start" name="play"></wa-icon>รัน</wa-button>`;
+  document.body.append(dialog);
+  return new Promise((resolve) => {
+    let answer: string | null = null;
+    dialog.querySelector("[data-run-here]")!.addEventListener("click", () => {
+      const value = (dialog.querySelector("[data-run-machine]") as HTMLElement & { value: string | null }).value;
+      if (!value) return;
+      answer = value;
+      localStorage.setItem(lastMachineKey(code), value);
+      dialog.open = false;
+    });
+    dialog.addEventListener("wa-after-hide", (e) => {
+      if (e.target !== dialog) return;
+      dialog.remove();
+      resolve(answer);
+    });
+    requestAnimationFrame(() => (dialog.open = true));
+  });
 }
 
 async function ensureRepoPath(code: string): Promise<boolean> {

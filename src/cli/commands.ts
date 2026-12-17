@@ -1,12 +1,15 @@
 import { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { seedBoard } from "../seed.ts";
 import { openDatabase } from "../db.ts";
-import { DEFAULT_PORT, HOSTNAME, startServer } from "../server.ts";
+import { DEFAULT_PORT, HOSTNAME } from "../address.ts";
+import { startServer } from "../server.ts";
 import type { DisableResult, RemoteStatus } from "../core/remote.ts";
 import { VERSION } from "../version.ts";
+import { readRunnerConfig } from "../runner/config.ts";
+import { CliError, openBrowser, stageUpdate } from "./common.ts";
+export { logs } from "./common.ts";
 import { readConfig, writeConfig, type Config, type ServiceManager } from "./config.ts";
 import { resolvePaths, type Paths } from "./paths.ts";
 import {
@@ -21,19 +24,15 @@ import {
   writeServiceFile,
 } from "./service.ts";
 
-/** Filled in by CI (`--repo`) so `update` knows where Releases live. */
-declare const DEVBOARD_BUILD_REPO: string | undefined;
-const REPO = typeof DEVBOARD_BUILD_REPO === "string" ? DEVBOARD_BUILD_REPO : "";
-
-export class CliError extends Error {}
-
 const urlFor = (port: number) => `http://${HOSTNAME}:${port}`;
-const assetName = () => `devboard-${process.platform}-${process.arch}`;
 
 /** Config of an installed board; commands other than `serve`/`setup` need one. */
 function installed(paths: Paths): Config {
   const config = readConfig(paths);
   if (!config.port || !config.service || !config.bin) {
+    if (readRunnerConfig(paths)) {
+      throw new CliError("เครื่องนี้เป็นตัวรัน ไม่มีบอร์ดในเครื่อง — คำสั่งนี้ใช้ที่เครื่อง server (ดู devboard status)");
+    }
     throw new CliError(`ยังไม่ได้ติดตั้ง (ไม่พบ ${paths.configFile}) — รัน install.sh ก่อน`);
   }
   return config as Config;
@@ -108,6 +107,18 @@ function freePort(): number {
 export async function setup() {
   const paths = resolvePaths();
   const previous = readConfig(paths);
+
+  // A machine is a board or a runner, never both (ADR-0007).
+  const runnerConfig = readRunnerConfig(paths);
+  if (runnerConfig?.service) {
+    throw new CliError(
+      "เครื่องนี้ติดตั้งเป็นตัวรันอยู่ — อัปเดตด้วย install.sh --runner หรือ devboard update; ถ้าจะเปลี่ยนเป็นบอร์ด รัน devboard uninstall ก่อน",
+    );
+  }
+  if (runnerConfig) {
+    renameSync(paths.runnerConfigFile, `${paths.runnerConfigFile}.old`);
+    console.log(`เครื่องนี้เคยตั้งเป็นตัวรัน — ย้ายการตั้งค่าเดิมไปที่ ${paths.runnerConfigFile}.old`);
+  }
 
   // Re-install: stop the old board first so its port can be reused.
   if (previous.port && previous.service && previous.bin) await stopBoard(paths, previous as Config);
@@ -280,66 +291,13 @@ export async function remote(args: string[]) {
   }
 }
 
-function openBrowser(url: string) {
-  if (process.env.DEVBOARD_NO_BROWSER) return;
-  const opener = process.platform === "darwin" ? "open" : "xdg-open";
-  try {
-    Bun.spawn([opener, url], { stdout: "ignore", stderr: "ignore" }).unref();
-  } catch {
-    // No opener available; the URL is printed anyway.
-  }
-}
-
 export function open() {
   const config = installed(resolvePaths());
   console.log(urlFor(config.port));
   openBrowser(urlFor(config.port));
 }
 
-export async function logs(args: string[]) {
-  const paths = resolvePaths();
-  if (!existsSync(paths.logFile)) {
-    console.log(`ยังไม่มี log (${paths.logFile})`);
-    return;
-  }
-  if (args.includes("-f") || args.includes("--follow")) {
-    const tail = Bun.spawn(["tail", "-n", "50", "-f", paths.logFile], { stdout: "inherit", stderr: "inherit" });
-    await tail.exited;
-    return;
-  }
-  const n = Number(args[args.indexOf("-n") + 1]) || 50;
-  const lines = readFileSync(paths.logFile, "utf8").trimEnd().split("\n");
-  console.log(lines.slice(-n).join("\n"));
-}
-
 // --- update ----------------------------------------------------------------------------
-
-function newer(a: string, b: string): boolean {
-  const pa = a.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  const pb = b.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
-  return false;
-}
-
-function verifyChecksum(file: string, sums: string, asset: string) {
-  const line = sums.split("\n").find((l) => l.trim().split(/\s+\*?/)[1] === asset);
-  const expected = line?.trim().split(/\s+/)[0];
-  if (!expected) throw new CliError(`ไม่พบ checksum ของ ${asset}`);
-  const actual = createHash("sha256").update(readFileSync(file)).digest("hex");
-  if (actual !== expected) throw new CliError(`checksum ไม่ตรง (${asset}) — ยกเลิกการอัปเดต`);
-}
-
-async function download(url: string): Promise<Response> {
-  const res = await fetch(url, { redirect: "follow" });
-  if (!res.ok) throw new CliError(`ดาวน์โหลดไม่สำเร็จ: ${url} (${res.status})`);
-  return res;
-}
-
-function releaseBase(): string {
-  const base = process.env.DEVBOARD_RELEASE_URL || (REPO && `https://github.com/${REPO}/releases`);
-  if (!base) throw new CliError("ไม่รู้ที่อยู่ Releases — ตั้ง DEVBOARD_RELEASE_URL หรือใช้ `devboard update --file <binary>`");
-  return base.replace(/\/$/, "");
-}
 
 /** `VACUUM INTO` gives a consistent copy even while the board is running. */
 function backupDatabase(paths: Paths, fromVersion: string): string | null {
@@ -359,49 +317,9 @@ function backupDatabase(paths: Paths, fromVersion: string): string | null {
 export async function update(args: string[]) {
   const paths = resolvePaths();
   const config = installed(paths);
-  const force = args.includes("--force");
-  const fileIdx = args.indexOf("--file");
-  const staged = join(dirname(config.bin), ".devboard.update");
-
-  let latest: string;
-  if (fileIdx >= 0) {
-    const file = resolve(args[fileIdx + 1] ?? "");
-    if (!existsSync(file)) throw new CliError(`ไม่พบไฟล์: ${file}`);
-    const sums = join(dirname(file), "SHA256SUMS");
-    if (existsSync(sums)) verifyChecksum(file, readFileSync(sums, "utf8"), basename(file));
-    else console.log(`warning: ไม่มี SHA256SUMS ข้าง ${file} — ไม่ได้ตรวจ checksum`);
-    writeFileSync(staged, readFileSync(file), { mode: 0o755 });
-    const probe = Bun.spawnSync([staged, "version"]);
-    latest = probe.stdout.toString().trim().replace(/^devboard\s+/, "");
-    if (probe.exitCode !== 0 || !latest) {
-      rmSync(staged, { force: true });
-      throw new CliError(`${file} ไม่ใช่ binary ของ devboard สำหรับเครื่องนี้`);
-    }
-  } else {
-    const base = releaseBase();
-    latest = (await (await download(`${base}/latest/download/VERSION`)).text()).trim();
-    if (!newer(latest, VERSION) && !force) {
-      console.log(`devboard ${VERSION} เป็นเวอร์ชันล่าสุดแล้ว`);
-      return;
-    }
-    const asset = assetName();
-    const sums = await (await download(`${base}/latest/download/SHA256SUMS`)).text();
-    writeFileSync(staged, new Uint8Array(await (await download(`${base}/latest/download/${asset}`)).arrayBuffer()), {
-      mode: 0o755,
-    });
-    try {
-      verifyChecksum(staged, sums, asset);
-    } catch (err) {
-      rmSync(staged, { force: true });
-      throw err;
-    }
-  }
-
-  if (!newer(latest, VERSION) && !force) {
-    rmSync(staged, { force: true });
-    console.log(`devboard ${VERSION} เป็นเวอร์ชันล่าสุดแล้ว (ไฟล์เป็น ${latest})`);
-    return;
-  }
+  const next = await stageUpdate(args, config.bin);
+  if (!next) return;
+  const { latest, staged } = next;
 
   console.log(`อัปเดต devboard ${VERSION} → ${latest}`);
   const backup = backupDatabase(paths, VERSION);
@@ -409,7 +327,6 @@ export async function update(args: string[]) {
 
   const wasRunning = (await ourHealth(paths, config.port)) !== null;
   if (wasRunning) await stopBoard(paths, config);
-  chmodSync(staged, 0o755);
   renameSync(staged, config.bin);
 
   // The new binary runs schema migrations when it starts.

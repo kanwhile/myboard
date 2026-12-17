@@ -16,6 +16,7 @@ import {
   type Ticket,
 } from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
+import { OFFLINE_AFTER_MS } from "./runner-protocol.ts";
 import { createAttachmentRules } from "./attachments.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
@@ -51,6 +52,8 @@ export const MAX_CODE_LENGTH = 16;
 
 // BoardError lives in domain.ts (shared input checks need it); re-exported for the adapters.
 export { BoardError, type BoardErrorKind } from "./domain.ts";
+import { clip } from "./domain.ts";
+export { clip };
 
 export type Board = ReturnType<typeof createBoard>;
 
@@ -79,14 +82,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export type ActivityRecorder = (entry: { project: string; text: string }) => void;
 
+export type BoardOptions = {
+  /** Every write publishes here; see changes.ts. */
+  changes?: ChangeFeed;
+  /** A เครื่อง not seen for longer than this is not connected, and its unfinished run shows as `lost` (tests shrink it). */
+  offlineAfterMs?: number;
+};
+
 export function createBoard(
   db: Database,
   now: () => Date = () => new Date(),
   recordActivity: ActivityRecorder = () => {},
-  /** Every write publishes here; see changes.ts. */
-  changes: ChangeFeed = createChangeFeed(now),
+  options: BoardOptions = {},
 ) {
-  const tickets = createTicketRules(db, now, recordActivity);
+  const changes = options.changes ?? createChangeFeed(now);
+  // The one place the default lives; machines.ts is handed this same value (`board.offlineAfterMs`).
+  const offlineAfterMs = options.offlineAfterMs ?? OFFLINE_AFTER_MS;
+  const tickets = createTicketRules(db, now, recordActivity, offlineAfterMs);
   const attachments = createAttachmentRules(db, now, recordActivity);
 
   /** An attachment write changes its Ticket: push the Ticket (and its ระบบ) like any other edit. */
@@ -294,6 +306,8 @@ export function createBoard(
     readAttachment: attachments.read,
     readTicketAttachment: attachments.readOf,
     changes,
+    /** A เครื่อง not seen for longer than this is not connected. */
+    offlineAfterMs,
   };
 }
 
@@ -323,10 +337,6 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
   return parts.join(" · ");
 }
 
-/** Keep Activity lines short. */
-export function clip(text: string, max = 200) {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
 
 /**
  * Read `?q=&phase=&health=&stale=1` into a ProjectFilter. Empty values filter
