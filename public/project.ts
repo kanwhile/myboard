@@ -11,7 +11,7 @@ import { prPill, runStatus } from "./queue.ts";
 import { renderRunTargets } from "./machines.ts";
 import { NOTE_KIND_MEANING, avatar, meaningPill, optionValue, pill, stepBar, type Meaning } from "./kit.ts";
 import { healthHue, meaningHue } from "./meaning.ts";
-import { ago, esc, shortDate, THAI_MONTHS } from "./format.ts";
+import { ago, esc, shortDate, THAI_MONTHS, ticketHref } from "./format.ts";
 
 /**
  * หน้าระบบ (#/p/<code>, redesign ticket 07): the sun band with the ระบบ's
@@ -73,7 +73,7 @@ export function renderProjectView(d: ProjectPageData): string {
             <wa-tab-panel name="agents">${renderAgents(d.tickets, agents)}</wa-tab-panel>
           </wa-tab-group>
         </div>
-        <aside class="psidebar">${renderSidebar(p)}</aside>
+        <aside class="psidebar">${renderSidebar(p, d.tickets)}</aside>
       </div>
     </div>`;
 }
@@ -280,7 +280,7 @@ function renderAgents(tickets: Ticket[], agents: Agent[]): string {
 
 /* ===== Side column ===== */
 
-function renderSidebar(p: Project): string {
+function renderSidebar(p: Project, tickets: Ticket[]): string {
   const phaseIdx = PHASES.indexOf(p.phase);
   const plans = projectPlans(p.code);
   // Blocking first (an Agent is stopped on it), each part oldest first.
@@ -321,6 +321,7 @@ function renderSidebar(p: Project): string {
           : '<p class="hint">ยังไม่มี · <a class="link" href="#" data-set-blocker>เพิ่ม</a></p>'
       }
     </section>
+    ${renderGitBox(p, tickets)}
     <section class="panel side-card">
       <h4>Repo</h4>
       ${p.links.repo ? `<code class="small side-repo">${esc(p.links.repo)}</code>` : ""}
@@ -328,5 +329,27 @@ function renderSidebar(p: Project): string {
         placeholder="~/Sites/${esc(p.code.toLowerCase())}" autocomplete="off" spellcheck="false"></wa-input>
       <p class="hint">path ในเครื่อง server · เครื่องอื่นตั้งด้วย <code>devboard runner repo add ${esc(p.code)} &lt;path&gt;</code></p>
       <div class="small"><span class="muted" title="เครื่องที่ปุ่ม “รัน” ส่งงานของระบบนี้ไปได้">รันได้ที่</span> ${renderRunTargets(p)}</div>
+    </section>`;
+}
+
+/** The Git box: each Ticket in flight (กำลังทำ, รอรีวิว PR) with its branch and PR, and how many PRs merged. */
+function renderGitBox(p: Project, tickets: Ticket[]): string {
+  const inFlight = tickets.filter((t) => t.status === "in-progress" || t.status === "in-review");
+  const merged = tickets.filter((t) => t.pr?.state === "MERGED").length;
+  const rows = inFlight.map(
+    (t) => `
+      <li class="git-row">
+        <div class="git-row-head">
+          <a class="mono link-plain" href="${ticketHref(p.code, t.ref)}" title="${esc(t.title)}"><b>${esc(t.ref)}</b></a>
+          ${t.pr ? prPill(t.pr) : pill("neutral", "ยังไม่มี PR")}
+        </div>
+        ${t.branch ? `<code class="git-branch" ${t.worktree ? `title="${esc(t.worktree)}"` : ""}>${esc(t.branch)}</code>` : '<span class="hint">ยังไม่รายงาน branch</span>'}
+      </li>`,
+  );
+  return `
+    <section class="panel side-card" data-git-box>
+      <h4>Git${rows.length ? ` <span class="lane-count">${rows.length}</span>` : ""}</h4>
+      ${rows.length ? `<ul class="git-list">${rows.join("")}</ul>` : '<p class="hint">ไม่มี Ticket ที่กำลังทำหรือรอรีวิว PR</p>'}
+      ${merged ? `<p class="hint">merge แล้ว ${merged} PR</p>` : ""}
     </section>`;
 }

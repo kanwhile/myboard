@@ -294,6 +294,11 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 }
 .wait-row span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wait-row:hover span:last-child { text-decoration: underline; }
+/* The ระบบ page's Git box: one row per Ticket in flight */
+.git-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.git-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+.git-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.git-branch { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
 .git { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
 .git dt { color: var(--muted-foreground); }
 .git dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
