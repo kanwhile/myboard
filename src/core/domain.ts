@@ -270,3 +270,8 @@ export function optionalText(value: unknown, field: string, max = Infinity): str
   if (value.length > max) throw new BoardError("invalid", `${field} ยาวได้ไม่เกิน ${max} ตัวอักษร`);
   return value.trim();
 }
+
+/** Keep Activity lines short. */
+export function clip(text: string, max = 200) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}

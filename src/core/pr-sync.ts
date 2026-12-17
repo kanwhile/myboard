@@ -2,7 +2,7 @@ import type { Board } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox, Resolution } from "./inbox.ts";
 import { BoardError, type Ticket } from "./domain.ts";
-import { searchPath } from "./runner.ts";
+import { searchPath } from "./launcher.ts";
 import { REVIEW_PR, type Tracker } from "./tracker.ts";
 
 /**
