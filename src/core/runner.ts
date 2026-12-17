@@ -78,13 +78,14 @@ export function createRunner(
   // Whether its เครื่อง is connected is part of how a run shows (`lost`), and a
   // removed เครื่อง will never report again: follow what happens to machines.
   const unsubscribe = board.changes.subscribe((change) => {
-    if (stopped) return;
-    if (change.type === "machine.changed") {
+    if (change.type !== "machine.changed" && change.type !== "machine.removed") return;
+    // After this change has reached everyone: what follows from it is published later, not in the middle of it.
+    queueMicrotask(() => {
+      if (stopped) return;
+      if (change.type === "machine.removed") return machineRemoved(change.data as { id: number; name: string });
       const { id } = change.data as Machine;
       for (const run of liveRuns()) if (run.machine_id === id) changed(run.ref);
-    } else if (change.type === "machine.removed") {
-      machineRemoved(change.data as { id: number; name: string });
-    }
+    });
   });
 
   const adopted = new Set(liveRuns().filter((r) => r.machine_id === null).map((r) => r.id));

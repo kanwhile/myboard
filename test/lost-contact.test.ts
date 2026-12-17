@@ -184,7 +184,8 @@ describe("a run whose machine is not connected", () => {
     expect((await (await going).json()).ticket.run).toMatchObject({ state: "running", lostSince: null });
     const events = await openEventStream(board);
 
-    // The machine falls silent; open pages are told without asking.
+    // The machine falls silent; open pages are told without asking — first about the machine, then about its run.
+    await events.next((e) => e.data?.type === "machine.changed" && e.data.data.connected === false, 5000);
     await events.next(ticketEvent("lost"), 5000);
     const [seen] = await listMachines(board);
     expect(seen!.connected).toBe(false);
@@ -447,3 +448,13 @@ describe("removing a machine in the middle of a run", () => {
     expect((await ticket("POS-1")).status).toBe("queued");
   }, 20_000);
 });
+
+test("the page bundle shows a lost run and warns about unpushed work when a machine is removed", async () => {
+  await setup();
+  const html = await (await board.get("/")).text();
+  const bundle = (
+    await Promise.all([...html.matchAll(/src="([^"]+\.js)"/g)].map(async (m) => (await board.get(m[1]!)).text()))
+  ).join("\n");
+  for (const text of ["ขาดการติดต่อกับ", "lostSince", "งานที่ยังไม่ push บนเครื่องนั้นจะไม่ตามมา"]) expect(bundle).toContain(text);
+});
+
