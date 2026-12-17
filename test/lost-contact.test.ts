@@ -8,6 +8,7 @@ import {
   fakeCalls,
   listMachines,
   makeRepo as makeRepoIn,
+  makeTestHome,
   rawMachine as rawMachineOn,
   releaseFakes,
   runMachine,
@@ -350,6 +351,57 @@ describe("removing a machine in the middle of a run", () => {
     expect(res.status).toBe(409);
     expect(await message(res)).toContain("ถูกถอด");
     expect((await ticket("POS-1")).status).toBe("queued");
+  }, 20_000);
+});
+
+describe("`devboard machine remove`", () => {
+  /** The server machine's CLI, pointed at the test board. */
+  function serverCli() {
+    const server = makeTestHome();
+    homes.push(server);
+    server.installBoard(Number(new URL(board.url).port));
+    return server;
+  }
+
+  test("does not remove a machine with a run still open unless the owner agrees, and says what will not follow", async () => {
+    await setup();
+    const m = await rawMachine("macbook");
+    await addTicket();
+    const going = run("POS-1");
+    await m.take(started(1));
+    await going;
+    const server = serverCli();
+
+    // No terminal to ask in and no --yes: nothing happens.
+    const refused = await server.devboard(["machine", "remove", "macbook"]);
+
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("POS-1");
+    expect(refused.err).toContain("งานที่ยังไม่ push บนเครื่องนั้นจะไม่ตามมา");
+    expect(refused.err).toContain("--yes");
+    expect((await listMachines(board)).map((x) => x.name)).toEqual(["macbook"]);
+    expect((await ticket("POS-1")).run.state).toBe("running");
+
+    const agreed = await server.devboard(["machine", "remove", "macbook", "--yes"]);
+
+    expect(agreed.code).toBe(0);
+    expect(await listMachines(board)).toEqual([]);
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "failed" });
+  }, 20_000);
+
+  test("removes a machine with nothing running without asking", async () => {
+    await setup();
+    const m = await rawMachine("macbook");
+    await addTicket();
+    const going = run("POS-1");
+    const job = await m.take(started(1));
+    await going;
+    await m.report(job.id, "ended", { failed: false, note: "" });
+
+    const removed = await serverCli().devboard(["machine", "remove", "macbook"]);
+
+    expect(removed.code).toBe(0);
+    expect(await listMachines(board)).toEqual([]);
   }, 20_000);
 });
 

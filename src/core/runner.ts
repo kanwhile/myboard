@@ -113,6 +113,14 @@ export function createRunner(
     if (!adopted.size) clearInterval(poll);
   }
 
+  /** Tickets with a run on that เครื่อง that has not ended — what removing the machine would close. */
+  function openRunsOn(name: string): { ref: string; startedAt: string }[] {
+    const { id } = machines.getMachine(name);
+    return liveRuns()
+      .filter((r) => r.machine_id === id)
+      .map((r) => ({ ref: r.ref, startedAt: r.started_at }));
+  }
+
   const ticketId = (ref: string) => (db.query("SELECT id FROM tickets WHERE ref = ?").get(ref) as { id: number }).id;
 
   /**
@@ -512,7 +520,7 @@ export function createRunner(
     pending.clear();
   }
 
-  return { start, where, nextJob, reportStarted, reportFailed, reportEnded, stop };
+  return { start, where, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
 }
 
 function text(value: unknown, field: string, max: number): string {

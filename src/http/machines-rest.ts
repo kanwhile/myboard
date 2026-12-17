@@ -17,12 +17,16 @@ type CodeRequest = Request & { params: { code: string } };
 type JobRequest = Request & { params: { id: string } };
 type Server = { timeout(req: Request, seconds: number): void };
 
-export function machineRoutes(machines: Machines) {
+export function machineRoutes(machines: Machines, runner: Runner) {
   return {
     "/api/machines": {
       GET: () => handle(() => Response.json({ machines: machines.listMachines() })),
       POST: (req: Request) =>
         handle(async () => Response.json(machines.addMachine(await readJson(req)), { status: 201 })),
+    },
+    /** Runs still open on the machine: what removing it would close (asked before removing). */
+    "/api/machines/:name/runs": {
+      GET: (req: NameRequest) => handle(() => Response.json({ runs: runner.openRunsOn(req.params.name) })),
     },
     "/api/machines/:name": {
       GET: (req: NameRequest) => handle(() => Response.json({ machine: machines.getMachine(req.params.name) })),

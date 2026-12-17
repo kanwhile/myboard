@@ -94,7 +94,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...trackerRoutes(tracker, runner),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
-        ...machineRoutes(machines),
+        ...machineRoutes(machines, runner),
         ...runnerRoutes(machines, runner),
         ...events.routes,
         "/api/*": apiNotFound,
