@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 
 /**
  * ต้องโฟกัส (redesign ticket 05) as the owner gets it: the words of the page in
@@ -12,17 +12,11 @@ afterEach(async () => {
   await board?.stop();
 });
 
-async function bundle(): Promise<string> {
-  const html = await (await board.get("/")).text();
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
-  const bodies = await Promise.all(scripts.map(async (s) => (await board.get(new URL(s, board.url).pathname)).text()));
-  return bodies.join("\n");
-}
 
 test("the page carries the ต้องโฟกัส sentence, filters and Check-in box", async () => {
   board = await startTestBoard();
 
-  const js = await bundle();
+  const { bundle: js } = await pageBundle(board);
 
   const words = [
     "ทุกระบบเดินหน้าตามแผน",

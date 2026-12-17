@@ -30,6 +30,25 @@ export type TestBoardOptions = {
   machines?: ServerOptions["machines"];
 };
 
+/** The `src` or `href` of every script and link tag on the page, in order. */
+export function assetUrls(html: string): string[] {
+  const tags = html.match(/<(script|link)\b[^>]*>/g) ?? [];
+  return tags.flatMap((tag) => {
+    const m = tag.match(/\b(?:src|href)="([^"]+)"/);
+    return m ? [m[1]!] : [];
+  });
+}
+
+/**
+ * The served page plus every script and stylesheet it loads, as one string.
+ * The page is drawn in the browser, so tests check what this bundle carries.
+ */
+export async function pageBundle(board: TestBoard): Promise<{ html: string; bundle: string }> {
+  const html = await (await board.get("/")).text();
+  const bodies = await Promise.all(assetUrls(html).map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()));
+  return { html, bundle: bodies.join("\n") };
+}
+
 /** Tests never reach the real gh. */
 const NO_GH = { bin: "/nonexistent/gh" };
 

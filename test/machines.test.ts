@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RUNNER_PROTOCOL } from "../src/core/runner-protocol.ts";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 import { addMachine, eventually, freePort, listMachines, makeTestHome, runnerFetch, type TestHome } from "./machine-helpers.ts";
 import { openEventStream } from "./sse-helpers.ts";
 
@@ -355,11 +355,7 @@ test("a runner whose machine was removed stays up and says why", async () => {
 /* ===== The page ===== */
 
 test("the page bundle carries the machines section of the Agents page", async () => {
-  const html = await (await board.get("/")).text();
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
-  const bundle = (
-    await Promise.all(scripts.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
-  ).join("\n");
+  const { bundle } = await pageBundle(board);
 
   for (const text of ["data-machine-add", "/api/machines", "machine.changed", "ไม่ได้ต่อ"]) expect(bundle).toContain(text);
 });

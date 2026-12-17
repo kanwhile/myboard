@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 
 /**
  * คลังโน้ต (redesign ticket 09): the page is drawn in the browser, so this
@@ -14,17 +14,11 @@ afterEach(async () => {
   await board?.stop();
 });
 
-async function pageBundle(): Promise<string> {
-  const html = await (await board.get("/")).text();
-  const urls = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]!);
-  const bodies = await Promise.all(urls.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()));
-  return bodies.join("\n");
-}
 
 test("the notes page ships kind chips, masonry cards and a reading pane", async () => {
   board = await startTestBoard();
 
-  const bundle = await pageBundle();
+  const { bundle } = await pageBundle(board);
 
   for (const hook of ["data-note-chip", "notes-masonry", "note-reader", "data-note-reader-close"]) {
     expect(bundle).toContain(hook);

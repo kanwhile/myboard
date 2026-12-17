@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { assetUrls, pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 
 /**
  * The page and its UI kit (Web Awesome, ADR-0004) are bundled into the board:
@@ -13,15 +13,6 @@ let board: TestBoard;
 afterEach(async () => {
   await board?.stop();
 });
-
-/** `src` / `href` of every script and stylesheet the page loads. */
-function assetUrls(html: string): string[] {
-  const tags = html.match(/<(script|link)\b[^>]*>/g) ?? [];
-  return tags.flatMap((tag) => {
-    const m = tag.match(/\b(?:src|href)="([^"]+)"/);
-    return m ? [m[1]!] : [];
-  });
-}
 
 test("the page loads every script and stylesheet from the board itself", async () => {
   board = await startTestBoard();
@@ -37,19 +28,10 @@ test("the page loads every script and stylesheet from the board itself", async (
   expect(html).not.toMatch(/https?:\/\/(?!127\.0\.0\.1)[^"'\s]*(webawesome|fontawesome|jsdelivr|unpkg)/);
 });
 
-/** The served page plus every script and stylesheet it loads, as one string. */
-async function pageBundle(): Promise<{ html: string; bundle: string }> {
-  const html = await (await board.get("/")).text();
-  const bodies = await Promise.all(
-    assetUrls(html).map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()),
-  );
-  return { html, bundle: bodies.join("\n") };
-}
-
 test("the page bundle includes the Web Awesome components and theme", async () => {
   board = await startTestBoard();
 
-  const { bundle } = await pageBundle();
+  const { bundle } = await pageBundle(board);
 
   const components = ["wa-button", "wa-dialog", "wa-drawer", "wa-input", "wa-select", "wa-badge", "wa-tab-group", "wa-toast", "wa-lightbox"];
   expect(components.filter((tag) => !bundle.includes(`"${tag}"`))).toEqual([]);
@@ -74,7 +56,7 @@ const PICTOGRAPH = /\p{Extended_Pictographic}/gu;
 test("the board's own UI text has no emoji (DESIGN.md: icons come from the kit)", async () => {
   board = await startTestBoard();
 
-  const { html, bundle } = await pageBundle();
+  const { html, bundle } = await pageBundle(board);
 
   // The kit's own code may carry such characters; only what the board writes counts.
   const modules = join(import.meta.dir, "../node_modules");
@@ -86,7 +68,7 @@ test("the board's own UI text has no emoji (DESIGN.md: icons come from the kit)"
 test("รอคุณ is a pile of sheets with an answer for every kind of todo and for plans", async () => {
   board = await startTestBoard();
 
-  const { bundle } = await pageBundle();
+  const { bundle } = await pageBundle(board);
 
   // One phrase from each answer area (spec "รอคุณ: กองกระดาษ ตอบทีละแผ่น"), the stamp, skip and the empty pile.
   const phrases = ["ใส่ค่าที่ปลายทางแล้ว", "ส่งคำตอบ", "ล็อกอินแล้ว", "ขอแก้", "อนุมัติทั้งหมดเข้าคิว", "ทำแล้ว", "Agent รออยู่", "ข้ามไปก่อน", "ไม่มีอะไรรอคุณแล้ว", "เสร็จวันนี้"];

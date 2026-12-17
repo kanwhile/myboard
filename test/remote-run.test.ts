@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 import {
   addMachine,
@@ -583,11 +583,7 @@ describe("what a runner may and may not do", () => {
 
 test("the page bundle lets the owner choose the machine and shows where a Ticket ran", async () => {
   await setup();
-  const html = await (await board.get("/")).text();
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
-  const bundle = (
-    await Promise.all(scripts.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
-  ).join("\n");
+  const { bundle } = await pageBundle(board);
 
   for (const text of ["data-run-machine", "devboard-run-machine:", "รันได้ที่", "session อยู่ที่เครื่องนั้น"]) expect(bundle).toContain(text);
   // Whether to ask is the board's answer (GET /api/tickets/:ref/run), not a rule the page repeats.

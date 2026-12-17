@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 
 /**
  * หน้า "วันนี้" (redesign ticket 04): the page is drawn in the browser from
@@ -13,17 +13,11 @@ afterEach(async () => {
   await board?.stop();
 });
 
-async function pageBundle(): Promise<string> {
-  const html = await (await board.get("/")).text();
-  const urls = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]!);
-  const bodies = await Promise.all(urls.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()));
-  return bodies.join("\n");
-}
 
 test("the วันนี้ page ships its sentences for a busy day and a quiet one", async () => {
   board = await startTestBoard();
 
-  const bundle = await pageBundle();
+  const { bundle } = await pageBundle(board);
 
   const words = [
     "วันนี้ยังเงียบ — ไม่มีอะไรรอคุณ",
@@ -38,7 +32,7 @@ test("the วันนี้ page ships its sentences for a busy day and a quiet
 test("the วันนี้ page has its four sections, each with a way onward", async () => {
   board = await startTestBoard();
 
-  const bundle = await pageBundle();
+  const { bundle } = await pageBundle(board);
 
   const hooks = [
     "today-todos",
