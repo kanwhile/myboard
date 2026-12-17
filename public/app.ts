@@ -21,7 +21,6 @@ import {
   blockingTodo,
   inboxChip,
   inboxSummary,
-  inboxViews,
   initInbox,
   onInboxChange,
   renderProjectTodos,
@@ -31,6 +30,7 @@ import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderPr
 import { initOverview, overviewViews } from "./overview.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
 import { todayViews } from "./today.ts";
+import { initPile, pileViews } from "./pile.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
@@ -65,7 +65,7 @@ type View = { id: string; label: string; render: () => string; badge?: () => num
 const VIEWS: View[] = [
   ...todayViews,
   overviewViews.overview,
-  ...inboxViews,
+  ...pileViews,
   overviewViews.pipeline,
   overviewViews.attention,
   overviewViews.roadmap,
@@ -1378,6 +1378,7 @@ onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: routeView });
 initMachines({ render, liveRender, toast, currentViewId: routeView });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
+initPile({ render, projects: () => state.projects });
 initQueue({
   render,
   liveRender,

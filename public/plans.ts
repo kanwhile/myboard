@@ -30,6 +30,15 @@ let renderDialogLive: () => void;
 
 /* ===== Data ===== */
 
+/** Plans waiting for the owner's review: each is a sheet in the รอคุณ pile (pile.ts). */
+export const pendingPlans = () => state.plans.filter((p) => p.status === "pending");
+
+/** Run after every refetch (the pile checks whether its front sheet was closed elsewhere). */
+const refreshed: (() => void)[] = [];
+export function onPlansRefreshed(fn: () => void) {
+  refreshed.push(fn);
+}
+
 
 async function refresh() {
   try {
@@ -41,6 +50,7 @@ async function refresh() {
     if (!state.seen.has(d.ref)) state.selected.add(d.ref);
     state.seen.add(d.ref);
   }
+  for (const fn of refreshed) fn();
   ctx.liveRender();
   if (state.openId !== null) {
     if (!openPlan()) {
