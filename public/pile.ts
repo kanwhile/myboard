@@ -1,5 +1,6 @@
 import type { AgentKind } from "../src/core/agent-domain.ts";
 import type { Project } from "../src/core/domain.ts";
+import type { Note } from "../src/core/note-domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
 import { inboxError, inboxRequests, inboxSummary, onInboxRefreshed, resyncInbox } from "./inbox.ts";
@@ -7,6 +8,7 @@ import { onPlansRefreshed, pendingPlans, resyncPlans } from "./plans.ts";
 import { liftButton } from "./notes.ts";
 import { avatar, hl, pageHead, pill, toast } from "./kit.ts";
 import { ago, api, errorText, esc, snippet } from "./format.ts";
+import { decisionReply } from "./decision.ts";
 
 /**
  * รอคุณ as a pile of paper (spec "รอคุณ: กองกระดาษ ตอบทีละแผ่น"): one front
@@ -332,7 +334,7 @@ function answer(s: Sheet): string {
           ${opts}<wa-radio value="other">อื่น ๆ</wa-radio>
         </wa-radio-group>
         <wa-input size="s" data-pile-field="other" label="อื่น ๆ: พิมพ์คำตอบเอง" placeholder="พิมพ์แล้วจะเลือก อื่น ๆ ให้" maxlength="2000" hint="${NO_SECRET}" value="${val(d, "other")}"></wa-input>
-        ${textArea(d, "reason", "เหตุผล (ไม่บังคับ)", "ทำไมเลือกทางนี้")}`;
+        ${textArea(d, "reason", "เหตุผล (ไม่บังคับ)", "ทำไมเลือกทางนี้ — เก็บไว้ในโน้ตการตัดสินใจ")}`;
     }
     case "login":
       return `
@@ -551,15 +553,12 @@ async function sendTodo(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
   const d = draftOf(s.key);
   let body: Record<string, unknown> = {};
   let note = REQUEST_TYPE_LABELS[r.type].done;
+  let noteReason = "";
   if (r.type === "decision") {
-    const other = String(d.other ?? "").trim();
-    const reason = String(d.reason ?? "").trim();
-    const picked = d.choice !== undefined && d.choice !== "" && d.choice !== "other" ? Number(d.choice) : null;
-    const label = picked !== null ? r.options[picked]?.label : null;
-    // An option alone keeps the board's own wording; with a reason (or a typed answer) send it as text.
-    if (picked !== null && !other && !reason) body = { option: picked };
-    else body = { answer: [label ? `เลือก: ${label}` : other, reason && `เหตุผล: ${reason}`].filter(Boolean).join(" — ") };
-    note = label ?? other;
+    const reply = decisionReply(r.options, d);
+    body = reply.body;
+    noteReason = reply.noteReason;
+    note = reply.label;
   }
   if (r.type === "approve" && which === "secondary") {
     const changes = String(d.comment ?? "").trim();
@@ -572,7 +571,11 @@ async function sendTodo(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
   const res = await api<{ request: InboxRequest; agent: { name: string } | null }>(`/api/requests/${r.id}/resolve`, { body });
   if (r.type === "decision" && d.note !== false) {
     try {
-      await api(`/api/notes/from-request/${r.id}`, { method: "POST" });
+      const { note: lifted } = await api<{ note: Note }>(`/api/notes/from-request/${r.id}`, { method: "POST" });
+      // `resolve` took the option alone; the reason lives in the decision note.
+      if (noteReason) {
+        await api(`/api/notes/${lifted.id}`, { method: "PATCH", body: { body: `${lifted.body}\n\n**เหตุผล:** ${noteReason}` } });
+      }
     } catch (err) {
       toast(`เก็บเป็นโน้ตไม่สำเร็จ: ${errorText(err)}`, "warning");
     }
