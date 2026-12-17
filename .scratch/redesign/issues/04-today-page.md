@@ -6,7 +6,7 @@
 
 **Blocked by:** 01, 02, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] `#/` และ `#/today` เปิดหน้านี้ (เป็นหน้าเริ่มต้นแทน Command Center)
 - [x] ประโยคหลักประกอบตาม spec (รอคุณ → Agent ที่ทำงาน + จำนวน Ticket → ระบบที่ Agent ทำมากที่สุด) ตัดส่วนที่ไม่มีทิ้ง และมีประโยคสำหรับกรณีว่าง; ตัวเลขและชื่อมีแถบไฮไลต์ตามความหมายสี
@@ -26,3 +26,5 @@
 - "N เรื่องรอคุณ" ในหัวเรื่องนับ todo เปิด + แผนรอตรวจ (เท่ากองรอคุณ) ส่วนตัวนับบนเมนูรอคุณนับ todo เปิดอย่างเดียวตาม spec จึงต่างกันเมื่อมีแผนรอ
 - การ์ดรอคุณที่ 1100px: ถ้ามี 3 ใบ ใบแรกกินเต็มแถว (ไม่ให้ใบที่ 3 ค้างอยู่ใบเดียว)
 - ครั้งแรกที่ Agent ฝาก todo หลายเรื่องติดกัน หัวเรื่องไม่อัปเดตจน reload (ครั้งต่อมาอัปเดตสด) — น่าจะเป็นลำดับคำตอบของ `refresh` ใน `inbox.ts` ที่สลับกัน ยังไม่ได้แก้
+
+- 2026-12-17: Merged into redesign/daily-brief (4db0406). Closed by the coordinator. Open issue for the code review: after the first burst of new todos, the heading did not update until a reload. The suspected cause, not yet confirmed, is that `refresh` in `inbox.ts` lets an older response overwrite a newer one.
