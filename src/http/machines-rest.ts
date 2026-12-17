@@ -120,7 +120,12 @@ export function runnerRoutes(machines: Machines, runner: Runner) {
     "/api/runner/jobs/:id/started": report(runner.reportStarted),
     "/api/runner/jobs/:id/failed": report(runner.reportFailed),
     "/api/runner/jobs/:id/ended": report(runner.reportEnded),
-    /** "I am still here." Any other runner request counts as one too. */
+    /**
+     * "I am still here", carrying protocol and version like every runner request.
+     * `devboard runner` itself no longer calls it: its long-poll (`jobs/next`) is
+     * what keeps the เครื่อง connected. Kept as the plain way to be seen without
+     * taking a job — the tests of เครื่อง and of runs play a runner with it.
+     */
     "/api/runner/heartbeat": {
       POST: runnerRoute(machines, (machine) => Response.json({ machine, protocol: RUNNER_PROTOCOL })),
     },

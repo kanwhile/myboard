@@ -92,8 +92,5 @@ export const MACHINE_TOKEN_PREFIX = "dvm_";
 /** A เครื่อง not seen for longer than this is "ไม่ได้ต่อ". */
 export const OFFLINE_AFTER_MS = 60_000;
 
-/** How often an idle runner says it is still there — well under OFFLINE_AFTER_MS. */
-export const HEARTBEAT_MS = 15_000;
-
 /** Error kind of a 426 answer. */
 export const PROTOCOL_MISMATCH = "protocol-mismatch";
