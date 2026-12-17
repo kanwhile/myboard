@@ -70,7 +70,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const machines = createMachines(db, board.changes, options.now, options.machines);
   const runner = createRunner(db, board, desk, machines, join(dirname(options.dbPath), "runs"), options.now, options.run);
-  const prSync = createPrSync(board, desk, inbox, tracker, options.github);
+  const prSync = createPrSync(board, desk, inbox, tracker, machines, options.github);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 

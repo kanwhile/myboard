@@ -421,6 +421,53 @@ describe("choosing the machine", () => {
     expect((await (await fixing).json()).ticket).toMatchObject({ status: "in-progress", run: { machine: "macbook" } });
   });
 
+  // multi-machine-runs 06 — no machine is the PR's home: its branch is on origin.
+  test("a PR with conflicts is repaired on a machine the Ticket never ran on: its branch from origin, a new session", async () => {
+    await setup();
+    const a = await rawMachine("macbook");
+    const b = await machine("mini");
+    // origin has the PR's branch; mini's own clone has never seen it.
+    const origin = join(dir, "origin.git");
+    git(dir, "clone", "-q", "--bare", b.repo, origin);
+    git(b.repo, "remote", "add", "origin", origin);
+    const elsewhere = join(dir, "elsewhere");
+    git(dir, "clone", "-q", origin, elsewhere);
+    git(elsewhere, "checkout", "-q", "-b", "slice/7-scan");
+    writeFileSync(join(elsewhere, "scan.txt"), "scan");
+    git(elsewhere, "add", ".");
+    git(elsewhere, "commit", "-qm", "scan");
+    git(elsewhere, "push", "-q", "origin", "slice/7-scan");
+    const pushed = git(elsewhere, "rev-parse", "HEAD");
+
+    const { token } = await connectAgent(board);
+    await addTicket();
+    const first = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    await a.report(job.id, "started", started);
+    await first;
+    await a.report(job.id, "ended", { failed: false, note: "" });
+    await callTool(board, token, "report_card", { ref: "POS-1", branch: "slice/7-scan", step: "ci" });
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "DIRTY" });
+
+    // In review, so not held by the machine of its last run — but with two machines the owner says which.
+    expect((await run("POS-1")).status).toBe(400);
+    const res = await run("POS-1", { machine: "mini" });
+    const body = await res.json();
+    expect(body.error?.message).toBeUndefined();
+    const t = body.ticket;
+    const worktree = join(b.repo, ".claude/worktrees/pos-1");
+    expect(t).toMatchObject({ status: "in-progress", run: { machine: "mini", state: "running", worktree } });
+    expect(t.run.sessionId).not.toBe(started.sessionId);
+    expect(git(worktree, "branch", "--show-current")).toBe("slice/7-scan");
+    expect(git(worktree, "rev-parse", "HEAD")).toBe(pushed);
+    const call = await eventually(async () => calls("mini")[0]);
+    expect(call!.cwd).toBe(worktree);
+    expect(call!.argv.slice(0, 3)).toEqual(["run", "--session", t.run.sessionId]);
+    expect(call!.argv.at(-1)).toContain("slice/7-scan");
+  });
+
   test("a Ticket in progress whose machine was removed may go on elsewhere", async () => {
     await setup({ server: true });
     const a = await rawMachine("macbook");
