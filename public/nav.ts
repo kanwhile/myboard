@@ -64,9 +64,6 @@ export const DEFAULT_VIEW = "today";
 /** The menu holding the ระบบ pages (`#/p/<code>`). */
 export const PROJECT_MENU = "systems";
 
-/** Every view id the menu knows. */
-export const MENU_VIEWS: string[] = MENUS.flatMap((m) => m.subs.map((s) => s.view));
-
 /**
  * The view a hash points at, among `known` view ids: `#/<view>` or
  * `#/<view>/<sub>` with an optional `?query`. A longer id wins

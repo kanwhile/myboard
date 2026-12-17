@@ -3,7 +3,7 @@ import type { ActivityEntry, Agent, AgentStatus } from "../src/core/agent-domain
 import { NOTE_KIND_LABELS, type Note, type NoteKind } from "../src/core/note-domain.ts";
 import { REQUEST_TYPE_LABELS } from "../src/core/request-domain.ts";
 import { projectAgents } from "./agents.ts";
-import { projectTodos } from "./inbox.ts";
+import { openTodos } from "./inbox.ts";
 import { liftButton, projectNotes } from "./notes.ts";
 import { draftApproveButton, projectPlans } from "./plans.ts";
 import { prPill, runStatus } from "./queue.ts";
@@ -285,7 +285,9 @@ function renderAgents(tickets: Ticket[], agents: Agent[]): string {
 function renderSidebar(p: Project): string {
   const phaseIdx = PHASES.indexOf(p.phase);
   const plans = projectPlans(p.code);
-  const todos = projectTodos(p.code);
+  // Blocking first (an Agent is stopped on it), each part oldest first.
+  const open = openTodos(p.code);
+  const todos = [...open.filter((r) => r.blocking), ...open.filter((r) => !r.blocking)];
   const waiting = [
     ...plans.map(
       (plan) =>

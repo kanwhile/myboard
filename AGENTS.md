@@ -3,8 +3,8 @@
 บอร์ดกลางติดตามระบบที่กำลังพัฒนา และเป็น tracker ของคิวงาน Agent (OpenBot วางแผน → Claude Code / OpenCode ลงมือผ่าน `/run-task-queue` + `/pick-task`)
 
 - Spec: `.scratch/dev-command-center/spec.md`
-- Mockup อ้างอิง: `board.html` (layout + flow ปัจจุบัน) · `mockup.html` (เวอร์ชันแรก)
-- Design tokens: `DESIGN.md`
+- Mockup อ้างอิง: `.scratch/redesign/c-daily-brief.html` (Daily Brief: ทุกหน้า dialog Ticket drawer และธีมมืด) · `board.html`, `mockup.html` ที่ root เป็นประวัติ ไม่อัปเดตแล้ว
+- Design tokens: `DESIGN.md` (Daily Brief — สี ตัวอักษร มุมมน ความหมายของสี) ค่าจริงอยู่ที่ `public/theme.css`
 - การตัดสินใจ: `docs/adr/` (0001 Bun + SQLite ในเครื่อง · 0002 binary ไฟล์เดียว + installer · 0003 กระจก todo อ่านอย่างเดียว · 0004 Web Awesome เป็น UI kit · 0005 คลังโน้ตใน SQLite ค้นด้วย FTS5 trigram · 0006 ปุ่ม "รัน" สั่ง OpenCode เบื้องหลัง · 0007 บอร์ดเดียว รันได้หลายเครื่องผ่านตัวรันประจำเครื่อง)
 - Tickets: `.scratch/dev-command-center/issues/01…19` — ดูสถานะที่บรรทัด `Status:` ของแต่ละไฟล์ และทำตาม Blocked by
 - คลังโน้ต (second brain): spec `.scratch/second-brain/spec.md` · tickets `.scratch/second-brain/issues/01…06`

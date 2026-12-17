@@ -68,13 +68,7 @@
   --subtle: var(--sunk);
   --primary: var(--blue);
   --ghost: var(--blue-soft);
-  --info: var(--blue);
-  --success: var(--mint);
   --warning: var(--sun-ink);
-  --error: var(--coral-ink);
-  --draft: var(--lilac-ink);
-  --pill-draft-bg: var(--lilac-soft);
-  --pill-draft-fg: var(--lilac-ink);
   /* The "OpenBot ส่งแผน" bar: a plan is lilac */
   --plan-bar-bg: var(--lilac-soft);
   --plan-bar-fg: var(--ink);
@@ -221,7 +215,7 @@
 .serif { font-family: var(--font-serif); }
 
 /* Buttons are pills; a small button is still 13px / 30px tall, and its icon sits close to the label.
-   `:where` keeps this weaker than app.css rules for one kind of button (.milestone, .pipe-move). */
+   `:where` keeps this weaker than an app.css rule for one kind of button. */
 wa-button::part(base) { border-radius: var(--radius-pills); }
 wa-button:where([size="s"])::part(base) { height: 30px; padding-inline: 12px; font-size: 13px; }
 wa-button > wa-icon[slot="start"] { width: 1em; min-width: 1em; font-size: 1.15em; margin-inline: -1px 6px; }

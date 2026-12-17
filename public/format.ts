@@ -1,4 +1,4 @@
-import type { Health, Phase, TicketStatus } from "../src/core/domain.ts";
+import type { Phase, TicketStatus } from "../src/core/domain.ts";
 import type { Tone } from "./kit.ts";
 
 /** Small helpers shared by every view of the page: escaping, display formats, the API call. */
@@ -7,18 +7,10 @@ export function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export function healthTone(h: Health): Tone {
-  return h === "On Track" ? "success" : h === "At Risk" ? "warning" : "danger";
-}
-
 export function phaseTone(phase: Phase): Tone {
   if (phase === "Deployed / Live") return "success";
   if (phase === "In Development" || phase === "Testing / UAT") return "brand";
   return "neutral";
-}
-
-export function updatedLabel(days: number) {
-  return days === 0 ? "อัปเดตวันนี้" : `อัปเดต ${days} วันที่แล้ว`;
 }
 
 export const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -58,18 +50,6 @@ export const STATUS_LABEL: Record<TicketStatus, string> = {
   unclear: "รอคุณตัดสิน",
   done: "เสร็จ",
 };
-
-export function statusTone(s: TicketStatus): Tone {
-  if (s === "done") return "success";
-  if (s === "unclear") return "warning";
-  if (s === "draft") return "draft";
-  if (s === "queued") return "neutral";
-  return "brand";
-}
-
-export function priorityTone(p: string): Tone {
-  return p === "P1" ? "danger" : p === "P2" ? "warning" : "neutral";
-}
 
 /* ===== API: the page only talks to the REST adapter ===== */
 

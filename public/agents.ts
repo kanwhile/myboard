@@ -414,28 +414,6 @@ export function workingAgents(code: string): number {
   return state.agents.filter((a) => a.project === code && a.status === "working").length;
 }
 
-export function renderProjectAgents(code: string, tickets: Ticket[]): string {
-  const agents = projectAgents(code, tickets);
-  if (!agents.length) {
-    return `<div class="panel empty-sm muted">ยังไม่มี Agent ทำงานกับระบบนี้ · <a href="#/agents/connect">เชื่อมต่อ Agent</a></div>`;
-  }
-  return `<div class="panel feed">${agents
-    .map((a) => {
-      const cards = tickets.filter((t) => t.by === a.name && (t.status === "in-progress" || t.status === "in-review"));
-      return `
-      <div class="feed-item project-agent">
-        ${avatar(a.kind, a.name)}
-        <div class="feed-body">
-          <div><b>${esc(a.name)}</b> ${roleTag(ROLES[a.role])} ${statusPill(a.status)}</div>
-          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
-          ${a.task ? `<div class="small">${esc(a.task)}</div>` : ""}
-          ${cards.length ? `<div class="muted small">ถือ ${cards.map((t) => `<span class="mono">${esc(t.ref)}</span>`).join(", ")}</div>` : ""}
-        </div>
-      </div>`;
-    })
-    .join("")}</div>`;
-}
-
 /* ===== ความเคลื่อนไหว ===== */
 
 function renderActivity(): string {

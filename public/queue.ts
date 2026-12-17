@@ -10,7 +10,7 @@ import {
 } from "../src/core/domain.ts";
 import { ask, avatar, hl, meaningPill, pageHead, pill, stepBar, toast, type Tone } from "./kit.ts";
 import { kindOf } from "./drawer.ts";
-import { ApiError, api, esc, ticketHref } from "./format.ts";
+import { ApiError, api, esc } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
 

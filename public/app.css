@@ -25,9 +25,7 @@ legend, .field-label { padding: 0; margin-bottom: 6px; color: var(--muted-foregr
 .container { max-width: 1440px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
 .muted { color: var(--muted-foreground); }
 .mono { font-family: var(--wa-font-family-code); }
-.upper { text-transform: uppercase; }
 .small { font-size: 12px; }
-.min-w-0 { min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .stack-sm { display: flex; flex-direction: column; gap: 8px; }
 .sr-only {
@@ -123,11 +121,7 @@ legend, .field-label { padding: 0; margin-bottom: 6px; color: var(--muted-foregr
 .main { padding-top: 20px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 20px; }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-cards); }
 .section { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.section-title { font-size: 14px; font-weight: 600; }
 .form { display: flex; flex-direction: column; gap: 14px; }
-.grid-cards { display: grid; grid-template-columns: 1fr; gap: 16px; }
-@media (min-width: 768px) { .grid-cards { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1200px) { .grid-cards { grid-template-columns: repeat(3, 1fr); } }
 .grid-2, .grid-3 { display: grid; grid-template-columns: 1fr; gap: 12px; }
 @media (min-width: 560px) {
   .grid-2 { grid-template-columns: repeat(2, 1fr); }
@@ -142,20 +136,11 @@ legend, .field-label { padding: 0; margin-bottom: 6px; color: var(--muted-foregr
 .badge-link { text-decoration: none; }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .code-tag { font-family: var(--wa-font-family-code); font-weight: 600; }
-.stale-text, .warn-text { color: var(--warning); font-weight: 600; }
-.draft-text { color: var(--draft); font-weight: 500; }
 .is-done { text-decoration: line-through; color: var(--muted-foreground); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ===== Progress ===== */
 .progress { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-.progress-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
-.progress-head b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.progress-head b.big { font-size: 18px; line-height: 1; }
 wa-progress-bar.bar { --track-height: 8px; --track-color: var(--subtle); }
-wa-progress-bar.tone-success { --indicator-color: var(--success); }
-wa-progress-bar.tone-warning { --indicator-color: var(--warning); }
-wa-progress-bar.tone-danger { --indicator-color: var(--error); }
 
 /* ===== หน้าระบบ (project.ts, redesign ticket 07): sun band, tabs, Kanban, side column ===== */
 .project-page { display: flex; flex-direction: column; gap: 20px; }
@@ -403,8 +388,6 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .dw-log { max-height: 60vh; overflow: auto; }
 
 .tp-label { display: inline-flex; align-items: center; gap: 8px; }
-.ticket-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
-.title-input::part(input) { font-size: 16px; font-weight: 600; }
 .code-input::part(input) { font-family: var(--wa-font-family-code); text-transform: uppercase; }
 .code-input::part(input)::placeholder { text-transform: none; }
 .ac-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
@@ -463,27 +446,19 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .file-viewer { --width: min(960px, 92vw); }
 .file-viewer .markdown-body { max-height: 70vh; }
 .file-frame { display: block; width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: var(--radius-buttons); background: var(--file-preview-bg); }
-.attach-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 @media (max-width: 640px) {
   .container { padding-left: 16px; padding-right: 16px; }
 }
 
 /* ===== Agents + Activity (ticket 03) ===== */
-.av {
-  width: 32px; height: 32px; flex: none; border-radius: var(--radius-buttons);
-  display: grid; place-items: center; color: #fff; font-size: 15px; font-weight: 600;
-}
-.av-plain { background: var(--background); color: var(--foreground); border: 1px solid var(--border); }
 .role-tag { margin-left: 4px; vertical-align: middle; font-weight: 400; }
 .agent-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--card-border); }
 .agent-actions .push-end { margin-left: auto; }
 .feed-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.notes-actions { display: flex; align-items: center; gap: 8px; }
 .select-sm { min-width: 220px; }
 .feed-item { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--card-border); }
 .feed-item:first-child { border-top: 0; }
-.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .feed-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* "เก็บเป็นโน้ต" sits at the end of a timeline line or a done todo. */
 .feed-item > :is([data-note-lift], [data-note-view]), .todo > :is([data-note-lift], [data-note-view]) { margin-left: auto; flex: none; align-self: flex-start; }
@@ -504,30 +479,10 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .waiting { display: flex; align-items: center; gap: 8px; padding: 16px 0; color: var(--muted-foreground); }
 
 /* ===== รอคุณ (Inbox) (ticket 06) ===== */
-.group-title { font-size: 12px; font-weight: 600; }
-.waiting-text { color: var(--warning); }
-.success-text { color: var(--success); font-weight: 600; }
-.todo-list { overflow: hidden; }
 .todo { display: flex; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--card-border); font-size: 12px; }
 .todo:first-child { border-top: 0; }
 .todo.blocking { background: linear-gradient(90deg, color-mix(in srgb, var(--warning) 8%, transparent), transparent 45%); }
-.todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.todo-title { font-size: 14px; font-weight: 600; }
-.todo-title.strike { text-decoration: line-through; color: var(--muted-foreground); font-weight: 500; font-size: 12px; }
-.todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.todo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.todo-actions .grow { flex: 1; min-width: 160px; }
-.tbox { margin-top: 2px; align-self: flex-start; }
-.tbox.dim {
-  width: 18px; height: 18px; flex: none; border-radius: 5px; border: 1.8px dashed var(--muted-foreground);
-  display: grid; place-items: center; font-size: 10px; color: var(--muted-foreground);
-}
-.where { padding: 7px 10px; border-radius: var(--radius-buttons); border: 1px dashed var(--border); overflow-wrap: anywhere; }
-.where code { font-size: 11.5px; }
-.where code.line { padding: 2px 7px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); }
 .checklist { display: flex; flex-direction: column; gap: 4px; }
-.todo-box { overflow: hidden; border-color: color-mix(in srgb, var(--warning) 40%, transparent); }
-.todo-box-title { padding: 12px 14px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--warning); }
 
 /* ===== คิว (ticket 04): pick-task sessions, the queue, PRs in review ===== */
 .fg { color: var(--foreground); }
@@ -582,16 +537,10 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .queue-kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 1100px) { .queue-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; } }
 @media (max-width: 900px) { .queue-layout { grid-template-columns: 1fr; } .queue-side { position: static; } }
-.ref-link { color: inherit; text-decoration: none; }
-.ref-link:hover { text-decoration: underline; }
 .command-box { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-buttons); background: var(--background); }
 .command-box code { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
 .run-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .run-note { border-left: 2px solid var(--border); padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow-y: auto; }
-.run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.git-work { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
-.git-work-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.work-box { display: flex; flex-direction: column; gap: 8px; }
 .sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .section-entry { border-left: 2px solid var(--border); padding-left: 8px; }
 .section-body { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -622,7 +571,6 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .plan-sheet-head h2 { font-size: 26px; letter-spacing: -0.02em; line-height: 1.25; }
 .plan-sheet-note { font-family: var(--font-serif); font-size: 16px; color: var(--ink-2); }
 .plan-sheet-feedback { padding: 10px 14px; border-radius: 12px; background: var(--paper); font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.plan-sheet-feedback .serif { font-family: var(--font-serif); }
 .plan-list { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--radius-cards); background: var(--paper); }
 .plan-empty { padding: 20px; }
 .plan-draft { display: grid; grid-template-columns: auto 26px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--line-2); }
@@ -646,17 +594,8 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .draft-approve { align-self: flex-start; }
 
 /* ===== คลังโน้ต (second-brain ticket 03): note rows, keyboard hints ===== */
-.note-list { overflow: hidden; }
-.note-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--card-border); cursor: pointer; transition: background 150ms; }
-.note-row:first-child { border-top: 0; }
-.note-row:hover { background: var(--subtle); }
-.note-row:focus-visible { outline: var(--wa-focus-ring); outline-offset: -2px; }
-.note-row.is-archived { opacity: 0.6; }
 .note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.note-title { font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-.note-snippet { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.note-tab-actions { display: flex; align-items: center; gap: 12px; }
 .note-warnings { margin: 4px 0 0; padding-left: 18px; }
 .note-body { max-height: 60vh; overflow: auto; }
 
