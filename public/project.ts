@@ -3,6 +3,7 @@ import type { ActivityEntry, Agent, AgentStatus } from "../src/core/agent-domain
 import { NOTE_KIND_LABELS, type Note, type NoteKind } from "../src/core/note-domain.ts";
 import { REQUEST_TYPE_LABELS } from "../src/core/request-domain.ts";
 import { projectAgents } from "./agents.ts";
+import { kindOf } from "./drawer.ts";
 import { openTodos } from "./inbox.ts";
 import { liftButton, projectNotes } from "./notes.ts";
 import { draftApproveButton, projectPlans } from "./plans.ts";
@@ -160,7 +161,7 @@ function renderCard(t: Ticket, agents: Agent[], openRef: string | null): string 
       ${pills ? `<span class="tk-pills">${pills}</span>` : ""}
       ${waiting ? `<span class="tk-wait"><wa-icon name="link"></wa-icon> รอ ${esc(t.blockedBy.join(", "))}</span>` : ""}
       ${t.status === "in-progress" ? stepBar(t, { compact: true }) : ""}
-      ${t.by && t.status !== "done" ? `<span class="tk-by">${avatar(agent?.kind ?? "custom", { size: "s", name: t.by })}${esc(t.by)}</span>` : ""}
+      ${t.by && t.status !== "done" ? `<span class="tk-by">${avatar(agent?.kind ?? kindOf(t.by), { size: "s", name: t.by })}${esc(t.by)}</span>` : ""}
       ${t.run && (t.status === "in-progress" || t.status === "queued") ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
     </article>`;
 }

@@ -751,6 +751,8 @@ async function save() {
       dialogState.mode = "view";
       dialogState.id = res.note.id;
       dialogState.warnings = res.warnings;
+      // A new note is not in the lists until the refetch below: keep it, or the dialog closes on it.
+      fetched = res.note;
       renderDialog();
       ctx.toast("บันทึกแล้ว — แต่เนื้อหาดูเหมือนมีความลับ", "warning");
     } else {
