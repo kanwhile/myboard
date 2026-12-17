@@ -33,7 +33,7 @@ Progress = done ÷ Tickets ที่ไม่ใช่ draft · Bucket: ทำ�
 - 2026-12-16 — Code review fixes. The ระบบ page has a third tab, **Agent** (spec story 37): the Agents whose heartbeat names this ระบบ or that hold one of its Tickets in progress / in review, with role, status, heartbeat and current task; it updates live from `agent.changed`. Milestones are kit `wa-button`s (ADR-0004) with the same checklist look. Checked in a browser, light and dark.
 - 2026-12-17: The Ticket dialog became its own route `#/p/<code>/<ref>`. That route is a split view, modelled on a reference the owner chose:
   - **Left**: the ระบบ's Ticket board, with the open card marked. Drag and add-Ticket still work there.
-  - **Right**: the Ticket panel. Clicking another card switches the panel. ✕, Esc or Back closes it, and the URL opens a Ticket directly. Below 1100px only the panel shows.
+  - **Right**: the Ticket panel, pinned to the window's right edge at full height (the top bar and page make room for it). Clicking another card switches the panel. ✕, Esc or Back closes it, and the URL opens a Ticket directly. Below 1100px only the panel shows.
   - A Ticket ref in the คิว opens its panel.
   - **Panel, top to bottom**:
     - A bar with a breadcrumb (ระบบ / ref / status), copy link and ✕.

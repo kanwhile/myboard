@@ -162,6 +162,8 @@ function render() {
     viewTabs.querySelector(`[data-tab-badge="${v.id}"]`)!.innerHTML = n ? countBadge("warning", n) : "";
   }
   const ref = ticketRoute();
+  // The open Ticket's panel is pinned to the window's right edge; the page makes room for it.
+  document.body.classList.toggle("ticket-open", !!(code && ref));
   // Re-rendering the Ticket panel must not jump it (or the board) back to the top.
   const main = $("mainView");
   const panel = main.querySelector<HTMLElement>(".ticket-panel");
