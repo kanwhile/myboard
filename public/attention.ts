@@ -82,6 +82,13 @@ function renderAttention(): string {
   // Same order as the heading: Blocked, then At Risk, then the rest.
   const items = [...ctx.attention()].sort(byHealth);
   const shown = items.filter(FILTERS.find((f) => f.id === filter)!.match);
+  if (!ctx.projects().length) {
+    return `
+      <div class="page focus-page">
+        ${pageHead({ eyebrow: "ต้องโฟกัส", title: "ยังไม่มีระบบให้โฟกัส", lede: "เพิ่มระบบแรกเพื่อเริ่มติดตามงาน — ระบบที่ติดขัด เสี่ยง หรือนิ่งไปจะขึ้นที่นี่", size: "m" })}
+        <div class="panel empty"><p class="muted">ยังไม่มีระบบบนบอร์ด</p><wa-button variant="brand" data-open-add><wa-icon slot="start" name="plus"></wa-icon>เพิ่มระบบแรก</wa-button></div>
+      </div>`;
+  }
   return `
     <div class="page focus-page">
       ${heading(items)}
@@ -102,9 +109,7 @@ function heading(items: AttentionItem[]): string {
     return pageHead({
       eyebrow: "ต้องโฟกัส",
       title: "ทุกระบบเดินหน้าตามแผน",
-      lede: ctx.projects().length
-        ? "ไม่มีระบบที่ Blocked, At Risk, นิ่งเกิน 7 วัน หรือมี Agent หยุดรอคุณ"
-        : "ยังไม่มีระบบบนบอร์ด — เพิ่มระบบแรกเพื่อเริ่มติดตามงาน",
+      lede: "ไม่มีระบบที่ Blocked, At Risk, นิ่งเกิน 7 วัน หรือมี Agent หยุดรอคุณ",
       size: "m",
     });
   }

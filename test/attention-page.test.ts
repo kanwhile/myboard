@@ -28,6 +28,16 @@ test("the page carries the ต้องโฟกัส sentence, filters and Che
   expect(words.filter((w) => !js.includes(w))).toEqual([]);
 });
 
+test("ต้องโฟกัส on an empty board says there is no ระบบ yet and offers to add one", async () => {
+  board = await startTestBoard();
+
+  const { bundle: js } = await pageBundle(board);
+
+  // "ทุกระบบเดินหน้าตามแผน" would claim ระบบ that do not exist.
+  expect(js).toContain("ยังไม่มีระบบให้โฟกัส");
+  expect(js).toMatch(/data-open-add[^`]*เพิ่มระบบแรก/);
+});
+
 test("a Check-in with words saves them as a note on the ระบบ and refreshes its last update", async () => {
   board = await startTestBoard();
   await board.post("/api/projects", { code: "HR", name: "ระบบลางาน" });
