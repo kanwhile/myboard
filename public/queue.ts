@@ -132,7 +132,7 @@ export function runStatus(t: Ticket): string {
       <div class="muted small">งานอาจยังเดินอยู่บนเครื่องนั้น — บอร์ดจะรู้ผลเมื่อตัวรันของเครื่องกลับมาต่อ (ถ้าเครื่องไม่กลับมาแล้ว ถอดเครื่องในหน้า Agents เพื่อปิดการรันนี้)</div>`;
   }
   const waiting = t.status === "in-progress" || t.status === "queued";
-  if (!waiting) return `<div class="run-state"><span class="muted small">OpenCode รันจบ ${at(r.endedAt!)}${where}</span></div>`;
+  if (!waiting) return `<div class="run-state"><span class="muted small">OpenCode รันจบ ${at(r.endedAt!)}${where}${r.worktreeRemoved ? " · ลบ worktree แล้ว" : ""}</span></div>`;
   const label = r.state === "failed" ? "รันไม่สำเร็จ" : "หยุดกลางทาง";
   return `<div class="run-state">${pill(r.state === "failed" ? "danger" : "warning", label)} <span class="muted small">${at(r.endedAt!)}${where}</span></div>
     ${r.note ? `<div class="run-note small">${esc(r.note)}</div>` : ""}`;
@@ -141,6 +141,8 @@ export function runStatus(t: Ticket): string {
 /** The command that opens the run's session in OpenCode, with a copy button. */
 export function runCommand(t: Ticket): string {
   if (!t.run) return "";
+  // PR merged: the worktree went with it, and the session has no folder to open in (ticket 20).
+  if (t.run.worktreeRemoved) return `<span class="muted small">ลบ worktree ของการรันนี้แล้วหลัง merge PR</span>`;
   const where = t.run.machine === SERVER_MACHINE ? "" : ` ของ<b>${esc(machineLabel(t.run.machine))}</b> (session อยู่ที่เครื่องนั้น)`;
   return `<div class="stack-sm"><span class="muted small">เปิดดูหรือคุยต่อใน terminal${where}</span>
     <div class="command-box"><code class="small">${esc(t.run.command)}</code>

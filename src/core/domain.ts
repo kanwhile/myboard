@@ -133,7 +133,9 @@ export type TicketRun = {
   lostSince: string | null;
   /** The error, or the Agent's last words; "" while running. */
   note: string;
-  /** Shell command that opens the session in OpenCode — on the machine named in `machine`. */
+  /** The worktree was removed after the PR was merged (ticket 20): the session has no folder to open in. */
+  worktreeRemoved: boolean;
+  /** Shell command that opens the session in OpenCode — on the machine named in `machine`; "" once the worktree is removed. */
   command: string;
   /** Where it ran: the name of a เครื่อง, or "server" for the board's own machine. */
   machine: string;

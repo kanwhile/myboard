@@ -24,5 +24,6 @@
 
 - ระบบมี `repoPath` (path ในเครื่อง) ตั้งได้ทาง REST ของเจ้าของเท่านั้น ไม่มี MCP tool ใดตั้งได้
 - OpenCode ต้องเชื่อมบอร์ดไว้แล้ว (`devboard connect opencode`)
-- `runs/*.log` มีทุกอย่างที่ Agent อ่านและรัน อาจมีข้อมูลอ่อนไหว จึงอ่านได้เฉพาะเจ้าของเครื่อง (0600); ยังไม่มีการลบ log และ worktree เก่าอัตโนมัติ
+- `runs/*.log` มีทุกอย่างที่ Agent อ่านและรัน อาจมีข้อมูลอ่อนไหว จึงอ่านได้เฉพาะเจ้าของเครื่อง (0600); ยังไม่มีการลบ log เก่าอัตโนมัติ
+- worktree ของ Ticket ที่ PR merge แล้วถูกลบเอง (ticket 20, `src/core/cleanup.ts`): ลบเฉพาะ worktree ที่การรันใช้และอยู่ใต้ `.claude/worktrees/` เมื่อไม่มีไฟล์ที่ยังไม่ commit และ HEAD อยู่บน origin แล้ว (ไม่ใช้ `--force`) พร้อม branch ในเครื่องที่ปลายอยู่บน origin · ไม่ลบเมื่อไหร่ Activity บอกเหตุผลและ path ให้ลบเอง · ไฟล์ที่ git ignore (เช่น `.env`, `node_modules`) ใน worktree หายไปด้วย
 - systemd unit ตั้ง `KillMode=process` เพื่อไม่ฆ่า Agent ตอน restart — เครื่อง Linux ที่ติดตั้งไว้แล้วต้องรัน `devboard setup` ใหม่

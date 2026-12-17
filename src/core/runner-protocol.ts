@@ -15,7 +15,7 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 3;
+export const RUNNER_PROTOCOL = 4;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
@@ -42,6 +42,28 @@ export const RUNNER_PROTOCOL = 3;
  *        may have been taken, so OpenCode goes on meanwhile.
  * Protocol 2 runners took a 5xx for a final answer and dropped the run.
  */
+
+/**
+ * Worktrees of merged Tickets (since protocol 4, ticket 20). The runner asks
+ * now and then; the board answers with refs only, never a path.
+ *
+ *   GET  /api/runner/cleanup          → { refs: string[] }  Tickets done with their PR merged whose
+ *                                      runs on this machine left a worktree to deal with (none still running)
+ *   POST /api/runner/cleanup/:ref     CleanupReport          what became of this machine's worktree of it
+ *
+ * The runner finds the worktree in its own record of the Ticket (`runner-runs.json`)
+ * and removes it with the same code the board uses. 200 = kept (also when said
+ * twice) · 4xx = the board will not have it (404 this machine never ran it, 409
+ * not merged, 400 a bad field): nothing more to say · 5xx / no answer: the next
+ * round asks again, and a worktree removed meanwhile is reported as `gone`.
+ */
+export type CleanupReport =
+  | { outcome: "removed"; branch: string | null }
+  /** It was not there any more. */
+  | { outcome: "gone" }
+  | { outcome: "kept"; reason: string }
+  /** This machine has no record of the Ticket's worktree. */
+  | { outcome: "none" };
 
 /**
  * A job is data, never a command or a path: the runner finds the repo in its
