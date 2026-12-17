@@ -8,6 +8,8 @@
  */
 import * as cli from "./cli/commands.ts";
 import { connect, token } from "./cli/connect.ts";
+import { machine } from "./cli/machine.ts";
+import { runner } from "./runner/cli.ts";
 import { VERSION } from "./version.ts";
 
 const HELP = `devboard ${VERSION} — Dev Command Center
@@ -23,6 +25,11 @@ const HELP = `devboard ${VERSION} — Dev Command Center
                                สร้าง token และตั้งค่า MCP ของ Agent บนเครื่องนี้ (สำรอง config เดิมก่อนแก้)
   devboard connect --list      Agent ที่ตั้งค่าไว้บนเครื่องนี้
   devboard token create [--kind K] [--name N] [--scope S] [--json] | rotate <id> | revoke <id>
+  devboard machine add <ชื่อ> | list | remove <ชื่อ>
+                               (ที่เครื่อง server) เพิ่ม / ดู / ถอดเครื่องอื่นที่รับการรันได้ — add แสดง token ครั้งเดียว
+  devboard runner setup --board <url> --token <token>
+                               (ที่เครื่องอื่น) ตั้งค่าตัวรันประจำเครื่องให้ต่อบอร์ดกลาง — ไม่สร้างบอร์ดในเครื่องนี้
+  devboard runner              รันตัวรันค้างไว้ ให้เครื่องนี้ขึ้นว่าต่ออยู่ (ต่อไม่ได้ก็ลองใหม่เอง)
   devboard remote enable <url> [--name <ชื่อเครื่อง>]
                                ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY: DEVBOARD_MIRROR_KEY หรือ --key)
   devboard remote disable      หยุดส่งและสั่งลบข้อมูลของบอร์ดนี้ที่กระจก
@@ -75,6 +82,12 @@ try {
       break;
     case "token":
       await token(args);
+      break;
+    case "machine":
+      await machine(args);
+      break;
+    case "runner":
+      await runner(args);
       break;
     case "version":
     case "--version":
