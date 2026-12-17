@@ -1,5 +1,5 @@
 import type { PublishedChange } from "../src/core/changes.ts";
-import type { Machine } from "../src/core/machine-domain.ts";
+import { SERVER_MACHINE, type Machine } from "../src/core/machine-domain.ts";
 import { ask, pill } from "./kit.ts";
 import { api, esc } from "./format.ts";
 
@@ -19,7 +19,8 @@ export type MachinesContext = {
 const state = { machines: [] as Machine[], error: "" };
 let ctx: MachinesContext;
 
-const shown = () => ctx.currentViewId() === "agents";
+/** The Agents page lists the machines; a ระบบ page says which of them can run it. */
+const shown = () => ctx.currentViewId() === "agents" || ctx.currentViewId() === "project";
 
 async function load(live = false) {
   try {
@@ -67,6 +68,37 @@ export function resyncMachines() {
   void load(true);
 }
 
+/* ===== Where a ระบบ can run ===== */
+
+/** A machine "รัน" may go to; `name` is what the run request takes ("server" = the board's own machine). */
+export type RunTarget = { name: string; connected: boolean };
+
+/** The server (when the ระบบ has a repo path there) and every เครื่อง that declared the ระบบ. */
+export function runTargets(project: { code: string; repoPath: string }): RunTarget[] {
+  return [
+    ...(project.repoPath ? [{ name: SERVER_MACHINE, connected: true }] : []),
+    ...state.machines
+      .filter((m) => m.projects.some((p) => p.code === project.code))
+      .map((m) => ({ name: m.name, connected: m.connected })),
+  ];
+}
+
+/** "เครื่อง macbook" / "เครื่อง server" for a run's `machine`. */
+export const machineLabel = (name: string) => `เครื่อง ${name}`;
+
+/** The "รันได้ที่" line of a ระบบ: each machine that can run it and whether it is connected. */
+export function renderRunTargets(project: { code: string; repoPath: string }): string {
+  const targets = runTargets(project);
+  if (!targets.length) return "—";
+  return targets
+    .map((t) =>
+      t.name === SERVER_MACHINE
+        ? pill("neutral", "server")
+        : pill(t.connected ? "success" : "neutral", t.name, { dot: true, title: t.connected ? "ต่ออยู่" : "ไม่ได้ต่อ" }),
+    )
+    .join(" ");
+}
+
 /* ===== Render ===== */
 
 export function renderMachines(): string {
@@ -98,6 +130,7 @@ function renderMachine(m: Machine): string {
       <div class="feed-body">
         <div><b>${esc(m.name)}</b> ${status}</div>
         <div class="muted small">${seen}${m.runnerVersion ? ` · ตัวรัน ${esc(m.runnerVersion)}` : ""}</div>
+        <div class="muted small">${m.projects.length ? `รันระบบ ${m.projects.map((p) => `<b>${esc(p.code)}</b>`).join(", ")} ได้` : "ยังไม่ได้ตั้ง repo ของระบบใด — รัน <code>devboard runner repo add &lt;รหัสระบบ&gt; &lt;path&gt;</code> ที่เครื่องนั้น"}</div>
       </div>
       <wa-button size="s" appearance="outlined" variant="danger" class="push-end" data-machine-remove="${esc(m.name)}">ถอดเครื่อง</wa-button>
     </div>`;

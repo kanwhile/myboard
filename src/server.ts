@@ -68,9 +68,9 @@ export function startServer(options: ServerOptions): RunningServer {
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
-  const runner = createRunner(db, board, desk, join(dirname(options.dbPath), "runs"), options.now, options.run);
-  const prSync = createPrSync(board, desk, inbox, tracker, options.github);
   const machines = createMachines(db, board.changes, options.now, options.machines);
+  const runner = createRunner(db, board, desk, machines, join(dirname(options.dbPath), "runs"), options.now, options.run);
+  const prSync = createPrSync(board, desk, inbox, tracker, options.github);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
 
@@ -95,7 +95,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
         ...machineRoutes(machines),
-        ...runnerRoutes(machines),
+        ...runnerRoutes(machines, runner),
         ...events.routes,
         "/api/*": apiNotFound,
       }),
@@ -111,8 +111,8 @@ export function startServer(options: ServerOptions): RunningServer {
       stopped ??= (async () => {
         events.closeAll();
         remote.stop();
-        machines.stop();
         runner.stop();
+        machines.stop();
         prSync.stop();
         await waker.stop();
         await server.stop(true);

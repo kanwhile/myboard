@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import type { ChangeFeed } from "./changes.ts";
 import { BoardError } from "./domain.ts";
-import { MAX_MACHINE_NAME, RESERVED_MACHINE_NAMES, type Machine } from "./machine-domain.ts";
+import { MAX_MACHINE_NAME, RESERVED_MACHINE_NAMES, type Machine, type MachineProject } from "./machine-domain.ts";
 import { MACHINE_TOKEN_PREFIX, OFFLINE_AFTER_MS } from "../runner/protocol.ts";
 
 /**
@@ -57,7 +57,85 @@ export function createMachines(
       lastSeenAt: row.last_seen_at,
       runnerVersion: row.runner_version,
       createdAt: row.created_at,
+      projects: reposOf(row.id),
     };
+  }
+
+  /** ระบบ a เครื่อง declared it can run. */
+  function reposOf(id: number): MachineProject[] {
+    return db
+      .query(
+        `SELECT p.code, r.repo FROM machine_repos r JOIN projects p ON p.id = r.project_id
+         WHERE r.machine_id = ? ORDER BY p.code`,
+      )
+      .all(id) as MachineProject[];
+  }
+
+  function projectId(code: unknown): { id: number; code: string } | null {
+    if (typeof code !== "string") return null;
+    return db.query("SELECT id, code FROM projects WHERE code = ? COLLATE NOCASE").get(code.trim()) as {
+      id: number;
+      code: string;
+    } | null;
+  }
+
+  /**
+   * A เครื่อง says which ระบบ it holds a repo of. Only the code and the
+   * `owner/repo` of its origin are kept: the board never learns the path.
+   * `replace` = this is the machine's whole list (sent when its runner connects).
+   * Codes the board does not know are skipped and returned.
+   */
+  function declareRepos(
+    id: number,
+    list: unknown,
+    replace: boolean,
+  ): { repos: MachineProject[]; unknown: string[] } {
+    if (!Array.isArray(list)) throw new BoardError("invalid", "repos ต้องเป็น array ของ { code, repo }");
+    const unknown: string[] = [];
+    const before = JSON.stringify(reposOf(id));
+    db.transaction(() => {
+      if (replace) db.query("DELETE FROM machine_repos WHERE machine_id = ?").run(id);
+      for (const item of list) {
+        const project = projectId(item?.code);
+        if (!project) {
+          unknown.push(String(item?.code ?? ""));
+          continue;
+        }
+        db.query(
+          `INSERT INTO machine_repos (machine_id, project_id, repo, created_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (machine_id, project_id) DO UPDATE SET repo = excluded.repo`,
+        ).run(id, project.id, repoSlug(item.repo), now().toISOString());
+      }
+    })();
+    const repos = reposOf(id);
+    if (JSON.stringify(repos) !== before) publish(rowById(id));
+    return { repos, unknown };
+  }
+
+  /** One ระบบ, from `devboard runner repo add`: unlike the whole list, an unknown code is an error. */
+  function declareRepo(id: number, code: string, repo: unknown): MachineProject {
+    const project = projectId(code);
+    if (!project) throw new BoardError("not-found", `บอร์ดไม่มีระบบ ${code}`);
+    declareRepos(id, [{ code: project.code, repo }], false);
+    return reposOf(id).find((r) => r.code === project.code)!;
+  }
+
+  function forgetRepo(id: number, code: string) {
+    const project = projectId(code);
+    if (!project) return;
+    const { changes: gone } = db.query("DELETE FROM machine_repos WHERE machine_id = ? AND project_id = ?").run(id, project.id);
+    if (gone) publish(rowById(id));
+  }
+
+  /** The registered เครื่อง that declared this ระบบ. */
+  function machinesFor(code: string): Machine[] {
+    return listMachines().filter((m) => m.projects.some((p) => p.code === code));
+  }
+
+  /** A เครื่อง by id, also one that was removed since (a run still refers to it). */
+  function machineById(id: number): { machine: Machine; removed: boolean } | null {
+    const row = db.query("SELECT * FROM machines WHERE id = ?").get(id) as MachineRow | null;
+    return row && { machine: toMachine(row), removed: row.removed_at !== null };
   }
 
   function liveRows(): MachineRow[] {
@@ -108,9 +186,12 @@ export function createMachines(
   /** Remove a เครื่อง: its token stops working at once. */
   function removeMachine(name: string): Machine {
     const row = findRow(name);
-    db.query("UPDATE machines SET removed_at = ? WHERE id = ?").run(now().toISOString(), row.id);
-    shownConnected.delete(row.id);
     const machine = { ...toMachine(row), connected: false };
+    db.transaction(() => {
+      db.query("UPDATE machines SET removed_at = ? WHERE id = ?").run(now().toISOString(), row.id);
+      db.query("DELETE FROM machine_repos WHERE machine_id = ?").run(row.id);
+    })();
+    shownConnected.delete(row.id);
     changes.publish({ type: "machine.removed", data: { id: row.id, name: row.name } });
     return machine;
   }
@@ -131,6 +212,7 @@ export function createMachines(
    */
   function seen(id: number, runnerVersion: string): Machine {
     const before = rowById(id);
+    if (before.removed_at !== null) return toMachine(before); // removed while its request was held
     db.query("UPDATE machines SET last_seen_at = ?, runner_version = ? WHERE id = ?").run(
       now().toISOString(),
       runnerVersion,
@@ -158,6 +240,14 @@ export function createMachines(
     removeMachine,
     authenticate,
     seen,
+    reposOf,
+    declareRepos,
+    declareRepo,
+    forgetRepo,
+    machinesFor,
+    machineById,
+    /** A เครื่อง not seen for this long is not connected. */
+    offlineAfterMs,
     stop() {
       clearInterval(sweep);
     },
@@ -173,6 +263,15 @@ function machineName(value: unknown): string {
     throw new BoardError("invalid", `"${name}" หมายถึงเครื่อง server เอง ใช้ชื่ออื่น`);
   }
   return name;
+}
+
+/** `owner/repo` as a runner reports it, or "" when its repo has no GitHub origin. */
+function repoSlug(value: unknown): string {
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value !== "string" || value.length > 200 || !/^[\w.-]+\/[\w.-]+$/.test(value)) {
+    throw new BoardError("invalid", "repo ต้องเป็น owner/repo ของ origin (หรือเว้นว่าง)");
+  }
+  return value.toLowerCase();
 }
 
 /** Tokens are stored only as a SHA-256 hash. */

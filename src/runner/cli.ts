@@ -9,7 +9,9 @@ import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
-import { HEARTBEAT_MS } from "./protocol.ts";
+import { handleJob } from "./jobs.ts";
+import { POLL_HOLD_MS } from "./protocol.ts";
+import { announceRepos, repo } from "./repos.ts";
 import { compiled, installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
 import { clearRunnerState, commandOf, liveRunner, readRunnerState, writeRunnerState, type RunnerState } from "./state.ts";
 import { forwardSpec, localPort, openTunnel, sshOf, validTarget, type SshConfig } from "./tunnel.ts";
@@ -24,16 +26,19 @@ import { forwardSpec, localPort, openTunnel, sshOf, validTarget, type SshConfig 
 const USAGE = [
   "ใช้: devboard runner setup --board <url> --token <token> [--ssh <user@host> [--port <พอร์ตของบอร์ดที่เครื่อง server>]]",
   "                          [--no-ssh] [--no-check] [--no-service] [--yes]",
+  "     devboard runner repo add <รหัสระบบ> <path> | list [--json] | remove <รหัสระบบ>",
   "     devboard runner",
 ].join("\n");
 const RETRY_MS = 5000;
 
 type Beat = { machine: Machine; protocol: number };
+type Poll = { job: unknown; machine: Machine };
 
 export async function runner(args: string[]) {
   const [sub, ...rest] = args;
   if (sub === undefined) return run();
   if (sub === "setup") return setup(rest);
+  if (sub === "repo") return repo(rest);
   throw new CliError(`ไม่รู้จักคำสั่ง runner ${sub}\n${USAGE}`);
 }
 
@@ -233,7 +238,11 @@ function ms(name: string, fallback: number): number {
 
 const log = (text: string) => console.log(`${new Date().toISOString()} ${text}`);
 
-/** Stay up and keep this machine "ต่ออยู่" on the board. Nothing the board answers makes it exit. */
+/**
+ * Stay up: keep this machine "ต่ออยู่" on the board and take the runs it hands
+ * over. Asking for the next job is a long-poll the board holds, so it doubles
+ * as the heartbeat. Nothing the board answers makes the runner exit.
+ */
 async function run() {
   const paths = resolvePaths();
   const config = readRunnerConfig(paths);
@@ -244,8 +253,8 @@ async function run() {
   }
   const other = liveRunner(paths);
   if (other) throw new CliError(`ตัวรันของเครื่องนี้รันอยู่แล้ว (pid ${other.pid}) — devboard stop ก่อนถ้าจะรันเอง`);
-  const heartbeatMs = ms("DEVBOARD_RUNNER_HEARTBEAT_MS", HEARTBEAT_MS);
   const retryMs = ms("DEVBOARD_RUNNER_RETRY_MS", RETRY_MS);
+  const graceMs = ms("DEVBOARD_RUNNER_GRACE_MS", 3000);
 
   const stopping = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => stopping.abort());
@@ -308,9 +317,27 @@ async function run() {
   /** The last thing logged about the connection, so a long outage is one line, not thousands. */
   let said = "";
   let failures = 0;
+  /** The board has this machine's list of repos (told again after every outage: a machine added again starts with none). */
+  let announced = false;
   while (!stopping.signal.aborted) {
-    const reply = await callBoard<Beat>(config, "/api/runner/heartbeat", { signal: stopping.signal });
-    if (stopping.signal.aborted) break;
+    let reply: RunnerReply<Poll> | Extract<RunnerReply<unknown>, { ok: false }>;
+    if (!announced) {
+      // Re-read: `runner repo add` may have run since. Does not count as being connected.
+      const told = await announceRepos(readRunnerConfig(paths) ?? config, stopping.signal);
+      if (stopping.signal.aborted) break;
+      if (told.ok) {
+        announced = true;
+        if (told.data.unknown.length) log(`บอร์ดไม่มีระบบ ${told.data.unknown.join(", ")} — ข้าม repo ของระบบนั้น`);
+        // The board answered: say so now, the first poll may hang for a while.
+        reply = { ok: true, status: told.status, data: { job: null, machine: told.data.machine } };
+      } else reply = told;
+    } else {
+      reply = await callBoard<Poll>(config, "/api/runner/jobs/next", {
+        signal: stopping.signal,
+        timeoutMs: POLL_HOLD_MS + 20_000,
+      });
+      if (stopping.signal.aborted) break;
+    }
     if (reply.ok) {
       const line = `ต่อบอร์ดแล้ว — เครื่อง ${reply.data.machine.name}`;
       if (said !== line) log((said = line));
@@ -320,8 +347,14 @@ async function run() {
         save();
       }
       failures = 0;
-      await sleep(heartbeatMs);
+      // Not awaited: the next poll goes out at once, so the machine stays connected while a run starts.
+      if (reply.data.job) {
+        void handleJob({ paths, graceMs, retryMs, stopping: stopping.signal, log }, reply.data.job).catch((err) =>
+          log(`งานผิดพลาด: ${err instanceof Error ? err.message : String(err)}`),
+        );
+      }
     } else {
+      announced = false;
       const line = `${explain(reply, config.board)} — จะลองใหม่เอง`;
       if (said !== line) log((said = line));
       const problem = explain(reply, config.board);

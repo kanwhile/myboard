@@ -1,0 +1,536 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
+import { callTool, connectAgent } from "./agent-helpers.ts";
+import { addMachine, eventually, listMachines, makeTestHome, runnerFetch, type RunningCli, type TestHome } from "./machine-helpers.ts";
+
+/**
+ * multi-machine-runs 04 — "รัน" on another machine.
+ * Two kinds of test: a real `devboard runner` process in a throwaway HOME with
+ * a fake opencode (never the real one), and a hand-rolled runner speaking the
+ * protocol over HTTP for what a well-behaved runner would never do.
+ */
+
+let board: TestBoard;
+let dir = "";
+const homes: TestHome[] = [];
+
+afterEach(async () => {
+  if (dir) writeFileSync(join(dir, "release"), "");
+  await Promise.all(homes.splice(0).map((h) => h.cleanup()));
+  await board?.stop();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = "";
+});
+
+type Fake = { exit?: number; output?: string; hold?: boolean };
+
+function git(cwd: string, ...args: string[]): string {
+  const p = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd });
+  if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+  return p.stdout.toString().trim();
+}
+
+function makeRepo(name: string): string {
+  const repo = join(dir, name);
+  git(dir, "init", "-q", "-b", "main", repo);
+  writeFileSync(join(repo, "a.txt"), "a");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "init");
+  return repo;
+}
+
+/** A fake opencode in its own folder; calls are recorded under `<dir>/<name>-calls`. */
+function writeFake(name: string, { exit = 0, output = "", hold = false }: Fake = {}): string {
+  const binDir = join(dir, `${name}-bin`);
+  const callDir = join(dir, `${name}-calls`);
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(callDir, { recursive: true });
+  writeFileSync(join(dir, `${name}-output`), output);
+  writeFileSync(
+    join(binDir, "opencode"),
+    `#!/bin/sh
+printf '%s\\0' "$PWD" "$@" > "${callDir}/call-$$.tmp" && mv "${callDir}/call-$$.tmp" "${callDir}/call-$$"
+${hold ? `while [ -d "${dir}" ] && [ ! -e "${dir}/release" ]; do sleep 0.05; done` : ""}
+cat "${dir}/${name}-output"
+exit ${exit}
+`,
+  );
+  chmodSync(join(binDir, "opencode"), 0o755);
+  return binDir;
+}
+
+function calls(name: string): { cwd: string; argv: string[] }[] {
+  const callDir = join(dir, `${name}-calls`);
+  return readdirSync(callDir)
+    .filter((f) => /^call-\d+$/.test(f))
+    .map((f) => {
+      const [cwd, ...argv] = readFileSync(join(callDir, f), "utf8").split("\0").slice(0, -1);
+      return { cwd: cwd!, argv };
+    });
+}
+
+const release = () => writeFileSync(join(dir, "release"), "");
+const event = (type: string, extra: object) => JSON.stringify({ type, sessionID: "x", ...extra }) + "\n";
+
+/** A board with ระบบ POS; `server: true` gives the server machine its own repo and fake opencode. */
+async function setup(opts: { server?: boolean; run?: NonNullable<TestBoardOptions["run"]>; machines?: TestBoardOptions["machines"] } = {}) {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "devboard-remote-run-")));
+  const bin = join(writeFake("server", { hold: true }), "opencode");
+  board = await startTestBoard({ run: { bin, graceMs: 250, pollMs: 50, holdMs: 400, ...opts.run }, machines: opts.machines });
+  await board.post("/api/projects", { code: "POS", name: "POS", ...(opts.server ? { repoPath: makeRepo("server-repo") } : {}) });
+}
+
+type TestMachine = { name: string; home: TestHome; repo: string; token: string; runner: RunningCli | null; start(): Promise<void> };
+
+/** Another machine: its own HOME, repo of POS, fake opencode, and (unless told not to) a running runner. */
+async function machine(
+  name: string,
+  opts: { fake?: Fake; connect?: boolean; declare?: boolean; start?: boolean; graceMs?: number } = {},
+): Promise<TestMachine> {
+  const home = makeTestHome();
+  homes.push(home);
+  const repo = makeRepo(`${name}-repo`);
+  const bin = writeFake(name, opts.fake ?? { hold: true });
+  const { token } = await addMachine(board, name);
+  const ok = async (args: string[]) => {
+    const res = await home.devboard(args);
+    if (res.code !== 0) throw new Error(`devboard ${args.join(" ")}: ${res.err || res.out}`);
+  };
+  await ok(["runner", "setup", "--board", board.url, "--token", token]);
+  if (opts.connect !== false) {
+    mkdirSync(join(home.home, ".config/opencode"), { recursive: true });
+    await ok(["connect", "opencode", "--yes"]);
+  }
+  if (opts.declare !== false) await ok(["runner", "repo", "add", "POS", repo]);
+  const m: TestMachine = {
+    name,
+    home,
+    repo,
+    token,
+    runner: null,
+    async start() {
+      // The fake comes first on PATH: the launcher also looks in the usual install folders.
+      m.runner = home.spawn(["runner"], {
+        PATH: `${bin}:${home.env.PATH}`,
+        DEVBOARD_RUNNER_GRACE_MS: String(opts.graceMs ?? 250),
+        DEVBOARD_RUNNER_RETRY_MS: "100",
+      });
+      await eventually(async () => (await listMachines(board)).find((x) => x.name === name)?.connected);
+    },
+  };
+  if (opts.start !== false) await m.start();
+  return m;
+}
+
+/** A machine played by the test itself: registered, declared POS, and seen just now. */
+async function rawMachine(name: string) {
+  const { token, machine: registered } = await addMachine(board, name);
+  const send = (path: string, body?: unknown, method = "POST") => runnerFetch(board, path, { token, body, method });
+  expect((await send("/api/runner/repos", { repos: [{ code: "POS", repo: "" }] }, "PUT")).status).toBe(200);
+  expect((await send("/api/runner/heartbeat")).status).toBe(200);
+  return {
+    id: registered.id,
+    token,
+    send,
+    poll: async () => (await (await send("/api/runner/jobs/next")).json()).job,
+    report: (jobId: string, what: string, body: unknown) => send(`/api/runner/jobs/${jobId}/${what}`, body),
+  };
+}
+
+const addTicket = (input: Record<string, unknown> = {}) => board.post("/api/projects/POS/tickets", { title: "งาน", ...input });
+const run = (ref: string, body: Record<string, unknown> = {}) => board.post(`/api/tickets/${ref}/run`, body);
+const ticket = async (ref: string) => (await (await board.get(`/api/tickets/${ref}`)).json()).ticket;
+const message = async (res: Response) => (await res.json()).error.message as string;
+const ended = (ref: string) =>
+  eventually(async () => {
+    const t = await ticket(ref);
+    return t.run && t.run.state !== "running" && t;
+  });
+const started = { sessionId: "ses_devboardabc", worktree: "/somewhere/else/.claude/worktrees/pos-1", branch: "task/pos-1" };
+
+describe("devboard runner repo", () => {
+  test("add keeps the path on the machine and tells the board only the ระบบ and owner/repo", async () => {
+    await setup();
+    const m = await machine("macbook", { declare: false, start: false });
+    git(m.repo, "remote", "add", "origin", "git@github.com:Acme/Inv-POS.git");
+
+    const added = await m.home.devboard(["runner", "repo", "add", "pos", m.repo + "/"]);
+    expect(added.err).toBe("");
+    expect(added.code).toBe(0);
+
+    const config = JSON.parse(readFileSync(m.home.paths.runnerConfigFile, "utf8"));
+    expect(config).toEqual({ board: board.url, token: m.token, repos: { POS: m.repo } });
+    const machinesJson = await (await board.get("/api/machines")).text();
+    expect(JSON.parse(machinesJson).machines[0]).toMatchObject({ name: "macbook", projects: [{ code: "POS", repo: "acme/inv-pos" }] });
+    expect(machinesJson).not.toContain(m.repo);
+    // Declaring a repo is not being connected.
+    expect(JSON.parse(machinesJson).machines[0].connected).toBe(false);
+
+    const listed = await m.home.devboard(["runner", "repo", "list"]);
+    expect(listed.out).toContain("POS");
+    expect(listed.out).toContain(m.repo);
+
+    expect((await m.home.devboard(["runner", "repo", "remove", "POS"])).code).toBe(0);
+    expect(JSON.parse(readFileSync(m.home.paths.runnerConfigFile, "utf8")).repos).toEqual({});
+    expect((await listMachines(board))[0]!.projects).toEqual([]);
+  });
+
+  test("refuses a folder that is not a git repo and a ระบบ the board does not have, and writes nothing", async () => {
+    await setup();
+    const m = await machine("macbook", { declare: false, start: false });
+    const before = readFileSync(m.home.paths.runnerConfigFile, "utf8");
+
+    const notRepo = await m.home.devboard(["runner", "repo", "add", "POS", dir]);
+    expect(notRepo.code).toBe(1);
+    const unknown = await m.home.devboard(["runner", "repo", "add", "NOPE", m.repo]);
+    expect(unknown.code).toBe(1);
+    expect(unknown.err).toContain("NOPE");
+    expect((await m.home.devboard(["runner", "repo", "add", "POS"])).code).toBe(1);
+
+    expect(readFileSync(m.home.paths.runnerConfigFile, "utf8")).toBe(before);
+    expect((await listMachines(board))[0]!.projects).toEqual([]);
+  });
+
+  test("a machine added again under the same name gets its repos back when its runner connects", async () => {
+    await setup();
+    const m = await machine("macbook", { start: false });
+    await board.delete("/api/machines/macbook");
+    const again = await addMachine(board, "macbook");
+    expect(again.machine.projects).toEqual([]);
+    await m.home.devboard(["runner", "setup", "--board", board.url, "--token", again.token]);
+
+    await m.start();
+
+    expect((await listMachines(board))[0]!.projects).toEqual([{ code: "POS", repo: "" }]);
+  }, 20_000);
+});
+
+describe("running on another machine", () => {
+  test("OpenCode starts in a worktree of that machine's repo and the Ticket says where and how it ended", async () => {
+    await setup();
+    const m = await machine("macbook", { fake: { hold: true, output: event("text", { part: { type: "text", text: "ติดที่ test" } }) } });
+    await addTicket();
+
+    const res = await run("POS-1");
+
+    expect(res.status).toBe(200);
+    const t = (await res.json()).ticket;
+    const worktree = join(m.repo, ".claude/worktrees/pos-1");
+    expect(t).toMatchObject({ status: "in-progress", by: "opencode", branch: "task/pos-1", worktree, step: "worktree" });
+    expect(t.run).toMatchObject({ state: "running", machine: "macbook", worktree, endedAt: null });
+    const call = await eventually(async () => calls("macbook")[0]);
+    expect(call!.cwd).toBe(worktree);
+    expect(call!.argv.slice(0, 3)).toEqual(["run", "--session", t.run.sessionId]);
+    expect(call!.argv.at(-1)).toContain("POS-1");
+    expect(git(worktree, "branch", "--show-current")).toBe("task/pos-1");
+    const { activity } = await (await board.get("/api/activity?project=POS")).json();
+    expect(activity.some((a: any) => a.text.includes("รัน POS-1") && a.text.includes("macbook"))).toBe(true);
+    // The machine keeps its own log; the board's data folder has none.
+    expect(readdirSync(join(m.home.paths.dataDir, "runs")).length).toBe(1);
+
+    release();
+
+    expect(await ended("POS-1")).toMatchObject({ status: "in-progress", run: { state: "ended", machine: "macbook", note: "ติดที่ test" } });
+  }, 20_000);
+
+  test("running it again continues on the same machine, in the same session and worktree", async () => {
+    await setup({ server: true });
+    await machine("macbook");
+    await addTicket();
+    const first = (await (await run("POS-1", { machine: "macbook" })).json()).ticket.run;
+    release();
+    await ended("POS-1");
+
+    const elsewhere = await run("POS-1", { machine: "server" });
+    expect(elsewhere.status).toBe(409);
+    expect(await message(elsewhere)).toContain("macbook");
+
+    const again = await run("POS-1");
+    expect(again.status).toBe(200);
+    expect((await again.json()).ticket.run).toMatchObject({ machine: "macbook", sessionId: first.sessionId, state: "running" });
+    const [a, b] = await eventually(async () => calls("macbook").length === 2 && calls("macbook"));
+    expect(b!.cwd).toBe(a!.cwd);
+    expect(b!.argv.slice(0, 3)).toEqual(["run", "--session", first.sessionId]);
+    expect(calls("server")).toEqual([]);
+  }, 20_000);
+
+  test("when OpenCode fails straight away the Ticket stays in the queue with the reason", async () => {
+    await setup();
+    await machine("macbook", { fake: { exit: 1, output: event("error", { error: { message: "Model unavailable" } }) }, graceMs: 4000 });
+    await addTicket();
+
+    const res = await run("POS-1");
+
+    expect(res.status).toBe(409);
+    const reason = await message(res);
+    expect(reason).toContain("Model unavailable");
+    expect(reason).toContain("macbook");
+    expect(await ticket("POS-1")).toMatchObject({ status: "queued", run: null });
+    // Nothing is left waiting: the next press starts over.
+    expect((await run("POS-1")).status).toBe(409);
+  }, 20_000);
+
+  test("a machine whose OpenCode is not connected to this board does not take the run", async () => {
+    await setup();
+    const m = await machine("macbook", { connect: false });
+    await addTicket();
+
+    const res = await run("POS-1");
+
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("devboard connect opencode");
+    expect((await ticket("POS-1")).status).toBe("queued");
+    expect(calls("macbook")).toEqual([]);
+    expect(existsSync(join(m.repo, ".claude"))).toBe(false);
+  }, 20_000);
+
+  test("a run the board gave up waiting for is stopped on the machine, and nothing is left pending", async () => {
+    await setup({ run: { startTimeoutMs: 500 } });
+    const m = await machine("macbook", { graceMs: 1500 });
+    await addTicket();
+
+    const res = await run("POS-1");
+
+    expect(res.status).toBe(409);
+    // OpenCode had started; the runner hears "too late" and stops it.
+    const pid = await eventually(async () => readdirSync(join(dir, "macbook-calls")).map((f) => /^call-(\d+)$/.exec(f)?.[1]).find(Boolean));
+    await eventually(async () => Bun.spawnSync(["ps", "-p", pid!]).exitCode !== 0);
+    expect(await ticket("POS-1")).toMatchObject({ status: "queued", run: null });
+    const state = JSON.parse(readFileSync(join(m.home.paths.dataDir, "runner-runs.json"), "utf8"));
+    expect(state.runs["POS-1"].pending).toBeNull();
+  }, 20_000);
+
+  test("a session the machine has no record of is not continued: the run starts a fresh one", async () => {
+    await setup();
+    const m = await machine("macbook");
+    await addTicket();
+    const first = (await (await run("POS-1")).json()).ticket.run;
+    release();
+    await ended("POS-1");
+    await eventually(async () => JSON.parse(readFileSync(join(m.home.paths.dataDir, "runner-runs.json"), "utf8")).runs["POS-1"].pending === null);
+    rmSync(join(m.home.paths.dataDir, "runner-runs.json"));
+
+    const again = await run("POS-1");
+
+    expect(again.status).toBe(200);
+    const second = (await again.json()).ticket.run;
+    expect(second.sessionId).toMatch(/^ses_/);
+    expect(second.sessionId).not.toBe(first.sessionId);
+  }, 20_000);
+
+  test("the board restarting in the middle does not end the run; it ends when the runner says so", async () => {
+    await setup({ run: { pollMs: 30 } });
+    await machine("macbook", { fake: { hold: true, output: "boom\n", exit: 3 } });
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+
+    await board.restart({ port: Number(new URL(board.url).port) });
+    await Bun.sleep(300); // several rounds of the board's own process watcher
+
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "running", machine: "macbook" });
+    expect((await run("POS-1")).status).toBe(409);
+
+    release();
+
+    expect((await ended("POS-1")).run).toMatchObject({ state: "failed", note: "boom", machine: "macbook" });
+  }, 20_000);
+});
+
+describe("choosing the machine", () => {
+  test("with one machine able to run the ระบบ it goes there; with several the owner must say which", async () => {
+    await setup({ server: true });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    await addTicket();
+
+    const unsaid = await run("POS-1");
+    expect(unsaid.status).toBe(400);
+    expect(await message(unsaid)).toContain("server, macbook");
+    const nobody = await run("POS-1", { machine: "nope" });
+    expect(nobody.status).toBe(400);
+
+    const there = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    expect(job.ref).toBe("POS-1");
+    // One run per ระบบ counts every machine, also while the first is still starting.
+    expect((await run("POS-2", { machine: "server" })).status).toBe(409);
+    expect((await a.report(job.id, "started", started)).status).toBe(200);
+    expect((await (await there).json()).ticket.run.machine).toBe("macbook");
+    expect((await run("POS-2", { machine: "server" })).status).toBe(409);
+
+    expect((await a.report(job.id, "ended", { failed: false, note: "" })).status).toBe(200);
+    const onServer = await run("POS-2", { machine: "server" });
+    expect(onServer.status).toBe(200);
+    expect((await onServer.json()).ticket.run.machine).toBe("server");
+  });
+
+  test("refuses a machine that is not connected or has not declared the ระบบ, at once", async () => {
+    await setup({ server: true, run: { startTimeoutMs: 60_000 } });
+    await addMachine(board, "idle");
+    const { token } = await addMachine(board, "asleep");
+    await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
+    await addTicket();
+
+    const undeclared = await run("POS-1", { machine: "idle" });
+    expect(undeclared.status).toBe(409);
+    expect(await message(undeclared)).toContain("devboard runner repo add POS");
+    const asleep = await run("POS-1", { machine: "asleep" });
+    expect(asleep.status).toBe(409);
+    expect(await message(asleep)).toContain("ไม่ได้ต่ออยู่");
+    expect((await ticket("POS-1")).status).toBe("queued");
+  });
+
+  test("the old rules still hold: drafts and blocked Tickets do not run anywhere", async () => {
+    await setup();
+    await rawMachine("macbook");
+    await addTicket({ status: "draft" });
+    await addTicket({ blockedBy: ["POS-1"] });
+    expect((await run("POS-1")).status).toBe(409);
+    expect((await run("POS-2")).status).toBe(409);
+  });
+
+  test("a PR to fix may run on any machine, and the job is data only", async () => {
+    await setup({ server: true });
+    const serverRepo = (await (await board.get("/api/projects/POS")).json()).project.repoPath;
+    const a = await rawMachine("macbook");
+    const { token } = await connectAgent(board);
+    await addTicket();
+    // First run on the server, then the Agent opens a PR and the owner sends it back.
+    const first = (await (await run("POS-1", { machine: "server" })).json()).ticket;
+    expect(first.run.machine).toBe("server");
+    release();
+    await ended("POS-1");
+    await callTool(board, token, "report_card", { ref: "POS-1", branch: "slice/7-scan", step: "ci" });
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    const { requests } = await (await board.get("/api/requests?status=open")).json();
+    await board.post(`/api/requests/${requests[0].id}/resolve`, { changes: "เพิ่ม test" });
+
+    const fixing = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+
+    expect(Object.keys(job).sort()).toEqual(["branch", "id", "pr", "previousSessionId", "project", "ref", "title"]);
+    expect(job).toMatchObject({ project: "POS", ref: "POS-1", title: "งาน", branch: "slice/7-scan", pr: { number: 7 }, previousSessionId: null });
+    // Nothing of the server's own repo, worktree or session goes to another machine.
+    expect(JSON.stringify(job)).not.toContain(serverRepo);
+    expect(JSON.stringify(job)).not.toContain(first.run.sessionId);
+    expect((await a.report(job.id, "started", { ...started, branch: "slice/7-scan" })).status).toBe(200);
+    expect((await (await fixing).json()).ticket).toMatchObject({ status: "in-progress", run: { machine: "macbook" } });
+  });
+
+  test("a Ticket in progress whose machine was removed may go on elsewhere", async () => {
+    await setup({ server: true });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const there = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+    await a.report(job.id, "started", started);
+    await there;
+    await a.report(job.id, "ended", { failed: false, note: "" });
+
+    await board.delete("/api/machines/macbook");
+
+    const res = await run("POS-1");
+    expect(res.status).toBe(200);
+    expect((await res.json()).ticket.run.machine).toBe("server");
+  });
+});
+
+describe("what a runner may and may not do", () => {
+  test("a machine reports only its own runs", async () => {
+    await setup();
+    const a = await rawMachine("macbook");
+    const b = await rawMachine("intruder");
+    await addTicket();
+    const waiting = run("POS-1", { machine: "macbook" });
+    const job = await a.poll();
+
+    expect((await b.report(job.id, "started", started)).status).toBe(403);
+    expect((await b.report(job.id, "failed", { reason: "x" })).status).toBe(403);
+    expect((await a.report(job.id, "started", { ...started, sessionId: "x; rm -rf ~" })).status).toBe(400);
+    expect((await a.report(job.id, "started", started)).status).toBe(200);
+    expect((await waiting).status).toBe(200);
+
+    expect((await b.report(job.id, "ended", { failed: true, note: "ไม่ใช่ของฉัน" })).status).toBe(403);
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "running", machine: "macbook" });
+
+    // Saying it twice is fine (the first answer may have been lost); the end is kept once, cut at 1000.
+    expect((await a.report(job.id, "started", started)).status).toBe(200);
+    expect((await a.report(job.id, "ended", { failed: true, note: "x".repeat(3000) })).status).toBe(200);
+    expect((await a.report(job.id, "ended", { failed: false, note: "อีกรอบ" })).status).toBe(200);
+    const t = await ticket("POS-1");
+    expect(t.run.state).toBe("failed");
+    expect(t.run.note.length).toBeLessThanOrEqual(1000);
+    expect((await a.report("no-such-job", "ended", { failed: false, note: "" })).status).toBe(404);
+  });
+
+  test("a job nobody reported on in time is cancelled: a runner that asks later gets nothing", async () => {
+    await setup({ run: { startTimeoutMs: 200 } });
+    const a = await rawMachine("macbook");
+    await addTicket();
+
+    const res = await run("POS-1");
+
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("macbook");
+    expect((await ticket("POS-1")).status).toBe("queued");
+    expect(await a.poll()).toBeNull();
+  });
+
+  test("a runner that took the job but answers after the board gave up is told to stop", async () => {
+    await setup({ run: { startTimeoutMs: 300 } });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const waiting = run("POS-1");
+    const job = await a.poll();
+    expect((await waiting).status).toBe(409);
+
+    expect((await a.report(job.id, "started", started)).status).toBe(404);
+    expect(await ticket("POS-1")).toMatchObject({ status: "queued", run: null });
+    // The ระบบ is free again.
+    const again = run("POS-1");
+    expect((await a.poll()).ref).toBe("POS-1");
+    await again;
+  });
+
+  test("a poll with no job is held, answers null, and keeps the machine connected meanwhile", async () => {
+    await setup({ run: { holdMs: 700 }, machines: { offlineAfterMs: 300, sweepMs: 50 } });
+    const a = await rawMachine("macbook");
+    const t0 = Date.now();
+    const polling = a.poll();
+    await Bun.sleep(500);
+    expect((await listMachines(board))[0]!.connected).toBe(true);
+    expect(await polling).toBeNull();
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(600);
+  });
+
+  test("a job reaches a runner that is already waiting, without delay", async () => {
+    await setup({ run: { holdMs: 4000 } });
+    const a = await rawMachine("macbook");
+    await addTicket();
+    const polling = a.poll();
+    await Bun.sleep(100);
+    const t0 = Date.now();
+    const waiting = run("POS-1");
+    const job = await polling;
+    expect(Date.now() - t0).toBeLessThan(1000);
+    await a.report(job.id, "failed", { reason: "ไม่มี repo" });
+    const res = await waiting;
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("ไม่มี repo");
+  });
+});
+
+test("the page bundle lets the owner choose the machine and shows where a Ticket ran", async () => {
+  await setup();
+  const html = await (await board.get("/")).text();
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
+  const bundle = (
+    await Promise.all(scripts.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
+  ).join("\n");
+
+  for (const text of ["data-run-machine", "devboard-run-machine:", "รันได้ที่", "session อยู่ที่เครื่องนั้น"]) expect(bundle).toContain(text);
+});

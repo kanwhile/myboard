@@ -8,6 +8,8 @@ import { VERSION } from "../version.ts";
 import { explain } from "./cli.ts";
 import { callBoard } from "./client.ts";
 import { writeRunnerConfig, type RunnerConfig } from "./config.ts";
+import { repoPaths } from "./repos.ts";
+import { pendingRuns as unreportedRuns } from "./runs.ts";
 import { managerOf, runnerMachine, startRunner, stopRunner } from "./service.ts";
 import { liveRunner } from "./state.ts";
 import { forwardSpec, sshOf } from "./tunnel.ts";
@@ -25,13 +27,13 @@ function runnerHere(paths: Paths): RunnerConfig {
 }
 
 /** ระบบ whose repo this machine declared (`devboard runner repo add`). */
-export function declaredRepos(_config: RunnerConfig): { code: string; path: string }[] {
-  return [];
+export function declaredRepos(config: RunnerConfig): { code: string; path: string }[] {
+  return Object.entries(repoPaths(config)).map(([code, path]) => ({ code, path }));
 }
 
 /** Runs this machine started and has not yet reported as ended. */
-export function pendingRuns(_paths: Paths): { ref: string; startedAt: string }[] {
-  return [];
+export function pendingRuns(paths: Paths, config: RunnerConfig): { ref: string; startedAt: string }[] {
+  return unreportedRuns(paths, config.board).map((r) => ({ ref: r.ref, startedAt: r.pending!.startedAt }));
 }
 
 export async function start() {
@@ -88,7 +90,7 @@ export async function status(args: string[]) {
         }
       : null,
     repos: declaredRepos(config),
-    runs: pendingRuns(paths),
+    runs: pendingRuns(paths, config),
     configFile: paths.runnerConfigFile,
     logFile: unit.logFile,
     service,

@@ -1,7 +1,7 @@
 import type { Board } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox, Resolution } from "./inbox.ts";
-import { BoardError, type Ticket } from "./domain.ts";
+import { BoardError, slugOfRepo, type Ticket } from "./domain.ts";
 import { searchPath } from "./launcher.ts";
 import { REVIEW_PR, type Tracker } from "./tracker.ts";
 
@@ -119,10 +119,4 @@ async function output(command: string[]): Promise<string | null> {
 function slugOfPr(pr: NonNullable<Ticket["pr"]>): string | null {
   const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?$/i.exec(pr.url);
   return m && Number(m[2]) === pr.number ? m[1]!.toLowerCase() : null;
-}
-
-/** `owner/repo` of a repo link or git remote on github.com. */
-function slugOfRepo(link: string): string | null {
-  const m = /(?:^|[/@])github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(link.trim());
-  return m ? m[1]!.toLowerCase() : null;
 }
