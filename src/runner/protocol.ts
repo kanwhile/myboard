@@ -9,7 +9,8 @@
  * and the board answers, in this order:
  *   401 { error: { kind: "unauthorized" } }                 token missing, wrong, or its เครื่อง was removed
  *   426 { error: { kind: "protocol-mismatch", protocol } }  the runner speaks another protocol → `devboard update`
- *   otherwise the route's own answer — and the เครื่อง counts as seen now.
+ *   otherwise the route's own answer — and the เครื่อง counts as seen now
+ *   (except GET /api/runner/me, which a CLI asks without a runner running).
  *
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).

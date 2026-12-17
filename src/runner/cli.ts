@@ -60,7 +60,8 @@ async function setup(args: string[]) {
 
   let name: string | null = null;
   if (!values["no-check"]) {
-    const reply = await callBoard<Beat>(config, "/api/runner/heartbeat", { timeoutMs: 5000 });
+    // Asking who we are does not make the machine look connected; only the running runner does.
+    const reply = await callBoard<Beat>(config, "/api/runner/me", { method: "GET", timeoutMs: 5000 });
     if (!reply.ok) {
       const hint = reply.reason === "unreachable" ? " (หรือใช้ --no-check เพื่อบันทึกโดยยังไม่ตรวจ)" : "";
       throw new CliError(`${explain(reply, board)}${hint} — ยังไม่ได้บันทึกอะไร`);

@@ -118,6 +118,27 @@ test("a runner speaking another protocol is refused and told to update, and does
   expect((await runnerFetch(board, "/api/runner/heartbeat", { token: "dvm_nope", protocol: 99 })).status).toBe(401);
 });
 
+test("a machine's token can ask which machine it is without counting as connected", async () => {
+  const { token } = await addMachine(board);
+
+  const res = await runnerFetch(board, "/api/runner/me", { token, method: "GET" });
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ protocol: RUNNER_PROTOCOL, machine: { name: "macbook", connected: false, lastSeenAt: null } });
+  expect((await listMachines(board))[0]).toMatchObject({ connected: false, lastSeenAt: null });
+  expect((await runnerFetch(board, "/api/runner/me", { token: "dvm_nope", method: "GET" })).status).toBe(401);
+  expect((await runnerFetch(board, "/api/runner/me", { token, method: "GET", protocol: 99 })).status).toBe(426);
+});
+
+test("`devboard runner setup --no-check` writes the config without asking the board", async () => {
+  const other = home();
+  const res = await other.devboard(["runner", "setup", "--board", "http://127.0.0.1:1", "--token", "dvm_later", "--no-check"]);
+
+  expect(res.code).toBe(0);
+  expect(JSON.parse(readFileSync(other.paths.runnerConfigFile, "utf8"))).toEqual({ board: "http://127.0.0.1:1", token: "dvm_later" });
+  expect((await other.devboard(["runner", "setup", "--board", "http://127.0.0.1:1", "--token", "dvm_x"])).code).toBe(1);
+});
+
 test("an unknown runner route still needs a token", async () => {
   const { token } = await addMachine(board);
   expect((await runnerFetch(board, "/api/runner/nope", { token: null })).status).toBe(401);
@@ -274,8 +295,8 @@ test("a running `devboard runner` makes its machine show as connected, and stopp
   board = await startTestBoard({ machines: { offlineAfterMs: 600, sweepMs: 50 } });
   const { token } = await addMachine(board);
   const other = home();
-  // --no-check: setup itself does not touch the board, so the machine has never been seen.
-  await other.devboard(["runner", "setup", "--board", board.url, "--token", token, "--no-check"]);
+  await other.devboard(["runner", "setup", "--board", board.url, "--token", token]);
+  // Setting up is not running: the machine has still never been seen.
   expect((await listMachines(board))[0]!.lastSeenAt).toBeNull();
   const events = await openEventStream(board);
 

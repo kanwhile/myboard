@@ -33,12 +33,14 @@ export function machineRoutes(machines: Machines) {
 
 /**
  * Wrap a `/api/runner/*` handler: Bearer token of a เครื่อง that is not removed,
- * then the protocol number, then the เครื่อง counts as seen. The handler gets
- * the เครื่อง the request came from. Every runner route goes through this.
+ * then the protocol number, then the เครื่อง counts as seen (unless `seen: false`).
+ * The handler gets the เครื่อง the request came from. Every runner route goes through this.
  */
 export function runnerRoute<R extends Request = Request>(
   machines: Machines,
   handler: (machine: Machine, req: R) => Response | Promise<Response>,
+  /** `seen: false` — a question from a CLI on that machine, not from its running runner: it stays "ไม่ได้ต่อ". */
+  options: { seen?: boolean } = {},
 ) {
   return (req: R) =>
     handle(() => {
@@ -55,6 +57,7 @@ export function runnerRoute<R extends Request = Request>(
           { status: 426 },
         );
       }
+      if (options.seen === false) return handler(machine, req);
       const version = (req.headers.get(RUNNER_VERSION_HEADER) ?? "").slice(0, 40);
       return handler(machines.seen(machine.id, version), req);
     });
@@ -65,6 +68,10 @@ export function runnerRoutes(machines: Machines) {
     /** "I am still here." Any other runner request counts as one too. */
     "/api/runner/heartbeat": {
       POST: runnerRoute(machines, (machine) => Response.json({ machine, protocol: RUNNER_PROTOCOL })),
+    },
+    /** "Which machine does this token belong to?" — for setup and status; does not count as being connected. */
+    "/api/runner/me": {
+      GET: runnerRoute(machines, (machine) => Response.json({ machine, protocol: RUNNER_PROTOCOL }), { seen: false }),
     },
     // Unknown runner routes: 401 without a token, like the known ones.
     "/api/runner/*": runnerRoute(machines, () => apiNotFound()),
