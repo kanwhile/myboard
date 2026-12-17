@@ -566,13 +566,6 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .pipe-move { display: flex; gap: 4px; }
 .pipe-move wa-button::part(base) { padding: 0 8px; min-width: 0; }
 
-.attention-row { display: flex; flex-direction: column; gap: 12px; }
-@media (min-width: 1000px) { .attention-row { flex-direction: row; align-items: center; justify-content: space-between; } }
-.attention-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
-.attention-name { font-size: 14px; }
-.attention-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.attention-meta b { color: var(--wa-color-text-normal); font-weight: 600; }
-.attention-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 
 .roadmap { overflow: hidden; }
 .roadmap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
@@ -638,3 +631,27 @@ kbd {
   font-family: var(--wa-font-family-code); font-size: 11px; padding: 0 5px; border-radius: 4px;
   border: 1px solid var(--border); background: var(--subtle); color: var(--muted-foreground);
 }
+
+/* ===== ต้องโฟกัส (redesign ticket 05, attention.ts): wide cards with a Check-in box ===== */
+.focus-filters { gap: 8px; }
+.focus-list { display: flex; flex-direction: column; gap: 16px; }
+.focus-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 22px;
+  background: var(--paper); border: 1px solid var(--line); border-left: 6px solid var(--line);
+  border-radius: var(--radius-cards);
+}
+@media (min-width: 900px) { .focus-card { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; } }
+.focus-card.is-blocked { border-left-color: var(--coral); }
+.focus-card.is-risk { border-left-color: var(--sun); }
+.focus-card.is-other { border-left-color: var(--ink-3); }
+.focus-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.focus-main h3 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+.focus-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.focus-reasons li::before { content: "• "; color: var(--ink-3); }
+.focus-reasons b { font-weight: 600; }
+.focus-reasons a { color: var(--blue); font-weight: 500; text-decoration: none; }
+.focus-reasons a:hover { text-decoration: underline; }
+.coral-text { color: var(--coral-ink); }
+.checkin-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--canvas); align-self: start; }
+.checkin-box > b { font-size: 13px; }
+

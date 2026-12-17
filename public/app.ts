@@ -18,17 +18,18 @@ import { connectLive, createRenderGuard } from "./live.ts";
 import { initMachines, onMachineChange, renderRunTargets, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
-  blockingTodo,
   inboxChip,
   inboxSummary,
   inboxViews,
   initInbox,
   onInboxChange,
+  openTodos,
   renderProjectTodos,
   resyncInbox,
 } from "./inbox.ts";
 import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
 import { initOverview, overviewViews } from "./overview.ts";
+import { attentionViews, initAttention } from "./attention.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
 import { todayViews } from "./today.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
@@ -67,7 +68,7 @@ const VIEWS: View[] = [
   overviewViews.overview,
   ...inboxViews,
   overviewViews.pipeline,
-  overviewViews.attention,
+  ...attentionViews,
   overviewViews.roadmap,
   ...queueViews,
   ...notesViews,
@@ -1368,7 +1369,18 @@ initOverview({
   banner: () => renderPlanBars(),
   attention: attentionItems,
   inbox: inboxSummary,
-  blockingTodo,
+  reload() {
+    load(true);
+    resyncInbox();
+  },
+});
+initAttention({
+  render,
+  toast,
+  attention: attentionItems,
+  projects: () => state.projects,
+  loadError: () => state.loadError,
+  openTodos,
   reload() {
     load(true);
     resyncInbox();

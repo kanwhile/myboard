@@ -34,11 +34,14 @@ let ctx: InboxContext;
 
 export const inboxViews = [{ id: "inbox", label: "รอคุณ", render: renderInbox, badge: () => state.summary.open }];
 
-/* Attention Needed and the number strip are drawn by overview.ts (ticket 10); they read these. */
+/* ต้องโฟกัส (attention.ts) and the number strip (overview.ts) read these. */
 export const attentionItems = () => state.attention;
 export const inboxSummary = () => state.summary;
-export function blockingTodo(code: string): string | null {
-  return state.requests.find((r) => r.status === "open" && r.blocking && r.project === code)?.title ?? null;
+/** Open todos of a ระบบ, oldest first. */
+export function openTodos(code: string): InboxRequest[] {
+  return state.requests
+    .filter((r) => r.status === "open" && r.project === code)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
 /* ===== Data ===== */

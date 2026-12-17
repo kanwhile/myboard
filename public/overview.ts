@@ -1,11 +1,10 @@
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
 import { THAI_MONTHS, api, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 import { fromOptionValue, optionValue, pill } from "./kit.ts";
-import { requeueButton } from "./queue.ts";
 
 /**
  * Command Center views over every ระบบ (ticket 10): the number strip, search +
- * filters, card / table layout, Phase Pipeline, Attention Needed and Roadmap.
+ * filters, card / table layout, Phase Pipeline and Roadmap (ต้องโฟกัส: attention.ts).
  * Filtering uses Board Core's own rule (`matchesFilter`) on live state.
  */
 
@@ -20,8 +19,6 @@ export type OverviewContext = {
   card(p: Project): string;
   attention(): AttentionItem[];
   inbox(): { open: number; blocking: number; byProject: Record<string, { open: number; blocking: number }> };
-  /** Title of the first todo an Agent is blocked on in this ระบบ, if any. */
-  blockingTodo(code: string): string | null;
   /** Re-read ระบบ and Attention after a write (live updates also arrive). */
   reload(): void;
   /** Shown above the numbers on the Command Center view only (the "OpenBot ส่งแผน" bars, ticket 05). */
@@ -41,12 +38,6 @@ let ctx: OverviewContext;
 export const overviewViews = {
   overview: { id: "overview", label: "Command Center", render: () => withControls("overview", renderCardsOrTable) },
   pipeline: { id: "pipeline", label: "Phase Pipeline", render: () => withControls("pipeline", renderPipeline) },
-  attention: {
-    id: "attention",
-    label: "ต้องโฟกัส",
-    render: () => withControls("attention", renderAttention),
-    badge: () => ctx.attention().length,
-  },
   roadmap: { id: "roadmap", label: "Roadmap", render: () => withControls("roadmap", renderRoadmap) },
 };
 
@@ -262,7 +253,7 @@ function renderResults() {
   const out = root?.querySelector<HTMLElement>("[data-overview-results]");
   if (!root || !out) return;
   const view = root.dataset.overview as ViewId;
-  out.innerHTML = { overview: renderCardsOrTable, pipeline: renderPipeline, attention: renderAttention, roadmap: renderRoadmap }[
+  out.innerHTML = { overview: renderCardsOrTable, pipeline: renderPipeline, roadmap: renderRoadmap }[
     view
   ](filtered());
 }
@@ -404,62 +395,6 @@ function onDrop(e: DragEvent) {
   void movePhase(code, col.dataset.dropPhase as Phase);
 }
 
-/* ===== Attention Needed ===== */
-
-function renderAttention(projects: Project[]): string {
-  const shown = new Set(projects.map((p) => p.code));
-  const items = ctx.attention().filter((p) => shown.has(p.code));
-  if (!ctx.attention().length) {
-    return `
-      <div class="panel empty">
-        <h2 class="success-text">ไม่มีระบบที่ติดปัญหาหรือนิ่งเกินกำหนด</h2>
-        <p class="muted">ทุกระบบเดินหน้าตามแผน (On Track)</p>
-      </div>`;
-  }
-  if (!items.length) return noMatch();
-  return `
-    <p class="muted small">ระบบที่ Blocked, At Risk, นิ่ง ≥ 7 วัน หรือมี Agent หยุดรอคุณ</p>
-    <div class="stack-sm">${items.map(attentionCard).join("")}</div>`;
-}
-
-function attentionCard(p: AttentionItem): string {
-  const todos = ctx.inbox().byProject[p.code]?.open ?? 0;
-  const waiting = ctx.blockingTodo(p.code);
-  const cause = p.blocker
-    ? `<span class="blocker-text">${esc(p.blocker)}</span>`
-    : waiting
-      ? `<span class="waiting-text">${esc(waiting)}</span>`
-      : p.quotaStopped.length
-        ? `<span class="waiting-text">pick-task หยุดเพราะโควตา: ${esc(p.quotaStopped.join(", "))} — ใส่กลับเข้าคิวเมื่อโควตากลับมา</span>`
-        : `<span>ยังไม่มีบันทึก Blocker — ควรอัปเดตสถานะล่าสุด</span>`;
-  const unblock = p.health !== "On Track" || p.blocker;
-  return `
-    <wa-card class="attention-card">
-      <div class="attention-row">
-        <div class="attention-body" data-open-project="${esc(p.code)}">
-          <div class="pills">
-            ${codeTag(p.code)}
-            <a class="link-plain attention-name" href="${projectHref(p.code)}">${esc(p.name)}</a>
-            ${p.reasons.map((r) => pill(r === "Blocked" ? "danger" : "warning", r)).join("")}
-          </div>
-          <div class="small"><span class="muted">สาเหตุ / Blocker: </span>${cause}</div>
-          <div class="muted small attention-meta">
-            <span>เฟส: <b>${esc(p.phase)}</b></span>
-            <span>คืบหน้า: <b>${p.tickets.progress}%</b></span>
-            <span>กำหนดส่ง: <b>${shortDate(p.targetDate)}</b></span>
-            <span class="${p.stale ? "stale-text" : ""}">${updatedLabel(p.daysSinceUpdate)}</span>
-          </div>
-        </div>
-        <div class="attention-actions">
-          ${p.quotaStopped.map((ref) => requeueButton(ref, `ใส่ ${ref} กลับเข้าคิว`)).join("")}
-          ${todos ? `<wa-button size="s" appearance="outlined" href="#/inbox"><wa-icon slot="start" name="bell"></wa-icon>ดู todo ${todos}</wa-button>` : ""}
-          <wa-button size="s" appearance="outlined" data-checkin="${esc(p.code)}">บันทึก Check-in วันนี้</wa-button>
-          ${unblock ? `<wa-button size="s" variant="brand" appearance="filled" data-unblock="${esc(p.code)}">ปลดล็อกเป็น On Track</wa-button>` : ""}
-        </div>
-      </div>
-    </wa-card>`;
-}
-
 /* ===== Roadmap Timeline ===== */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -563,16 +498,6 @@ function onClick(e: MouseEvent) {
     const next = p && PHASES[PHASES.indexOf(p.phase) + Number(move.dataset.dir)];
     if (p && next) void movePhase(p.code, next);
     return;
-  }
-  const checkin = target.closest<HTMLElement>("[data-checkin]");
-  if (checkin) {
-    const code = checkin.dataset.checkin!;
-    return void post(`/api/projects/${encodeURIComponent(code)}/checkin`, {}, "POST", `บันทึก Check-in ของ ${code} แล้ว`);
-  }
-  const unblock = target.closest<HTMLElement>("[data-unblock]");
-  if (unblock) {
-    const code = unblock.dataset.unblock!;
-    return void post(`/api/projects/${encodeURIComponent(code)}/unblock`, {}, "POST", `${code} กลับมาเป็น On Track แล้ว`);
   }
   const open = target.closest<HTMLElement>("[data-open-project]");
   if (open && !target.closest("a, button, wa-button")) location.hash = projectHref(open.dataset.openProject!);
