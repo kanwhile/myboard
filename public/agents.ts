@@ -267,6 +267,11 @@ export function projectAgents(code: string, tickets: Ticket[]): Agent[] {
   return state.agents.filter((a) => a.project === code || holders.has(a.name));
 }
 
+/** How many Agents report working on a ระบบ right now (the ระบบ card's foot). */
+export function workingAgents(code: string): number {
+  return state.agents.filter((a) => a.project === code && a.status === "working").length;
+}
+
 export function renderProjectAgents(code: string, tickets: Ticket[]): string {
   const agents = projectAgents(code, tickets);
   if (!agents.length) {
