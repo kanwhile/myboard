@@ -1,3 +1,4 @@
+import { keepTicket, viewQuery } from "./ticket-route.ts";
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
 import { THAI_MONTHS, api, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 import { fromOptionValue, optionValue, pill } from "./kit.ts";
@@ -100,9 +101,9 @@ function filtered(): Project[] {
 
 /** The filters in the current hash, or null when it carries none. Unknown values are ignored. */
 function hashFilter(): ProjectFilter | null {
-  const i = location.hash.indexOf("?");
-  if (i < 0) return null;
-  const params = new URLSearchParams(location.hash.slice(i + 1));
+  // An open Ticket (`ticket=`) is not a filter.
+  const params = viewQuery(location.hash);
+  if (!params) return null;
   const f: ProjectFilter = {};
   const q = params.get("q")?.trim();
   if (q) f.q = q;
@@ -123,7 +124,7 @@ function writeHash(view: ViewId) {
   if (f.q) params.set("q", f.q);
   if (f.stale) params.set("stale", "1");
   const query = params.toString();
-  const hash = `#/${view}${query ? `?${query}` : ""}`;
+  const hash = keepTicket(`#/${view}${query ? `?${query}` : ""}`);
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 

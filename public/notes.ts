@@ -1,3 +1,4 @@
+import { keepTicket, viewQuery } from "./ticket-route.ts";
 import type { Agent } from "../src/core/agent-domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
@@ -151,9 +152,9 @@ const ALL = "__all";
 
 /** Filters in the hash (`#/notes?project=PAY-GW&kind=lesson`), so other pages can link to a slice. */
 function hashFilter(): Filter | null {
-  const i = location.hash.indexOf("?");
-  if (i < 0) return null;
-  const p = new URLSearchParams(location.hash.slice(i + 1));
+  // An open Ticket (`ticket=`) is not a filter.
+  const p = viewQuery(location.hash);
+  if (!p) return null;
   const kind = p.get("kind") ?? "";
   return {
     q: p.get("q")?.trim() ?? "",
@@ -168,7 +169,7 @@ function hashFilter(): Filter | null {
 
 function writeHash() {
   const query = filterQuery(state.filter);
-  const hash = `#/notes${query ? `?${query}` : ""}`;
+  const hash = keepTicket(`#/notes${query ? `?${query}` : ""}`);
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 
