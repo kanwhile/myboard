@@ -8,13 +8,20 @@
 
 **Status:** ready-for-agent
 
-- [ ] `DESIGN.md` เขียนใหม่เป็น style reference "Daily Brief": สี (canvas, paper, sunk, เส้น, ink 3 ระดับ, primary สีเดียว, สีเน้น coral / sun / mint / lilac / sky แบบเข้ม + อ่อน + สีตัวอักษร), ความหมายของสี, รูปทรง (pill, การ์ด 16px, การ์ดเด่น 18–22px), ตัวอักษร sans + serif สำหรับเนื้อหาเชิงอ่าน (font stack ของระบบ ไม่ bundle font ใหม่), pattern หัวหน้าแบบประโยค, กฎเงา, ธีมมืด — คงกฎ "ห้าม emoji ใน UI"
-- [ ] token ธีมสว่างและ `.wa-dark` ตาม mockup ทั้ง token ของ Web Awesome และ token ของบอร์ด; ปุ่มสลับธีมเดิมใช้ได้
-- [ ] ไอคอนที่ดีไซน์ใหม่ใช้ (ชนิด todo, เครื่อง, รัน, ปิด, ลิงก์ ฯลฯ) ลงทะเบียนใน icon library ของ kit เป็น data URI
-- [ ] helper ใช้ร่วม: pill ตามความหมายสี, แถบขั้นตอน pick-task, avatar ของ Agent, หัวหน้าแบบประโยค (บรรทัดเล็ก + หัวเรื่องที่มีแถบไฮไลต์ + ประโยครอง serif)
-- [ ] หัวเว็บ: แบรนด์, เมนู 7 ช่องแบบ segmented พร้อมตัวนับ (รอคุณสี coral), สถานะเชื่อมต่อสด, สลับธีม, จดโน้ต (N), "ระบบใหม่"; ติดด้านบนแบบโปร่งเบลอ
-- [ ] sub-tab ของ "ระบบ" (การ์ด / ตาราง · Phase Pipeline · Roadmap) และ "Agents" (Agents · ความเคลื่อนไหว · เครื่อง · เชื่อมต่อ Agent) สลับ view เดิมได้; เมนูที่ active คือเมนูที่มี view ปัจจุบัน
-- [ ] route เดิมทุกตัวยังพาไปหน้าที่ถูก (`#/overview`, `#/inbox`, `#/pipeline`, `#/attention`, `#/roadmap`, `#/queue`, `#/notes`, `#/activity`, `#/agents`, `#/p/<code>`, `#/p/<code>/<ref>`); เพิ่ม `#/today` เป็น placeholder ที่ ticket 04 เติม — ระหว่างนี้ `#/` ยังไปหน้าเดิม
-- [ ] `test/page.test.ts`: assert token ใหม่ (primary และ canvas ทั้งสองธีม) แทน Notion Blue / `#f6f5f4`, เพิ่ม `wa-drawer` ในรายการ component, และ test ใหม่ว่าข้อความ UI ที่บอร์ดเขียนเองใน bundle ไม่มี emoji (Extended_Pictographic) โดยไม่รวมโค้ดของ kit
-- [ ] `bun test`, `bun run typecheck`, `bun run build` ผ่าน โดยไม่แก้ test อื่น
-- [ ] ตรวจด้วยมือ: ทุกหน้าเดิมเปิดได้ผ่านเมนูใหม่ทั้งสองธีม ไม่มีสีหรือข้อความที่อ่านไม่ออก
+- [x] `DESIGN.md` เขียนใหม่เป็น style reference "Daily Brief": สี (canvas, paper, sunk, เส้น, ink 3 ระดับ, primary สีเดียว, สีเน้น coral / sun / mint / lilac / sky แบบเข้ม + อ่อน + สีตัวอักษร), ความหมายของสี, รูปทรง (pill, การ์ด 16px, การ์ดเด่น 18–22px), ตัวอักษร sans + serif สำหรับเนื้อหาเชิงอ่าน (font stack ของระบบ ไม่ bundle font ใหม่), pattern หัวหน้าแบบประโยค, กฎเงา, ธีมมืด — คงกฎ "ห้าม emoji ใน UI"
+- [x] token ธีมสว่างและ `.wa-dark` ตาม mockup ทั้ง token ของ Web Awesome และ token ของบอร์ด; ปุ่มสลับธีมเดิมใช้ได้
+- [x] ไอคอนที่ดีไซน์ใหม่ใช้ (ชนิด todo, เครื่อง, รัน, ปิด, ลิงก์ ฯลฯ) ลงทะเบียนใน icon library ของ kit เป็น data URI
+- [x] helper ใช้ร่วม: pill ตามความหมายสี, แถบขั้นตอน pick-task, avatar ของ Agent, หัวหน้าแบบประโยค (บรรทัดเล็ก + หัวเรื่องที่มีแถบไฮไลต์ + ประโยครอง serif)
+- [x] หัวเว็บ: แบรนด์, เมนู 7 ช่องแบบ segmented พร้อมตัวนับ (รอคุณสี coral), สถานะเชื่อมต่อสด, สลับธีม, จดโน้ต (N), "ระบบใหม่"; ติดด้านบนแบบโปร่งเบลอ
+- [x] sub-tab ของ "ระบบ" (การ์ด / ตาราง · Phase Pipeline · Roadmap) และ "Agents" (Agents · ความเคลื่อนไหว · เครื่อง · เชื่อมต่อ Agent) สลับ view เดิมได้; เมนูที่ active คือเมนูที่มี view ปัจจุบัน
+- [x] route เดิมทุกตัวยังพาไปหน้าที่ถูก (`#/overview`, `#/inbox`, `#/pipeline`, `#/attention`, `#/roadmap`, `#/queue`, `#/notes`, `#/activity`, `#/agents`, `#/p/<code>`, `#/p/<code>/<ref>`); เพิ่ม `#/today` เป็น placeholder ที่ ticket 04 เติม — ระหว่างนี้ `#/` ยังไปหน้าเดิม
+- [x] `test/page.test.ts`: assert token ใหม่ (primary และ canvas ทั้งสองธีม) แทน Notion Blue / `#f6f5f4`, เพิ่ม `wa-drawer` ในรายการ component, และ test ใหม่ว่าข้อความ UI ที่บอร์ดเขียนเองใน bundle ไม่มี emoji (Extended_Pictographic) โดยไม่รวมโค้ดของ kit
+- [x] `bun test`, `bun run typecheck`, `bun run build` ผ่าน โดยไม่แก้ test อื่น
+- [x] ตรวจด้วยมือ: ทุกหน้าเดิมเปิดได้ผ่านเมนูใหม่ทั้งสองธีม ไม่มีสีหรือข้อความที่อ่านไม่ออก
+
+## Comments
+
+- ตรวจด้วยมือ (seed ใน HOME ชั่วคราว, 1440px และ 1100px): ทุก route เดิม (`#/`, `#/overview`, `#/inbox`, `#/pipeline`, `#/attention`, `#/roadmap`, `#/queue`, `#/notes`, `#/activity`, `#/agents`, `#/p/<code>`, `#/p/<code>/<ref>`) เปิดหน้าเดิมและเมนูที่ถูกติดสว่าง, route ที่ไม่รู้จักไป `#/overview`; ดูทั้งธีมสว่างและมืด อ่านออกทุกหน้า หัวเว็บอยู่บรรทัดเดียวที่ 1100px
+- ของใช้ร่วมสำหรับ ticket 02–11: `public/nav.ts` (`MENUS`, `menuOf`, `viewFromHash`, `DEFAULT_VIEW` — ticket 04 เปลี่ยนเป็น `"today"`), `public/today.ts` (placeholder), `kit.ts` (`pageHead`, `hl`, `meaningPill` + `MEANING`, `stepBar` แบบ `compact`, `avatar`, `countBadge(…, { loud })`, tone `sky` / `ink`, ปุ่ม `class="ink"`), CSS `.page`, `.page-head`, `.hl-*`, `.avatar`, `.row` ใน `app.css`
+- Agents แยกเป็น view `agents`, `agents/machines`, `agents/connect` แล้ว (หน้าตาเดิม) — ticket 10 จัด layout
+- เหลือให้ ticket อื่น: ปุ่มใน `wa-button-group` กลายเป็น pill แยกกันทีละปุ่ม (ตัวกรองความเคลื่อนไหว, แก้ไข / ดูผล) · `.focus-box` และ KPI ยังเป็นหน้าตาเดิม · AGENTS.md ยังชี้ mockup เดิม (ticket 11)

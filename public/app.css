@@ -374,7 +374,7 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .attach-open { min-width: 0; max-width: calc(100% - 24px); }
 .attach-open::part(label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attach-add { min-width: 64px; }
-.attach-add::part(base) { height: 100%; min-height: 64px; font-size: 16px; }
+.attach-add::part(base) { height: 100%; min-height: 64px; font-size: 16px; border-radius: var(--radius-cards); }
 .attach-kind { font-family: var(--wa-font-family-code); font-size: 10px; font-weight: 600; color: var(--muted-foreground); }
 .file-viewer { --width: min(960px, 92vw); }
 .file-viewer .markdown-body { max-height: 70vh; }

@@ -54,8 +54,9 @@
   --radius-dialog: 22px;
   --radius-inputs: 10px;
   --radius-small: 6px;
-  /* Buttons are pills */
-  --radius-buttons: var(--radius-pills);
+  /* app.css uses this (historical name) for inner boxes: Next Focus, code boxes, rows.
+     Kit buttons are pills through the `wa-button::part(base)` rule below. */
+  --radius-buttons: var(--radius-inputs);
 
   /* ===== Board tokens used by hand-written layout CSS (app.css) ===== */
   --background: var(--canvas);
