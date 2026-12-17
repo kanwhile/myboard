@@ -9,7 +9,7 @@ import {
   type TicketPr,
 } from "../src/core/domain.ts";
 import { pill, toast, type Tone } from "./kit.ts";
-import { api, esc } from "./format.ts";
+import { api, esc, ticketHref } from "./format.ts";
 
 /**
  * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
@@ -225,7 +225,7 @@ function renderQueue(): string {
 }
 
 function refLink(t: Ticket): string {
-  return `<a class="mono ref-link" href="#/p/${encodeURIComponent(t.project)}"><b>${esc(t.ref)}</b></a>`;
+  return `<a class="mono ref-link" href="${ticketHref(t.project, t.ref)}"><b>${esc(t.ref)}</b></a>`;
 }
 
 function runningCard(t: Ticket): string {

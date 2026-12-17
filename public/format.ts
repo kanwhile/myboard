@@ -38,6 +38,16 @@ export function projectHref(code: string) {
   return `#/p/${encodeURIComponent(code)}`;
 }
 
+/** The ระบบ code of a Ticket ref (`PAY-GW-3` → `PAY-GW`); a code may itself contain "-". */
+export function refProject(ref: string) {
+  return ref.replace(/-\d+$/, "");
+}
+
+/** A Ticket's own page, under its ระบบ. */
+export function ticketHref(code: string, ref: string) {
+  return `${projectHref(code)}/${encodeURIComponent(ref)}`;
+}
+
 /* ===== API: the page only talks to the REST adapter ===== */
 
 export class ApiError extends Error {
