@@ -13,8 +13,15 @@ export type Machine = {
   /** devboard version of the runner that last connected; "" until it does. */
   runnerVersion: string;
   createdAt: string;
+  /** ระบบ this machine declared it can run (`devboard runner repo add`), by code; `repo` = `owner/repo` of its origin or "". Never a path. */
+  projects: MachineProject[];
 };
 
+export type MachineProject = { code: string; repo: string };
+
+/** The server machine in `{ machine }` of a run request and in a run's `machine`. It is not a row of `machines`. */
+export const SERVER_MACHINE = "server";
+
 /** Names that mean the server machine itself (it needs no runner). */
-export const RESERVED_MACHINE_NAMES = ["server"];
+export const RESERVED_MACHINE_NAMES = [SERVER_MACHINE];
 export const MAX_MACHINE_NAME = 40;

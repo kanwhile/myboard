@@ -127,8 +127,10 @@ export type TicketRun = {
   endedAt: string | null;
   /** The error, or the Agent's last words; "" while running. */
   note: string;
-  /** Shell command that opens the session in OpenCode. */
+  /** Shell command that opens the session in OpenCode — on the machine named in `machine`. */
   command: string;
+  /** Where it ran: the name of a เครื่อง, or "server" for the board's own machine. */
+  machine: string;
 };
 
 export type TicketEvent = {
@@ -274,4 +276,10 @@ export function optionalText(value: unknown, field: string, max = Infinity): str
 /** Keep Activity lines short. */
 export function clip(text: string, max = 200) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** `owner/repo` (lowercase) of a repo link or git remote on github.com; null for anything else. */
+export function slugOfRepo(link: string): string | null {
+  const m = /(?:^|[/@])github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(link.trim());
+  return m ? m[1]!.toLowerCase() : null;
 }

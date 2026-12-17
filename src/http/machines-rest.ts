@@ -1,4 +1,5 @@
 import type { Machines } from "../core/machines.ts";
+import type { Runner } from "../core/runner.ts";
 import type { Machine } from "../core/machine-domain.ts";
 import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../runner/protocol.ts";
 import { bearer } from "./mcp.ts";
@@ -12,6 +13,9 @@ import { apiNotFound, handle, readJson } from "./rest.ts";
  */
 
 type NameRequest = Request & { params: { name: string } };
+type CodeRequest = Request & { params: { code: string } };
+type JobRequest = Request & { params: { id: string } };
+type Server = { timeout(req: Request, seconds: number): void };
 
 export function machineRoutes(machines: Machines) {
   return {
@@ -38,11 +42,11 @@ export function machineRoutes(machines: Machines) {
  */
 export function runnerRoute<R extends Request = Request>(
   machines: Machines,
-  handler: (machine: Machine, req: R) => Response | Promise<Response>,
+  handler: (machine: Machine, req: R, server?: Server) => Response | Promise<Response>,
   /** `seen: false` — a question from a CLI on that machine, not from its running runner: it stays "ไม่ได้ต่อ". */
   options: { seen?: boolean } = {},
 ) {
-  return (req: R) =>
+  return (req: R, server?: Server) =>
     handle(() => {
       const machine = machines.authenticate(bearer(req));
       if (req.headers.get(RUNNER_PROTOCOL_HEADER) !== String(RUNNER_PROTOCOL)) {
@@ -57,14 +61,61 @@ export function runnerRoute<R extends Request = Request>(
           { status: 426 },
         );
       }
-      if (options.seen === false) return handler(machine, req);
+      if (options.seen === false) return handler(machine, req, server);
       const version = (req.headers.get(RUNNER_VERSION_HEADER) ?? "").slice(0, 40);
-      return handler(machines.seen(machine.id, version), req);
+      return handler(machines.seen(machine.id, version), req, server);
     });
 }
 
-export function runnerRoutes(machines: Machines) {
+export function runnerRoutes(machines: Machines, runner: Runner) {
+  const ok = () => Response.json({ ok: true });
+  /** A report about one job, from the machine's running runner. */
+  const report = (act: (machine: Machine, jobId: string, body: Record<string, unknown>) => void) => ({
+    POST: runnerRoute(machines, async (machine, req: JobRequest) => {
+      act(machine, req.params.id, await readJson(req));
+      return ok();
+    }),
+  });
   return {
+    /**
+     * Which ระบบ this machine holds a repo of (code + `owner/repo` only). Sent by
+     * `devboard runner repo …` and by the runner before it connects, so neither
+     * makes the machine look connected.
+     */
+    "/api/runner/repos": {
+      GET: runnerRoute(machines, (machine) => Response.json({ repos: machines.reposOf(machine.id) }), { seen: false }),
+      PUT: runnerRoute(
+        machines,
+        async (machine, req) => Response.json({ ...machines.declareRepos(machine.id, (await readJson(req)).repos, true), machine }),
+        { seen: false },
+      ),
+    },
+    "/api/runner/repos/:code": {
+      PUT: runnerRoute(
+        machines,
+        async (machine, req: CodeRequest) =>
+          Response.json({ repo: machines.declareRepo(machine.id, req.params.code, (await readJson(req)).repo), machine }),
+        { seen: false },
+      ),
+      DELETE: runnerRoute(
+        machines,
+        (machine, req: CodeRequest) => {
+          machines.forgetRepo(machine.id, req.params.code);
+          return new Response(null, { status: 204 });
+        },
+        { seen: false },
+      ),
+    },
+    /** Long-poll for this machine's next run; held while there is none. */
+    "/api/runner/jobs/next": {
+      POST: runnerRoute(machines, async (machine, req, server) => {
+        server?.timeout(req, 0); // idle by design while it waits
+        return Response.json({ job: await runner.nextJob(machine, req.signal), machine });
+      }),
+    },
+    "/api/runner/jobs/:id/started": report(runner.reportStarted),
+    "/api/runner/jobs/:id/failed": report(runner.reportFailed),
+    "/api/runner/jobs/:id/ended": report(runner.reportEnded),
     /** "I am still here." Any other runner request counts as one too. */
     "/api/runner/heartbeat": {
       POST: runnerRoute(machines, (machine) => Response.json({ machine, protocol: RUNNER_PROTOCOL })),

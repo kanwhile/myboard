@@ -213,6 +213,37 @@ const MIGRATIONS: string[] = [
      removed_at     TEXT
    );
    CREATE UNIQUE INDEX machines_by_name ON machines (name COLLATE NOCASE) WHERE removed_at IS NULL`,
+  // Runs on other machines (ADR-0007). A run there has no pid or log the board could use, so
+  // both become nullable (SQLite: rebuild the table). `machine_id` NULL = the server machine;
+  // `job_id` is the id the machine's runner reports under. `machine_repos`: which เครื่อง
+  // declared it can run which ระบบ, and the `owner/repo` of its origin — never a path.
+  `CREATE TABLE ticket_runs_v2 (
+     id         INTEGER PRIMARY KEY,
+     ticket_id  INTEGER NOT NULL REFERENCES tickets(id),
+     session_id TEXT NOT NULL,
+     worktree   TEXT NOT NULL,
+     log_path   TEXT,
+     pid        INTEGER,
+     started_at TEXT NOT NULL,
+     ended_at   TEXT,
+     failed     INTEGER NOT NULL DEFAULT 0,
+     note       TEXT NOT NULL DEFAULT '',
+     machine_id INTEGER REFERENCES machines(id),
+     job_id     TEXT
+   );
+   INSERT INTO ticket_runs_v2 (id, ticket_id, session_id, worktree, log_path, pid, started_at, ended_at, failed, note)
+     SELECT id, ticket_id, session_id, worktree, log_path, pid, started_at, ended_at, failed, note FROM ticket_runs;
+   DROP TABLE ticket_runs;
+   ALTER TABLE ticket_runs_v2 RENAME TO ticket_runs;
+   CREATE INDEX ticket_runs_by_ticket ON ticket_runs (ticket_id, id);
+   CREATE UNIQUE INDEX ticket_runs_by_job ON ticket_runs (job_id) WHERE job_id IS NOT NULL;
+   CREATE TABLE machine_repos (
+     machine_id INTEGER NOT NULL REFERENCES machines(id),
+     project_id INTEGER NOT NULL REFERENCES projects(id),
+     repo       TEXT NOT NULL DEFAULT '',
+     created_at TEXT NOT NULL,
+     PRIMARY KEY (machine_id, project_id)
+   )`,
 ];
 
 export function openDatabase(path: string): Database {

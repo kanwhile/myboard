@@ -35,6 +35,8 @@ const HELP = `devboard ${VERSION} — Dev Command Center
                                (ที่เครื่องอื่น) ตั้งเครื่องนี้เป็นตัวรันประจำเครื่อง: ลง service ที่ต่อบอร์ดกลางเองทุกครั้งที่เปิดเครื่อง
                                --ssh ให้ตัวรันเปิด SSH tunnel ไปเครื่อง server เอง (--port = พอร์ตของบอร์ดที่ server)
                                บนเครื่องตัวรัน start · stop · status · logs · open · update · uninstall หมายถึงตัวรัน
+  devboard runner repo add <รหัสระบบ> <path> | list | remove <รหัสระบบ>
+                               บอกว่า repo ของระบบอยู่ที่ไหนบนเครื่องนี้ (path ไม่ถูกส่งไปที่บอร์ด) — แล้วกด "รัน" ให้มาทำที่เครื่องนี้ได้
   devboard runner              รันตัวรันเอง (ที่ service เรียก) — ต่อไม่ได้ก็ลองใหม่เอง
   devboard remote enable <url> [--name <ชื่อเครื่อง>]
                                ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY: DEVBOARD_MIRROR_KEY หรือ --key)
