@@ -30,7 +30,7 @@ export type JobContext = {
 };
 
 const CODE = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
-const REF = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d+$/;
+export const REF = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d+$/;
 
 /** The job, if it is one this runner will act on; a string says what is wrong with it. */
 export function checkJob(value: unknown): RunnerJob | string {

@@ -244,6 +244,9 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      PRIMARY KEY (machine_id, project_id)
    )`,
+  // Ticket 20: what became of the run's worktree once its PR was merged —
+  // '' not yet decided · 'removed' · 'kept' (left for the owner; Activity says why) · 'none' (nothing there).
+  `ALTER TABLE ticket_runs ADD COLUMN cleanup TEXT NOT NULL DEFAULT ''`,
 ];
 
 export function openDatabase(path: string): Database {
