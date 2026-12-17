@@ -10,7 +10,6 @@ import {
   type Ticket,
   type TicketAttachment,
   type TicketStatus,
-  type TicketSummary,
 } from "../src/core/domain.ts";
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, projectAgents, renderActivityEntry, renderProjectAgents, resyncAgents } from "./agents.ts";
@@ -19,7 +18,6 @@ import { initMachines, onMachineChange, renderRunTargets, resyncMachines } from 
 import {
   attentionItems,
   blockingTodo,
-  inboxChip,
   inboxSummary,
   inboxViews,
   initInbox,
@@ -29,13 +27,14 @@ import {
 } from "./inbox.ts";
 import { initNotes, liftButton, notesViews, onNoteChange, projectNotes, renderProjectNotes, resyncNotes } from "./notes.ts";
 import { initOverview, overviewViews } from "./overview.ts";
+import { initSystems, systemsViews } from "./systems.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
 import { todayViews } from "./today.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
 import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, runButton, runCommand, runStatus, stepBar } from "./queue.ts";
-import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, refProject, shortDate, ticketHref, updatedLabel } from "./format.ts";
+import { api, apiText, codeTag, esc, healthTone, projectHref, refProject, shortDate, ticketHref, updatedLabel } from "./format.ts";
 
 
 
@@ -64,11 +63,11 @@ type View = { id: string; label: string; render: () => string; badge?: () => num
 
 const VIEWS: View[] = [
   ...todayViews,
-  overviewViews.overview,
+  systemsViews.overview,
   ...inboxViews,
-  overviewViews.pipeline,
+  systemsViews.pipeline,
   overviewViews.attention,
-  overviewViews.roadmap,
+  systemsViews.roadmap,
   ...queueViews,
   ...notesViews,
   ...agentViews,
@@ -176,7 +175,7 @@ function renderNav() {
       ? countBadge(m.countTone, n, { loud: m.countTone === "danger" })
       : "";
   }
-  const showSubs = menu.subs.length > 1 && view !== "project";
+  const showSubs = menu.subs.length > 1 && view !== "project" && !menu.pageTabs;
   subTabs.hidden = !showSubs;
   if (!showSubs) return;
   if (subTabs.dataset.menu !== menu.id) {
@@ -204,59 +203,8 @@ function renderPage() {
   $("mainView").innerHTML = code ? renderProjectPage(code) : view!.render();
 }
 
-function renderProjectCard(p: Project): string {
-  const updated = updatedLabel(p.daysSinceUpdate);
-  return `
-    <article class="project-card" data-code="${esc(p.code)}">
-      <div class="card-top">
-        <div class="card-id">
-          ${codeTag(p.code)}
-          ${p.category ? `<span class="category">${esc(p.category)}</span>` : ""}
-        </div>
-        ${pill(healthTone(p.health), p.health, { dot: true })}
-      </div>
-      <h3>${esc(p.name)}</h3>
-      <div class="pills">
-        ${pill(phaseTone(p.phase), p.phase)}
-        ${p.stale ? pill("warning", `นิ่ง ${p.daysSinceUpdate} วัน`) : ""}
-        ${inboxChip(p.code)}
-      </div>
-      ${progressBlock(p)}
-      ${ticketChips(p.tickets)}
-      <div class="focus-box">
-        <div><span class="label">Next Focus: </span><span class="value">${p.nextFocus ? esc(p.nextFocus) : '<span class="label">—</span>'}</span></div>
-        ${p.blocker ? `<div class="blocker"><b>Blocker: </b>${esc(p.blocker)}</div>` : ""}
-      </div>
-      <div class="card-foot">
-        <span>ส่ง ${shortDate(p.targetDate)} · <span class="${p.stale ? "stale-text" : ""}">${updated}</span></span>
-        <a class="link" href="${projectHref(p.code)}">เปิดดู Tickets ›</a>
-      </div>
-    </article>`;
-}
-
 function progressBar(p: Project, label: string) {
   return `<wa-progress-bar value="${p.tickets.progress}" label="${esc(label)}" class="bar tone-${healthTone(p.health)}"></wa-progress-bar>`;
-}
-
-function progressBlock(p: Project) {
-  return `
-    <div class="progress">
-      <div class="progress-head">
-        <span class="muted">ความคืบหน้า (${p.tickets.total} Tickets)</span>
-        <b>${p.tickets.progress}%</b>
-      </div>
-      ${progressBar(p, `ความคืบหน้า ${p.name}`)}
-    </div>`;
-}
-
-function ticketChips(t: TicketSummary) {
-  return `
-    <div class="pills">
-      ${pill("brand", `ทำอยู่ ${t.active}`)}
-      ${pill("neutral", `รอทำ ${t.queued}`)}
-      ${pill("success", `เสร็จ ${t.done}/${t.total}`)}
-      ${t.draft ? pill("draft", `Draft ${t.draft}`) : ""}
-    </div>`;
 }
 
 /** `<wa-option>`s for a fixed list; values are encoded because they may contain spaces. */
@@ -523,11 +471,6 @@ const mainView = $("mainView");
 
 mainView.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
-  const card = target.closest<HTMLElement>(".project-card");
-  if (card && !target.closest("a, button, wa-button")) {
-    location.hash = projectHref(card.dataset.code!);
-    return;
-  }
   const ticket = target.closest<HTMLElement>(".ticket-card");
   if (ticket) return openTicket(ticket.dataset.ref!);
   const phase = target.closest<HTMLElement>("[data-set-phase]");
@@ -1364,8 +1307,6 @@ initOverview({
   toast,
   projects: () => state.projects,
   loadError: () => state.loadError,
-  card: renderProjectCard,
-  banner: () => renderPlanBars(),
   attention: attentionItems,
   inbox: inboxSummary,
   blockingTodo,
@@ -1373,6 +1314,14 @@ initOverview({
     load(true);
     resyncInbox();
   },
+});
+initSystems({
+  render,
+  toast,
+  projects: () => state.projects,
+  loadError: () => state.loadError,
+  banner: () => renderPlanBars(),
+  reload: () => load(true),
 });
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: routeView });
