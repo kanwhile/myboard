@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>แบบ B — Mission Control</title>
+<link rel="stylesheet" href="../../public/fonts/fonts.css" />
+<style>
+/* แบบ B — Mission Control: มืดเป็นหลัก, Agent อยู่ตรงกลางเรื่อง, คอลัมน์สดด้านขวาเปิดตลอด */
+:root {
+  --bg: #0a0c0f; --panel: #111419; --panel-2: #161a20; --line: #222831; --line-2: #1a1f26;
+  --ink: #e6e8eb; --ink-2: #9aa3ae; --ink-3: #5c6570;
+  --accent: #3ee08f; --accent-dim: #3ee08f1f;
+  --amber: #f5b53d; --red: #ff5d5d; --blue: #5aa9ff; --violet: #b48cff;
+  --font: "Inter", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased;
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) 320px; grid-template-rows: 44px 1fr; height: 100vh; overflow: hidden; }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.mono { font-family: var(--mono); font-size: 11.5px; letter-spacing: .01em; }
+.muted { color: var(--ink-2); } .faint { color: var(--ink-3); }
+.lbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+
+/* Rail */
+.rail { grid-row: 1 / 3; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; background: var(--bg); }
+.rail .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #04140b; font-weight: 800; font-size: 12px; display: grid; place-items: center; margin-bottom: 10px; }
+.rb { width: 38px; height: 38px; border-radius: 9px; border: 0; background: none; color: var(--ink-3); font-size: 16px; position: relative; display: grid; place-items: center; }
+.rb:hover { background: var(--panel-2); color: var(--ink); }
+.rb.on { background: var(--panel-2); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+.rb .b { position: absolute; top: 4px; right: 4px; min-width: 15px; height: 15px; border-radius: 8px; background: var(--red); color: #fff; font: 600 9px/15px var(--font); padding: 0 4px; }
+.rb[title]:hover::after { content: attr(title); position: absolute; left: 46px; white-space: nowrap; background: var(--panel-2); border: 1px solid var(--line); padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--ink); z-index: 9; }
+.rail .sp { flex: 1; }
+
+/* Status strip */
+.strip { grid-column: 2 / 4; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 18px; padding: 0 16px; background: var(--bg); }
+.strip .title { font-weight: 600; }
+.stat { display: flex; align-items: center; gap: 6px; }
+.stat b { font-family: var(--mono); font-weight: 600; }
+.strip .sp { flex: 1; }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 var(--accent); animation: p 2s infinite; }
+@keyframes p { 0% { box-shadow: 0 0 0 0 #3ee08f66; } 70% { box-shadow: 0 0 0 8px #3ee08f00; } 100% { box-shadow: 0 0 0 0 #3ee08f00; } }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; color: var(--ink); }
+.btn:hover { border-color: #333b46; }
+.btn.go { background: var(--accent); border-color: var(--accent); color: #04140b; font-weight: 600; }
+kbd { font: 10px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--ink-3); }
+
+/* Center */
+.center { overflow: auto; padding: 18px 20px 40px; }
+.page { display: none; flex-direction: column; gap: 18px; } .page.on { display: flex; }
+.sec-h { display: flex; align-items: center; gap: 10px; }
+.sec-h .sp { flex: 1; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+
+/* Agents at work */
+.work { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.job { padding: 14px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+.job::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--accent); }
+.job .who { display: flex; align-items: center; gap: 8px; }
+.ag { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font: 700 10px var(--mono); color: #000; flex: none; }
+.job h3 { font-size: 15px; font-weight: 600; }
+.pipe { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.pipe div { display: flex; flex-direction: column; gap: 4px; }
+.pipe i { height: 4px; border-radius: 2px; background: var(--line); }
+.pipe .d i { background: var(--accent); } .pipe .c i { background: var(--accent); animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.pipe span { font: 10px var(--mono); color: var(--ink-3); } .pipe .c span { color: var(--accent); }
+.log { font: 11px/1.6 var(--mono); color: var(--ink-2); background: #07090b; border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; }
+.log .ok { color: var(--accent); }
+
+/* Alerts */
+.alert { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
+.alert:last-child { border-bottom: 0; }
+.alert .t { font-weight: 500; }
+.tag { font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 2px 6px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+.tag.red { color: var(--red); } .tag.amber { color: var(--amber); } .tag.violet { color: var(--violet); } .tag.blue { color: var(--blue); } .tag.green { color: var(--accent); } .tag.dim { color: var(--ink-3); }
+.alert .sp { flex: 1; }
+
+/* Systems */
+.sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.tile { padding: 14px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; transition: border-color .2s; }
+.tile:hover { border-color: #39424e; }
+.tile .row { display: flex; align-items: center; gap: 8px; }
+.led { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.led.g { background: var(--accent); box-shadow: 0 0 8px var(--accent); } .led.a { background: var(--amber); box-shadow: 0 0 8px var(--amber); } .led.r { background: var(--red); box-shadow: 0 0 8px var(--red); } .led.d { background: var(--ink-3); }
+.tile h3 { font-size: 14px; font-weight: 600; }
+.meter { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; } .meter i { display: block; height: 100%; background: var(--ink-2); }
+.tile .foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); }
+
+/* Right live column */
+.live { border-left: 1px solid var(--line); overflow: auto; display: flex; flex-direction: column; background: var(--bg); }
+.live-sec { padding: 14px 14px 6px; border-bottom: 1px solid var(--line-2); }
+.agent { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.agent .st { margin-left: auto; font: 10.5px var(--mono); }
+.ev { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 7px 0; font-size: 12px; border-bottom: 1px dashed var(--line-2); }
+.ev:last-child { border-bottom: 0; }
+.ev time { font: 10.5px var(--mono); color: var(--ink-3); padding-top: 1px; }
+
+/* Inbox */
+.big-todo { padding: 18px; display: flex; flex-direction: column; gap: 12px; border-color: #ff5d5d55; background: linear-gradient(180deg, #ff5d5d0d, transparent 60%), var(--panel); }
+.big-todo h2 { font-size: 18px; font-weight: 600; }
+.input { border: 1px solid var(--line); background: #07090b; border-radius: 7px; padding: 8px 10px; color: var(--ink-3); font-family: var(--mono); font-size: 12px; }
+
+/* Project */
+.phead { display: flex; align-items: center; gap: 12px; }
+.phead h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: none; padding: 7px 12px; color: var(--ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button.on { color: var(--ink); border-color: var(--accent); }
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.lane { display: flex; flex-direction: column; gap: 6px; }
+.lane-h { display: flex; gap: 6px; align-items: center; padding: 0 2px 4px; }
+.tk { padding: 10px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.tk:hover { border-color: #39424e; }
+.tk.run { border-color: #3ee08f66; box-shadow: 0 0 0 1px #3ee08f22, 0 0 24px -8px #3ee08f55; }
+.tk .meta { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--ink-3); }
+
+/* Notes */
+.cmd { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-family: var(--mono); color: var(--ink-3); }
+.cmd b { color: var(--accent); font-weight: 600; }
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.note { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.note .t { font-weight: 600; }
+.note p { color: var(--ink-2); font-size: 12.5px; }
+.facet { display: flex; gap: 6px; flex-wrap: wrap; }
+.facet button { border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 3px 10px; font-size: 12px; color: var(--ink-2); }
+.facet button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+</style>
+</head>
+<body>
+<nav class="rail">
+  <div class="logo">DC</div>
+  <button class="rb on" data-go="overview" title="ภาพรวม">◧</button>
+  <button class="rb" data-go="inbox" title="รอคุณ">◎<span class="b">3</span></button>
+  <button class="rb" title="ต้องโฟกัส">⚑</button>
+  <button class="rb" title="คิว">☰</button>
+  <button class="rb" title="Phase Pipeline">▥</button>
+  <button class="rb" title="Roadmap">▤</button>
+  <button class="rb" data-go="project" title="ระบบ INV-POS">▣</button>
+  <button class="rb" title="Agents">◉</button>
+  <button class="rb" data-go="notes" title="คลังโน้ต">✎</button>
+  <span class="sp"></span>
+  <button class="rb" title="ธีม">◐</button>
+</nav>
+
+<header class="strip">
+  <span class="title" id="title">ภาพรวม</span>
+  <span class="stat"><span class="pulse"></span><span class="muted">2 Agent กำลังทำงาน</span></span>
+  <span class="stat"><b style="color:var(--red)">1</b><span class="muted">Agent รอคุณ</span></span>
+  <span class="stat"><b>7</b><span class="muted">ในคิว</span></span>
+  <span class="stat"><b style="color:var(--amber)">2</b><span class="muted">ระบบต้องโฟกัส</span></span>
+  <span class="sp"></span>
+  <button class="btn">⌕ <kbd>⌘K</kbd></button>
+  <button class="btn">✎ โน้ต <kbd>N</kbd></button>
+  <button class="btn go">＋ ระบบ</button>
+</header>
+
+<main class="center">
+  <!-- ภาพรวม -->
+  <section class="page on" id="overview">
+    <div class="sec-h"><span class="lbl">กำลังทำงานตอนนี้</span><span class="sp"></span><span class="faint mono">อัปเดตสด</span></div>
+    <div class="work">
+      <div class="card job">
+        <div class="who"><span class="ag" style="background:#e0896a">CC</span><b>Claude Code</b><span class="faint mono">INV-POS-14</span><span style="margin-left:auto" class="tag green">running</span></div>
+        <h3>ตัดสต็อกตอนชำระเงิน</h3>
+        <div class="pipe"><div class="d"><i></i><span>worktree</span></div><div class="d"><i></i><span>TDD</span></div><div class="d"><i></i><span>แก้โค้ด</span></div><div class="c"><i></i><span>verify</span></div><div><i></i><span>PR</span></div><div><i></i><span>review</span></div><div><i></i><span>CI</span></div></div>
+        <div class="log"><span class="ok">✓</span> bun test — 48 pass<br />→ bun run typecheck</div>
+      </div>
+      <div class="card job">
+        <div class="who"><span class="ag" style="background:#c9d1d9">OC</span><b>OpenCode</b><span class="faint mono">INV-POS-15</span><span style="margin-left:auto" class="tag green">running</span></div>
+        <h3>สแกนบาร์โค้ดด้วยกล้อง</h3>
+        <div class="pipe"><div class="d"><i></i><span>worktree</span></div><div class="c"><i></i><span>TDD</span></div><div><i></i><span>แก้โค้ด</span></div><div><i></i><span>verify</span></div><div><i></i><span>PR</span></div><div><i></i><span>review</span></div><div><i></i><span>CI</span></div></div>
+        <div class="log">→ เขียน test: decode EAN-13 จากภาพ<br /><span class="faint">2 test fail (คาดไว้แล้ว)</span></div>
+      </div>
+    </div>
+
+    <div class="sec-h"><span class="lbl">ต้องการคุณ</span><span class="sp"></span><a class="faint" data-go="inbox" style="cursor:pointer">เปิดรอคุณ →</a></div>
+    <div class="card">
+      <div class="alert"><span class="tag red">blocking</span><span class="tag dim">secret</span><span class="t">ใส่ LINE Notify token</span><span class="faint mono">FIX-APP-11</span><span class="sp"></span><span class="faint">Claude Code รอ 12 นาที</span><button class="btn">จัดการ</button></div>
+      <div class="alert"><span class="tag violet">plan</span><span class="t">ตรวจแผน "ตัดสต็อก" 4 Ticket</span><span class="faint mono">INV-POS</span><span class="sp"></span><span class="faint">OpenBot · 1 ชม.</span><button class="btn">ตรวจ</button></div>
+      <div class="alert"><span class="tag amber">decision</span><span class="t">เลือก SSO หรือ login เอง</span><span class="faint mono">HR-LEAVE</span><span class="sp"></span><span class="faint">2 วัน</span><button class="btn">ตอบ</button></div>
+    </div>
+
+    <div class="sec-h"><span class="lbl">ระบบ · 5</span><span class="sp"></span><span class="facet"><button class="on">ทั้งหมด</button><button>ต้องโฟกัส</button><button>In Development</button></span></div>
+    <div class="sys">
+      <div class="card tile" data-go="project"><div class="row"><span class="led g"></span><span class="mono faint">INV-POS</span><span class="mono faint" style="margin-left:auto">62%</span></div><h3>ระบบขายหน้าร้าน</h3><div class="meter"><i style="width:62%;background:var(--accent)"></i></div><div class="foot"><span>In Development</span><span>2 Agent</span></div></div>
+      <div class="card tile"><div class="row"><span class="led a"></span><span class="mono faint">FIX-APP</span><span class="mono faint" style="margin-left:auto">81%</span></div><h3>แจ้งซ่อมออนไลน์</h3><div class="meter"><i style="width:81%;background:var(--amber)"></i></div><div class="foot"><span>Testing/UAT</span><span style="color:var(--red)">รอคุณ 1</span></div></div>
+      <div class="card tile"><div class="row"><span class="led r"></span><span class="mono faint">HR-LEAVE</span><span class="mono faint" style="margin-left:auto">20%</span></div><h3>ระบบลางาน</h3><div class="meter"><i style="width:20%;background:var(--red)"></i></div><div class="foot"><span>Design</span><span>นิ่ง 9 วัน</span></div></div>
+      <div class="card tile"><div class="row"><span class="led d"></span><span class="mono faint">CRM-LITE</span><span class="mono faint" style="margin-left:auto">5%</span></div><h3>CRM ขนาดเล็ก</h3><div class="meter"><i style="width:5%"></i></div><div class="foot"><span>Idea</span><span>—</span></div></div>
+      <div class="card tile"><div class="row"><span class="led g"></span><span class="mono faint">DOC-SIGN</span><span class="mono faint" style="margin-left:auto">100%</span></div><h3>เซ็นเอกสารออนไลน์</h3><div class="meter"><i style="width:100%;background:var(--accent)"></i></div><div class="foot"><span>Live</span><span>—</span></div></div>
+    </div>
+  </section>
+
+  <!-- รอคุณ -->
+  <section class="page" id="inbox">
+    <div class="sec-h"><span class="lbl">Agent รอคุณอยู่ · 1</span></div>
+    <div class="card big-todo">
+      <div style="display:flex;gap:8px;align-items:center"><span class="tag red">blocking</span><span class="tag dim">secret</span><span class="mono faint">FIX-APP-11</span><span style="margin-left:auto" class="faint">Claude Code หยุดรอ 12 นาที</span></div>
+      <h2>ใส่ LINE Notify token</h2>
+      <p class="muted">ใส่ใน <span class="mono">.env</span> ของ worktree <span class="mono">fix-app-11-notify</span> แล้วกดเสร็จ บอร์ดจะปลุก Claude Code ผ่าน herdr ให้ทำต่อทันที</p>
+      <div class="input">บันทึกถึง Agent (ห้ามใส่ค่าลับที่นี่)</div>
+      <div style="display:flex;gap:8px"><button class="btn go">เสร็จแล้ว · ปลุก Agent</button><button class="btn">เปิด worktree</button></div>
+    </div>
+    <div class="sec-h"><span class="lbl">ไม่เร่ง · 2</span></div>
+    <div class="card">
+      <div class="alert"><span class="tag violet">plan</span><span class="t">ตรวจแผน "ตัดสต็อก" 4 Ticket</span><span class="faint mono">INV-POS</span><span class="sp"></span><button class="btn">ตรวจ</button></div>
+      <div class="alert"><span class="tag amber">decision</span><span class="t">เลือก SSO หรือ login เอง</span><span class="faint mono">HR-LEAVE</span><span class="sp"></span><button class="btn">ตอบ</button></div>
+    </div>
+  </section>
+
+  <!-- ระบบ -->
+  <section class="page" id="project">
+    <div class="phead"><span class="led g"></span><span class="mono faint">INV-POS</span><h1>ระบบขายหน้าร้าน</h1><span class="tag dim">In Development</span><span class="tag green">On Track</span><span style="flex:1"></span><span class="mono faint">62%</span><div class="meter" style="width:140px"><i style="width:62%;background:var(--accent)"></i></div></div>
+    <div class="tabs"><button class="on">Tickets 11</button><button>ไทม์ไลน์ 34</button><button>โน้ต 5</button><button>Agent 2</button></div>
+    <div class="board">
+      <div class="lane"><div class="lane-h"><span class="lbl">Todo</span><span class="faint mono">3</span></div>
+        <div class="card tk"><span class="mono faint">INV-POS-16</span>ใบเสร็จแบบย่อ 58mm</div>
+        <div class="card tk"><span class="mono faint">INV-POS-17</span>รายงานยอดขายรายวัน</div>
+        <div class="card tk" style="border-style:dashed"><span class="mono faint">INV-POS-18 · draft</span>คืนสินค้าบางรายการ</div>
+      </div>
+      <div class="lane"><div class="lane-h"><span class="lbl" style="color:var(--accent)">กำลังทำ</span><span class="faint mono">2</span></div>
+        <div class="card tk run"><span class="mono faint">INV-POS-14</span>ตัดสต็อกตอนชำระเงิน<div class="pipe"><div class="d"><i></i></div><div class="d"><i></i></div><div class="d"><i></i></div><div class="c"><i></i></div><div><i></i></div><div><i></i></div><div><i></i></div></div><div class="meta"><span class="ag" style="background:#e0896a;width:16px;height:16px;font-size:8px">CC</span>verify</div></div>
+        <div class="card tk run"><span class="mono faint">INV-POS-15</span>สแกนบาร์โค้ดด้วยกล้อง<div class="pipe"><div class="d"><i></i></div><div class="c"><i></i></div><div><i></i></div><div><i></i></div><div><i></i></div><div><i></i></div><div><i></i></div></div><div class="meta"><span class="ag" style="background:#c9d1d9;width:16px;height:16px;font-size:8px">OC</span>TDD</div></div>
+      </div>
+      <div class="lane"><div class="lane-h"><span class="lbl" style="color:var(--amber)">รีวิว</span><span class="faint mono">1</span></div>
+        <div class="card tk"><span class="mono faint">INV-POS-12</span>ส่วนลดตามโปรโมชัน<div class="meta"><span class="tag green">CI ✓</span>PR #39</div></div>
+      </div>
+      <div class="lane"><div class="lane-h"><span class="lbl">Done</span><span class="faint mono">5</span></div>
+        <div class="card tk" style="opacity:.5"><span class="mono faint">INV-POS-11</span>ตะกร้าสินค้า</div>
+        <div class="card tk" style="opacity:.5"><span class="mono faint">INV-POS-10</span>ค้นสินค้าด้วยชื่อ</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- คลังโน้ต -->
+  <section class="page" id="notes">
+    <div class="card cmd"><b>recall</b> stock transaction<span style="margin-left:auto">3 ผลลัพธ์ · FTS5</span></div>
+    <div class="facet"><button class="on">ทั้งหมด 48</button><button>ยังไม่ตรวจ 4</button><button>การตัดสินใจ</button><button>บทเรียน</button><button>ไอเดีย</button><button>อ้างอิง</button></div>
+    <div class="notes">
+      <div class="card note" style="border-color:#f5b53d55"><div style="display:flex;gap:6px"><span class="tag blue">lesson</span><span class="tag amber">unreviewed</span><span class="mono faint" style="margin-left:auto">CC · 20m</span></div><div class="t">SQLite ต้องเปิด BEGIN IMMEDIATE ตอนตัดสต็อก</div><p>ถ้าใช้ BEGIN ธรรมดา สอง request พร้อมกันจะอ่านสต็อกเดียวกันแล้วตัดเกิน…</p><div style="display:flex;gap:6px"><button class="btn go">ตรวจแล้ว</button><button class="btn">แก้</button></div></div>
+      <div class="card note"><div style="display:flex;gap:6px"><span class="tag violet">decision</span><span class="mono faint" style="margin-left:auto">คุณ · 2d</span></div><div class="t">ใช้ SSO ของบริษัทแทน login เอง</div><p>ลดภาระเก็บรหัสผ่าน และ HR ปิดบัญชีพนักงานที่ลาออกได้จากที่เดียว</p></div>
+      <div class="card note"><div style="display:flex;gap:6px"><span class="tag green">idea</span><span class="tag dim">owner-only</span><span class="mono faint" style="margin-left:auto">คุณ · 5d</span></div><div class="t">แอปเช็กอินห้องประชุม</div><p>QR หน้าห้อง ปล่อยห้องอัตโนมัติถ้าไม่มีใครเช็กอินใน 10 นาที</p></div>
+      <div class="card note"><div style="display:flex;gap:6px"><span class="tag dim">reference</span><span class="mono faint" style="margin-left:auto">OB · 1w</span></div><div class="t">กระดาษใบเสร็จ 58mm vs 80mm</div><p>58mm ได้ 32 ตัวอักษรต่อบรรทัด ฟอนต์ไทยต้องเผื่อสระบนล่าง…</p></div>
+    </div>
+  </section>
+</main>
+
+<aside class="live">
+  <div class="live-sec">
+    <div class="lbl" style="margin-bottom:4px">Agents</div>
+    <div class="agent"><span class="ag" style="background:#e0896a">CC</span><div><div>Claude Code</div><div class="faint mono">INV-POS-14 · verify</div></div><span class="st" style="color:var(--accent)">● ทำงาน</span></div>
+    <div class="agent"><span class="ag" style="background:#c9d1d9">OC</span><div><div>OpenCode</div><div class="faint mono">INV-POS-15 · TDD</div></div><span class="st" style="color:var(--accent)">● ทำงาน</span></div>
+    <div class="agent"><span class="ag" style="background:#b48cff">OB</span><div><div>OpenBot</div><div class="faint mono">วางแผน</div></div><span class="st faint">○ ว่าง</span></div>
+  </div>
+  <div class="live-sec" style="flex:1">
+    <div class="lbl" style="margin-bottom:4px">ความเคลื่อนไหว</div>
+    <div class="ev"><time>10:42</time><div><b>CC</b> <span class="mono">INV-POS-14</span> → verify</div></div>
+    <div class="ev"><time>10:38</time><div><b>OC</b> หยิบ <span class="mono">INV-POS-15</span></div></div>
+    <div class="ev"><time>10:30</time><div><b>CC</b> ฝาก todo <span style="color:var(--red)">secret</span> ใน FIX-APP</div></div>
+    <div class="ev"><time>10:26</time><div><b>OC</b> เปิด PR #42 · <span class="mono">FIX-APP-9</span></div></div>
+    <div class="ev"><time>09:44</time><div><b>OB</b> ส่งแผน 4 Ticket · INV-POS</div></div>
+    <div class="ev"><time>09:12</time><div><b>git</b> merge PR #38 · <span class="mono">INV-POS-11</span></div></div>
+    <div class="ev"><time>08:50</time><div><b>คุณ</b> เปลี่ยน HR-LEAVE เป็น Blocked</div></div>
+  </div>
+</aside>
+
+<script>
+const titles = { overview: "ภาพรวม", inbox: "รอคุณ", project: "ระบบ / INV-POS", notes: "คลังโน้ต" };
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-go]"); if (!el) return;
+  const id = el.dataset.go;
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === id));
+  document.querySelectorAll(".rail .rb").forEach((n) => n.classList.toggle("on", n.dataset.go === id));
+  document.getElementById("title").textContent = titles[id];
+});
+</script>
+</body>
+</html>
