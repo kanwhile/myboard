@@ -166,7 +166,7 @@ Status: ready-for-agent
 - **CLI ของ binary เดียวกัน**: `serve [--seed]` (ที่ service เรียก), `setup` (ตั้งค่าหลังติดตั้ง — installer เรียก), `start`, `stop`, `status`, `open`, `logs`, `connect <agent>`, `token` (สร้าง / rotate / revoke), `remote`, `update`, `uninstall`, `version`, `seed [--force]` (ใส่ระบบตัวอย่าง; ฐานข้อมูลที่มีระบบแล้วต้อง `--force` เพื่อไม่ให้ข้อมูลตัวอย่างปนกับงานจริง)
 - **`connect`** เรียก API ของ server ที่รันอยู่เพื่อสร้าง token แล้วตั้งค่า Agent: Claude Code ผ่าน CLI ของมัน, OpenCode / Codex / Cursor ด้วยการแก้ไฟล์ config แบบ merge (สำรองไฟล์เดิมก่อน), OpenBot พิมพ์ค่าให้วางเอง
 - **อัปเดต**: เทียบเวอร์ชันกับ Releases → สำรองฐานข้อมูล → แทน binary → restart service → migration ของ schema รันตอน start (มีเลขเวอร์ชัน schema)
-- **บอร์ดของแต่ละเครื่องแยกกัน** — ไม่มีการ sync ข้อมูลระหว่างเครื่อง (ตาม ADR-0001)
+- **บอร์ดของแต่ละเครื่องแยกกัน** — ไม่มีการ sync ข้อมูลระหว่างเครื่อง (ตาม ADR-0001) — ADR-0007 ให้เครื่องอื่นใช้บอร์ดของเครื่อง server แทนการมีบอร์ดของตัวเอง
 
 ### กระจก todo อ่านอย่างเดียว (ดู ADR-0003)
 - **Outbound-only**: บอร์ดในเครื่องส่ง snapshot ของ todo ที่ยังเปิดอยู่ออกไปเมื่อ todo เปลี่ยน (debounce) และส่ง heartbeat เป็นระยะ — ไม่มีช่องทางให้กระจกเรียกกลับมาที่บอร์ด
@@ -253,7 +253,7 @@ in-review  → in-progress     (เจ้าของกดรัน เมื�
 ## Out of Scope
 
 - Multi-user / ทีม / login ของคน (บอร์ดเป็นของเจ้าของคนเดียวในเครื่อง)
-- เปิดบอร์ดให้เข้าจากนอกเครื่อง, tunnel, deploy บน cloud
+- เปิดบอร์ดให้เข้าจากนอกเครื่อง, tunnel, deploy บน cloud — ADR-0007 ให้เครื่องอื่นของเจ้าของเข้าผ่าน SSH port-forward
 - การเก็บหรือส่งต่อค่าความลับใด ๆ (key, รหัสผ่าน, OTP)
 - Sync สองทางกับ Notion / GitHub Project / GitHub Issues (บอร์ดเป็นที่เก็บหลัก)
 - การรัน herdr / สั่ง `/run-task-queue` ทั้งคิวจากหน้าเว็บ (รันทีละ Ticket ด้วย OpenCode ทำได้แล้ว — ticket 18, ADR-0006)
