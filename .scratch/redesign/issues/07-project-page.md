@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] แถบหัวสี sun: รหัส · หมวด · กำหนดส่ง, ชื่อตัวใหญ่, Next Focus serif, pill เฟส และสุขภาพงานที่แก้ได้ (ความสามารถเดิม), stack, แถบความคืบหน้า + จำนวน Ticket
 - [x] แท็บ Tickets · ไทม์ไลน์ · โน้ต · Agent พร้อมจำนวน และปุ่มเพิ่ม Ticket
@@ -25,3 +25,5 @@
 - ของใหม่ที่หน้าอื่นใช้ได้: `projectTodos(code)` ใน `inbox.ts`, `projectPlans(code)` ใน `plans.ts`
 - เปลี่ยนจากเดิม: แถบแผน (plan bar) บนหน้าระบบย้ายไปอยู่ในกล่อง "รอคุณในระบบนี้" ของแถบข้าง; กล่อง todo เต็มรูปแบบเหลือเป็นรายการลิงก์ไปกองรอคุณ; กล่อง Git (branch / PR ต่อ Ticket) ถูกตัด เพราะการ์ดแสดง PR แล้ว — เหลือกล่อง Repo (path + เครื่องที่รันได้); Next Focus แก้ในแถบหัวแทนแถบข้าง
 - ข้อความรองแบบ serif ในไทม์ไลน์มาจากบรรทัดที่ 2 เป็นต้นไปของข้อความ Activity (ไม่มี field ใหม่)
+
+- 2026-12-17: Merged into redesign/daily-brief (10a19e9). Closed by the coordinator. Not checked by hand: the โน้ต and Agent tabs in the dark theme, and changing เฟส or สุขภาพงาน from the selects in the sun band.
