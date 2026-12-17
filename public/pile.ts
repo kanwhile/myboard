@@ -74,6 +74,8 @@ const pile = {
   plansDone: [] as { title: string; note: string }[],
   /** `?todo=` / `?plan=` already applied for this hash */
   routed: "",
+  /** The sheet the route asks for, until it has loaded (todos and plans load separately) */
+  wanted: null as string | null,
   /** The next render animates the front sheet in */
   enter: false,
   busy: false,
@@ -163,14 +165,16 @@ function applyRoute() {
   pile.routed = location.hash;
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
   const key = q.get("todo") ? `t:${q.get("todo")}` : q.get("plan") ? `p:${q.get("plan")}` : null;
-  if (key) {
-    pile.front = key;
-    pile.shown = null;
-  }
+  pile.wanted = key;
 }
 
 /** The front sheet, and whether it was closed somewhere else while it was shown. */
 function frontOf(order: Sheet[]): { sheet: Sheet | null; closed: boolean } {
+  if (pile.wanted && order.some((s) => s.key === pile.wanted)) {
+    pile.front = pile.wanted;
+    pile.shown = null;
+    pile.wanted = null;
+  }
   const found = order.find((s) => s.key === pile.front);
   if (found) return { sheet: found, closed: false };
   if (pile.shown && pile.shown.key === pile.front && !pile.gone.has(pile.front)) return { sheet: pile.shown, closed: true };
@@ -373,7 +377,7 @@ function actions(s: Sheet, closed: boolean): string {
     plan: "อนุมัติทั้งหมดเข้าคิว",
     manual: "ทำแล้ว",
   };
-  const secondary: Partial<Record<Kind, string>> = { approve: "ขอแก้", plan: `ส่งกลับให้${agent ? ` ${agent}` : ""}แก้` };
+  const secondary: Partial<Record<Kind, string>> = { approve: "ขอแก้", plan: agent ? `ส่งกลับให้ ${agent} แก้` : "ส่งกลับให้แก้" };
   const off = closed || !ready(s) ? "disabled" : "";
   const keep =
     s.kind === "decision"
@@ -425,7 +429,7 @@ function sideList(order: Sheet[], front: string | null): string {
 }
 
 function doneRow(title: string, note: string, extra = ""): string {
-  return `<div class="pile-row is-done" style="--k:var(--k-mint)"><i aria-hidden="true"></i><span><s>${esc(title)}</s><small>${esc(note)}</small></span>${extra}</div>`;
+  return `<div class="pile-row is-answered" style="--k:var(--k-mint)"><i aria-hidden="true"></i><span><span class="pile-done-title">${esc(title)}</span><small>${esc(note)}</small></span>${extra}</div>`;
 }
 
 function todoDoneRow(r: InboxRequest): string {
@@ -452,8 +456,8 @@ const NONE = "__none";
 function addForm(): string {
   const d = draftOf("add");
   const project = String(d.project ?? NONE);
-  const options = ctx
-    .projects()
+  // The first render comes before initPile.
+  const options = (ctx?.projects() ?? [])
     .map((p) => `<wa-option value="${esc(p.code)}">${esc(p.code)} · ${esc(p.name)}</wa-option>`)
     .join("");
   return `
@@ -478,6 +482,7 @@ function frontEl(): HTMLElement | null {
 
 /** Show `key` at the front (null = the top of the pile). */
 function show(key: string | null) {
+  pile.wanted = null;
   pile.front = key;
   pile.shown = null;
   pile.enter = true;
@@ -585,7 +590,7 @@ async function sendPlan(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
   const agent = p.agent?.name ?? null;
   if (which === "secondary") {
     const comment = String(draftOf(s.key).comment ?? "").trim();
-    if (!comment) throw new Error(`พิมพ์ว่าขอแก้อะไรก่อน แล้วกดส่งกลับให้${agent ? ` ${agent}` : ""}แก้`);
+    if (!comment) throw new Error(`พิมพ์ว่าขอแก้อะไรก่อน แล้วกด${agent ? `ส่งกลับให้ ${agent} แก้` : "ส่งกลับให้แก้"}`);
     await api(`/api/plans/${p.id}/send-back`, { body: { comment } });
     return { agent, title: p.title, note: `${p.project} · ส่งกลับให้แก้` };
   }
