@@ -997,7 +997,14 @@ async function toPlan(n: Note) {
   if (!planners.length) {
     return ctx.toast("ยังไม่มี Agent ผู้วางแผนที่ตั้งคำสั่งปลุก (dispatch) — ตั้งได้ที่หน้า Agent", "warning");
   }
-  const agent = planners.length === 1 ? ((await ask(`ส่งไอเดีย "${n.title}" ให้ ${planners[0]!.name} วางแผน?`, { confirmLabel: "ส่งไปวางแผน" })) === null ? null : planners[0]!) : await choosePlanner(planners);
+  let agent: Agent | null;
+  if (planners.length === 1) {
+    const only = planners[0]!;
+    const ok = await ask(`ส่งไอเดีย "${n.title}" ให้ ${only.name} วางแผน?`, { confirmLabel: "ส่งไปวางแผน" });
+    agent = ok === null ? null : only;
+  } else {
+    agent = await choosePlanner(planners);
+  }
   if (!agent) return;
   try {
     await api(`/api/notes/${n.id}/to-plan`, { body: { agent: agent.id } });
