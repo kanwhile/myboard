@@ -1,6 +1,6 @@
 import { keepTicket, viewQuery } from "./ticket-route.ts";
 import { HEALTHS, PHASES, matchesFilter, type Phase, type Project, type ProjectFilter } from "../src/core/domain.ts";
-import { THAI_MONTHS, api, esc, projectHref, shortDate } from "./format.ts";
+import { THAI_MONTHS, api, errorText, esc, projectHref, shortDate } from "./format.ts";
 import { fromOptionValue, optionValue, pageHead, pill } from "./kit.ts";
 import { dueLabel, focusLine, healthHue, healthPill, phasePill, progressRing, systemCard } from "./system-card.ts";
 
@@ -336,7 +336,7 @@ async function movePhase(code: string, phase: Phase) {
     await api(`/api/projects/${encodeURIComponent(code)}`, { method: "PATCH", body: { phase } });
     ctx.toast(`ย้าย ${code} → ${phase}`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   ctx.reload();
 }

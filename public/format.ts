@@ -79,6 +79,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
+/** What to tell the owner about something a `catch` caught. */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /** GET a file the board serves as text (an attached .md / .html). */
 export async function apiText(path: string): Promise<string> {
   const res = await fetch(path);

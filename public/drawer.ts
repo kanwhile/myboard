@@ -18,6 +18,7 @@ import {
   api,
   apiText,
   ago,
+  errorText,
   esc,
   projectHref,
   refProject,
@@ -165,7 +166,7 @@ async function load(ref: string, live = false) {
     Object.assign(state, { ticket, project, todos: requests, placement, error: "" });
   } catch (err) {
     if (seq !== loadSeq || state.ref !== ref) return;
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   if (live) liveRender();
   else paint();
@@ -182,7 +183,7 @@ async function patchTicket(ref: string, patch: Record<string, unknown>, message?
     if (message) toast(message, "success");
     ctx.changed(ticket);
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   if (state.ref === ref) await load(ref);
 }
@@ -566,7 +567,7 @@ async function uploadFiles(ref: string, files: File[]): Promise<string[]> {
       );
       out.push(isImage(attachment) ? imageMarkdown(attachment.filename, attachment.url) : linkMarkdown(attachment.filename, attachment.url));
     } catch (err) {
-      toast(`แนบ ${file.name} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`, "danger");
+      toast(`แนบ ${file.name} ไม่สำเร็จ: ${errorText(err)}`, "danger");
     }
   }
   return out;
@@ -650,7 +651,7 @@ async function openTextAttachment(a: TicketAttachment, ticket: Ticket) {
   try {
     text = await apiText(a.url);
   } catch (err) {
-    return toast(`เปิด ${a.filename} ไม่ได้: ${err instanceof Error ? err.message : String(err)}`, "danger");
+    return toast(`เปิด ${a.filename} ไม่ได้: ${errorText(err)}`, "danger");
   }
   const html = a.mime === "text/html";
   const dialog = showDialog(
@@ -877,7 +878,7 @@ async function openLog(t: Ticket) {
   try {
     ({ activity } = await api<{ activity: ActivityEntry[] }>(`/api/activity?project=${encodeURIComponent(t.project)}`));
   } catch (err) {
-    return toast(err instanceof Error ? err.message : String(err), "danger");
+    return toast(errorText(err), "danger");
   }
   const mine = new RegExp(`\\b${t.ref.replace(/[-]/g, "\\-")}\\b`, "i");
   const lines = activity.filter((e) => mine.test(e.text));
@@ -899,7 +900,7 @@ async function unplugMachine(name: string) {
     await api(`/api/machines/${encodeURIComponent(name)}`, { method: "DELETE" });
     toast(`ถอด${machineLabel(name)}แล้ว`, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   refreshDrawer();
 }
@@ -914,7 +915,7 @@ async function sendMessage(t: Ticket, form: HTMLFormElement) {
     input.value = "";
     toast(`ฝากถึง ${t.by || "Agent"} แล้ว`, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
 }
 
@@ -979,7 +980,7 @@ async function removeAttachment(t: Ticket, button: HTMLElement) {
     await api(`/api/attachments/${encodeURIComponent(button.dataset.removeAttachment!)}`, { method: "DELETE" });
     toast(`ลบ ${name} แล้ว`, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   ctx.changed(t);
   refreshDrawer(t.ref);

@@ -10,7 +10,7 @@ import {
 } from "../src/core/domain.ts";
 import { ask, avatar, hl, meaningPill, pageHead, pill, stepBar, toast, type Tone } from "./kit.ts";
 import { kindOf } from "./drawer.ts";
-import { ApiError, api, esc, latestOnly } from "./format.ts";
+import { ApiError, api, errorText, esc, latestOnly } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
 
@@ -61,7 +61,7 @@ async function refresh(live = false) {
     state.error = "";
   } catch (err) {
     if (!newest()) return;
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   if (live) ctx.liveRender();
   else ctx.render();
@@ -110,7 +110,7 @@ export async function pickTicket(ref: string): Promise<boolean> {
   try {
     result = await api(`/api/tickets/${encodeURIComponent(ref)}/pick`, { body: {} });
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
     return false;
   }
   showCommand(`หยิบ ${result.ticket.ref} แล้ว`, result.command, "เปิด herdr tab ใหม่ใน repo ของระบบนี้ แล้ววางคำสั่งนี้");
@@ -203,7 +203,7 @@ export async function runTicket(ref: string, unknown: boolean, chosen?: string) 
     toast(`OpenCode เริ่มทำ ${ref} แล้ว${on}`, "success");
     ctx.picked(result.ticket);
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   } finally {
     startingRuns.delete(ref);
     busy(false);
@@ -511,6 +511,6 @@ async function requeueTicket(ref: string) {
     ctx.picked(ticket);
     refresh(true);
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
 }

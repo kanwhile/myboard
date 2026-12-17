@@ -1,7 +1,7 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
 import type { InboxRequest } from "../src/core/request-domain.ts";
-import { api, latestOnly } from "./format.ts";
+import { api, errorText, latestOnly } from "./format.ts";
 
 /**
  * The data behind รอคุณ (the pile in pile.ts) and ต้องโฟกัส: todos, their
@@ -70,7 +70,7 @@ async function refresh(live = false) {
     state.error = "";
   } catch (err) {
     if (!newest()) return;
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   for (const fn of refreshed) fn();
   if (live) ctx.liveRender();
@@ -109,7 +109,7 @@ async function act(path: string, body: unknown) {
       ctx.toast(res.agent ? `แจ้ง ${res.agent.name} แล้ว — ทำงานต่อได้` : `เสร็จแล้ว: ${res.request.title}`);
     }
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
   await refresh();
 }

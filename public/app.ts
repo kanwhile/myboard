@@ -29,7 +29,7 @@ import { initPile, pileViews } from "./pile.ts";
 import { initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, choiceChips, countBadge, fromOptionValue, optionValue, toast, toggleTheme } from "./kit.ts";
 import { initQueue, onQueueChange, pickTicket, queueViews, resyncQueue } from "./queue.ts";
-import { STATUS_LABEL, api, esc, refProject } from "./format.ts";
+import { STATUS_LABEL, api, errorText, esc, refProject } from "./format.ts";
 
 
 
@@ -195,7 +195,7 @@ async function loadProjectPage(code: string, live = false) {
     state.page = { ...state.page, project, tickets, activity, error: undefined };
   } catch (err) {
     if (state.page?.code !== code) return;
-    state.page = { ...state.page, error: err instanceof Error ? err.message : String(err) };
+    state.page = { ...state.page, error: errorText(err) };
   }
   if (live) {
     liveRender();
@@ -228,7 +228,7 @@ async function patchProject(patch: Partial<Project>, message: string) {
     if (state.page === page) page.project = project;
     toast(message, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   render();
   await loadProjectPage(page.code);
@@ -239,7 +239,7 @@ async function patchTicket(ref: string, patch: Record<string, unknown>, message?
     await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}`, { method: "PATCH", body: patch });
     if (message) toast(message, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   // Re-read so progress, Blocked by and the header stay in step with the server.
   if (state.page) await loadProjectPage(state.page.code);
@@ -328,7 +328,7 @@ mainView.addEventListener("submit", async (e) => {
     try {
       await api("/api/activity", { method: "POST", body: { project: code, text } });
     } catch (err) {
-      return toast(err instanceof Error ? err.message : String(err), "danger");
+      return toast(errorText(err), "danger");
     }
     await loadProjectPage(code);
     focusLater("[data-add-note] wa-input");
@@ -348,7 +348,7 @@ mainView.addEventListener("submit", async (e) => {
     });
     toast(`เพิ่ม ${ticket.ref} เข้าคิวแล้ว`, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
     return;
   }
   await loadProjectPage(code);
@@ -462,7 +462,7 @@ form.addEventListener("submit", async (e) => {
     render();
     toast(`เพิ่ม ${project.code} เข้าบอร์ดแล้ว`, "success");
   } catch (err) {
-    formError.textContent = err instanceof Error ? err.message : String(err);
+    formError.textContent = errorText(err);
     formError.hidden = false;
   } finally {
     submit.loading = false;
@@ -480,7 +480,7 @@ async function load(live = false) {
     state.projects = (await api<{ projects: Project[] }>("/api/projects")).projects;
     state.loadError = "";
   } catch (err) {
-    state.loadError = err instanceof Error ? err.message : String(err);
+    state.loadError = errorText(err);
   }
   if (live) liveRender();
   else render();

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { latestOnly } from "../public/format.ts";
+import { errorText, latestOnly } from "../public/format.ts";
 
 /**
  * Pure helpers of the page (public/format.ts). The page refetches on every
@@ -24,4 +24,10 @@ test("each guard counts its own requests", () => {
   queue();
 
   expect(fromInbox()).toBe(true);
+});
+
+test("an error shows its message; anything else thrown shows as text", () => {
+  expect(errorText(new Error("ไม่พบ Ticket"))).toBe("ไม่พบ Ticket");
+  expect(errorText("หมดเวลา")).toBe("หมดเวลา");
+  expect(errorText(404)).toBe("404");
 });

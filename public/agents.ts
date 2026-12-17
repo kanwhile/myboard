@@ -12,7 +12,7 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, avatar as kitAvatar, hl, meaningPill, pageHead, stepBar, type Meaning } from "./kit.ts";
-import { ago, api, esc, latestOnly, snippet, ticketHref } from "./format.ts";
+import { ago, api, errorText, esc, latestOnly, snippet, ticketHref } from "./format.ts";
 import { machineCounts, renderMachines } from "./machines.ts";
 
 /**
@@ -159,7 +159,7 @@ async function refresh(live: boolean | Event = false) {
     state.error = "";
   } catch (err) {
     if (!newest()) return;
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   if (live === true) ctx.liveRender();
   else ctx.render();
@@ -663,7 +663,7 @@ async function createToken() {
     connect.step = 2;
     connect.error = "";
   } catch (err) {
-    connect.error = err instanceof Error ? err.message : String(err);
+    connect.error = errorText(err);
   }
   connect.busy = false;
   refresh();
@@ -687,7 +687,7 @@ async function rotate(id: string) {
     if (location.hash !== "#/agents/connect") location.hash = "#/agents/connect";
     else ctx.render();
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
 }
 
@@ -720,7 +720,7 @@ async function saveDispatch(agent: Agent, dispatch: string[] | null) {
     await api(`/api/agents/${agent.id}`, { method: "PATCH", body: { dispatch } });
     ctx.toast(dispatch ? `ตั้งช่องทางปลุก ${agent.name} แล้ว` : `ปิดการปลุก ${agent.name} แล้ว`);
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
   refresh();
 }
@@ -734,7 +734,7 @@ async function revoke(id: string) {
     await api(`/api/agents/${id}`, { method: "DELETE" });
     ctx.toast(`Revoke ${agent.name} แล้ว`);
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
   refresh();
 }

@@ -1,7 +1,7 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import { SERVER_MACHINE, type Machine, type RunTarget } from "../src/core/machine-domain.ts";
 import { ask, meaningPill, pill } from "./kit.ts";
-import { ago, api, esc, snippet } from "./format.ts";
+import { ago, api, errorText, esc, snippet } from "./format.ts";
 
 /**
  * เครื่อง (ADR-0007): the sub-tab of the Agents menu that lists the other
@@ -27,7 +27,7 @@ async function load(live = false) {
     state.machines = (await api<{ machines: Machine[] }>("/api/machines")).machines;
     state.error = "";
   } catch (err) {
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   if (!shown()) return;
   if (live) ctx.liveRender();
@@ -172,7 +172,7 @@ async function add() {
       </div>`;
     tokenDialog().open = true;
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
 }
 
@@ -189,7 +189,7 @@ async function remove(name: string) {
     await api(`/api/machines/${encodeURIComponent(name)}`, { method: "DELETE" });
     ctx.toast(`ถอดเครื่อง ${name} แล้ว`);
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
 }
 

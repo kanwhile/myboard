@@ -11,7 +11,7 @@ import {
   type NoteVisibility,
   type NoteWrite,
 } from "../src/core/note-domain.ts";
-import { codeTag, api, esc, latestOnly, projectHref, refProject, ticketHref } from "./format.ts";
+import { codeTag, api, errorText, esc, latestOnly, projectHref, refProject, ticketHref } from "./format.ts";
 import { ask, avatar, choiceChips, type Tone, fromOptionValue, hl, optionValue, pageHead, pill } from "./kit.ts";
 import { renderMarkdown } from "./markdown.ts";
 
@@ -83,7 +83,7 @@ async function refresh(live = false) {
     state.error = "";
   } catch (err) {
     if (!newest()) return;
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   await refreshResults(false);
   if (live) ctx.liveRender();
@@ -118,7 +118,7 @@ async function refreshResults(paint = true) {
     try {
       results = (await api<{ notes: Note[] }>(`/api/notes?${filterQuery(f)}`)).notes;
     } catch (err) {
-      if (seq === searchSeq) ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+      if (seq === searchSeq) ctx.toast(errorText(err), "danger");
       return;
     }
   }
@@ -583,7 +583,7 @@ async function openById(id: number) {
     try {
       fetched = (await api<{ note: Note }>(`/api/notes/${id}`)).note;
     } catch (err) {
-      return ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+      return ctx.toast(errorText(err), "danger");
     }
   }
   renderDialog();
@@ -769,7 +769,7 @@ async function save() {
       ctx.toast(wasNew ? `จดโน้ต "${res.note.title}" แล้ว` : "บันทึกโน้ตแล้ว", "success");
     }
   } catch (err) {
-    dialogState.error = err instanceof Error ? err.message : String(err);
+    dialogState.error = errorText(err);
     const keep = formValues();
     renderDialogKeeping(keep);
   } finally {
@@ -817,7 +817,7 @@ async function patch(id: number, body: Record<string, unknown>, message: string)
     upsert(res.note);
     ctx.toast(message, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   renderDialog();
   await refreshAfterWrite();
@@ -836,7 +836,7 @@ async function remove(n: Note) {
     dialog.open = false;
     ctx.toast(`ลบโน้ต "${n.title}" แล้ว`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   await refreshAfterWrite();
 }
@@ -847,7 +847,7 @@ async function review(id: number) {
     upsert(note);
     ctx.toast(`ตรวจ "${note.title}" แล้ว`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   renderDialog();
   await refreshAfterWrite();
@@ -968,7 +968,7 @@ async function lift(ref: string) {
     if (res.status === 201) dialogState.warnings = (data as NoteWrite).warnings;
     renderDialog();
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   await refreshAfterWrite();
 }
@@ -986,7 +986,7 @@ async function toProject(n: Note) {
     dialog.open = false;
     location.hash = projectHref(res.project.code);
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   await refreshAfterWrite();
 }
@@ -997,7 +997,7 @@ async function toPlan(n: Note) {
   try {
     planners = (await api<{ agents: Agent[] }>("/api/agents")).agents.filter((a) => a.role === "planner" && a.dispatch);
   } catch (err) {
-    return ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    return ctx.toast(errorText(err), "danger");
   }
   if (!planners.length) {
     return ctx.toast("ยังไม่มี Agent ผู้วางแผนที่ตั้งคำสั่งปลุก (dispatch) — ตั้งได้ที่หน้า Agent", "warning");
@@ -1008,7 +1008,7 @@ async function toPlan(n: Note) {
     await api(`/api/notes/${n.id}/to-plan`, { body: { agent: agent.id } });
     ctx.toast(`ส่งให้ ${agent.name} วางแผนแล้ว — แผนจะกลับมาให้ตรวจ`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
 }
 

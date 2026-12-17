@@ -1,7 +1,7 @@
 import { keepTicket, viewQuery } from "./ticket-route.ts";
 import type { Project } from "../src/core/domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
-import { ago, api, codeTag, esc, phaseTone, projectHref, shortDate } from "./format.ts";
+import { ago, api, errorText, codeTag, esc, phaseTone, projectHref, shortDate } from "./format.ts";
 import { hl, meaningPill, pageHead, pill, type Meaning } from "./kit.ts";
 import { requeueButton } from "./queue.ts";
 
@@ -272,7 +272,7 @@ async function send(button: HTMLElement | null, write: () => Promise<string>) {
   try {
     ctx.toast(await write(), "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   } finally {
     button?.removeAttribute("loading");
   }

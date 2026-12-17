@@ -3,7 +3,7 @@ import { PRIORITIES, type Ticket } from "../src/core/domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
 import { createRenderGuard } from "./live.ts";
 import { ask, avatar, fromOptionValue, optionValue, pill, toast } from "./kit.ts";
-import { api, esc, latestOnly } from "./format.ts";
+import { api, errorText, esc, latestOnly } from "./format.ts";
 
 /**
  * แผนจาก OpenBot: the marigold "ส่งแผน" bar on the Command Center and on a
@@ -241,7 +241,7 @@ async function act(fn: () => Promise<unknown>, done?: string) {
     await fn();
     if (done) toast(done, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   await refresh();
 }

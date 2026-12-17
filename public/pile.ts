@@ -6,7 +6,7 @@ import { inboxError, inboxRequests, inboxSummary, onInboxRefreshed, resyncInbox 
 import { onPlansRefreshed, pendingPlans, resyncPlans } from "./plans.ts";
 import { liftButton } from "./notes.ts";
 import { avatar, hl, pageHead, pill, toast } from "./kit.ts";
-import { ago, api, esc, snippet } from "./format.ts";
+import { ago, api, errorText, esc, snippet } from "./format.ts";
 
 /**
  * รอคุณ as a pile of paper (spec "รอคุณ: กองกระดาษ ตอบทีละแผ่น"): one front
@@ -574,7 +574,7 @@ async function sendTodo(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
     try {
       await api(`/api/notes/from-request/${r.id}`, { method: "POST" });
     } catch (err) {
-      toast(`เก็บเป็นโน้ตไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`, "warning");
+      toast(`เก็บเป็นโน้ตไม่สำเร็จ: ${errorText(err)}`, "warning");
     }
   }
   return {
@@ -624,7 +624,7 @@ async function send(which: "primary" | "secondary") {
   } catch (err) {
     pile.busy = false;
     button.loading = false;
-    setError(s.key, err instanceof Error ? err.message : String(err));
+    setError(s.key, errorText(err));
   }
 }
 
@@ -688,7 +688,7 @@ async function onSubmit(e: SubmitEvent) {
     pile.drafts.delete("add");
     toast("เพิ่ม todo เข้ากองแล้ว", "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   resyncInbox();
 }
