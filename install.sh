@@ -54,7 +54,7 @@ while [ $# -gt 0 ]; do
     --port) [ $# -ge 2 ] || die "--port needs a number"; PORT="$2"; shift 2 ;;
     --port=*) PORT="${1#--port=}"; shift ;;
     --yes) YES=1; shift ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done

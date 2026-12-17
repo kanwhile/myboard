@@ -26,9 +26,12 @@ export function runnerMachine(paths: Paths): RunnerConfig | null {
   return installedBoard(paths) ? null : readRunnerConfig(paths);
 }
 
-/** How this very program was started: the compiled binary, or `bun src/main.ts` from source. */
+/** Is this the installed single-file binary (as opposed to `bun src/main.ts` from source)? */
+export const compiled = () => Bun.main.startsWith("/$bunfs/");
+
+/** How this very program was started. */
 export function selfCommand(): string[] {
-  return Bun.main.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, Bun.main];
+  return compiled() ? [process.execPath] : [process.execPath, Bun.main];
 }
 
 /** The service manager `runner setup` registered with; a config saved without a service runs as a plain process. */
@@ -39,8 +42,8 @@ export function managerOf(config: RunnerConfig): ServiceManager {
 /** What the service (or the background process) runs. */
 export function runnerCommand(paths: Paths, config: RunnerConfig): string[] {
   const unit = runnerUnit(paths);
-  // From source `bin` is Bun itself, which also needs the script.
-  const bin = typeof config.bin === "string" && config.bin !== process.execPath ? [config.bin] : selfCommand();
+  // `bin` is recorded only for the installed binary; from source, run this program again.
+  const bin = typeof config.bin === "string" ? [config.bin] : selfCommand();
   return [...bin, ...unit.args];
 }
 

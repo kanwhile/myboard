@@ -4,13 +4,13 @@ import { parseArgs } from "node:util";
 import { CliError } from "../cli/commands.ts";
 import type { ServiceManager } from "../cli/config.ts";
 import { resolvePaths, type Paths } from "../cli/paths.ts";
-import { detectManager, ourHealth, register, runnerUnit, startBoard, stopBoard, unregister, writeUnitFile } from "../cli/service.ts";
+import { detectManager, ourHealth, register, runnerUnit, startBoard, stopBoard, unregister, waitFor, writeUnitFile } from "../cli/service.ts";
 import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
 import { HEARTBEAT_MS } from "./protocol.ts";
-import { installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
+import { compiled, installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
 import { clearRunnerState, commandOf, liveRunner, readRunnerState, writeRunnerState, type RunnerState } from "./state.ts";
 import { forwardSpec, localPort, openTunnel, sshOf, validTarget, type SshConfig } from "./tunnel.ts";
 
@@ -171,9 +171,13 @@ async function setup(args: string[]) {
     const reply = await check(config, ssh);
     if (!reply.ok) {
       if (oldRunner) await startRunner(paths, oldRunner);
-      if (localBoard && boardWasRunning) startBoard(paths, localBoard);
+      let back = "";
+      if (localBoard && boardWasRunning) {
+        startBoard(paths, localBoard);
+        const up = await waitFor(() => ourHealth(paths, localBoard.port));
+        back = up ? " บอร์ดในเครื่องนี้เปิดกลับแล้ว" : ` แต่บอร์ดในเครื่องนี้ยังไม่ขึ้นกลับ — devboard start (log: ${paths.logFile})`;
+      }
       const hint = reply.reason === "unreachable" ? " (หรือใช้ --no-check เพื่อบันทึกโดยยังไม่ตรวจ)" : "";
-      const back = localBoard && boardWasRunning ? " บอร์ดในเครื่องนี้เปิดกลับแล้ว" : "";
       throw new CliError(`${explain(reply, board)}${hint} — ยังไม่ได้บันทึกอะไร${back}`);
     }
     name = reply.data.machine.name;
@@ -188,7 +192,9 @@ async function setup(args: string[]) {
 
   if (withService) {
     config.service = service;
-    config.bin = process.execPath;
+    // Only the installed binary is ours to replace (`update`) or remove (`uninstall`); from source this is Bun itself.
+    if (compiled()) config.bin = process.execPath;
+    else delete config.bin;
   }
   writeRunnerConfig(paths, config);
   lines.push(

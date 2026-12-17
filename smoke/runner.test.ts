@@ -266,6 +266,16 @@ test.if(isMac)(
     expect(refused.err).toContain("บอร์ดในเครื่องนี้จะหยุด");
     expect((await desktop.status(LAUNCHD)).running).toBe(true);
 
+    // The server refuses the token: the board here is started again and keeps its service.
+    const bootouts = () => launchctlCalls().filter((c) => /^bootout gui\/\d+\/dev\.devboard$/.test(c)).length;
+    const before = bootouts();
+    const failed = await desktop.devboard(["runner", "setup", "--board", serverUrl, "--token", "dvm_nope", "--yes"], LAUNCHD);
+    expect(failed.code).toBe(1);
+    expect(failed.err).toContain("เปิดกลับแล้ว");
+    expect(await desktop.status(LAUNCHD)).toMatchObject({ running: true, service: "launchd", serviceRegistered: true });
+    expect(bootouts()).toBe(before);
+    expect(existsSync(desktop.runnerConfig)).toBe(false);
+
     const res = await desktop.run(
       ["sh", join(dist, "install.sh"), "--file", dist, "--runner", "--board", serverUrl, "--token", token, "--yes"],
       LAUNCHD,
@@ -287,7 +297,7 @@ test.if(isMac)(
     });
     await eventually(async () => (await machine("desktop"))?.connected);
     const calls = launchctlCalls();
-    expect(calls.some((c) => /^bootout gui\/\d+\/dev\.devboard$/.test(c))).toBe(true);
+    expect(bootouts()).toBe(before + 1);
     expect(calls.some((c) => c.startsWith("bootstrap ") && c.endsWith("dev.devboard.runner.plist"))).toBe(true);
 
     const gone = await desktop.devboard(["uninstall"], LAUNCHD, "n\n");

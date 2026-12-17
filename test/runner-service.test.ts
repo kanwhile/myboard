@@ -206,6 +206,8 @@ test("a machine with a board becomes a runner only when the owner agrees; the bo
   expect(existsSync(m.paths.serviceFile)).toBe(false);
   await eventually(connected);
   expect(await status(m)).toMatchObject({ mode: "runner", running: true, oldBoardDb: m.paths.dbPath });
+  // Running from source, Bun is not recorded as "the installed binary": uninstall / update must never touch it.
+  expect(JSON.parse(readFileSync(m.paths.runnerConfigFile, "utf8")).bin).toBeUndefined();
 }, 30_000);
 
 test("a board that refuses the token is left running when the conversion fails", async () => {
@@ -229,11 +231,6 @@ test("uninstall on a runner machine stops the runner and removes its service; --
   await m.run(["runner", "setup", "--board", board.url, "--token", token]);
   await eventually(connected);
   const pid = (await status(m)).pid as number;
-
-  // (`bin` is Bun itself when running from source: point it somewhere harmless before uninstalling)
-  const config = JSON.parse(readFileSync(m.paths.runnerConfigFile, "utf8"));
-  const { writeRunnerConfig } = await import("../src/runner/config.ts");
-  writeRunnerConfig(m.paths, { ...config, bin: join(m.home, "devboard-bin") });
 
   const res = await m.run(["uninstall", "--purge"]);
 
