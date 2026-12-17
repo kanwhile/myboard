@@ -10,6 +10,7 @@ import type { Plans } from "../core/plans.ts";
 import { PLAN_TOOLS } from "./mcp-plans.ts";
 import type { Notes } from "../core/notes.ts";
 import { NOTE_TOOLS } from "./mcp-notes.ts";
+import { VERSION } from "../version.ts";
 
 /**
  * MCP adapter (Streamable HTTP, JSON responses): POST /mcp carries one
@@ -17,7 +18,7 @@ import { NOTE_TOOLS } from "./mcp-notes.ts";
  * No domain rules live here.
  */
 
-export const SERVER_INFO = { name: "devboard", title: "Dev Command Center", version: "0.1.0" };
+export const SERVER_INFO = { name: "devboard", title: "Dev Command Center", version: VERSION };
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS =

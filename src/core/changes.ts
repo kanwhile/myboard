@@ -5,7 +5,7 @@
  * (src/http/events.ts) forwards each event to every open page. To make a new
  * kind of change show up live, call — right after the write succeeds:
  *
- *   board.changes.publish({ type: "todo.created", project: code, data: todo, toast: `🙋 ${agent} ฝาก todo: ${title}` });
+ *   board.changes.publish({ type: "todo.created", project: code, data: todo, toast: `${agent} ฝาก todo: ${title}` });
  *
  * Set `toast` only for events the owner must not miss (todo ใหม่, แผนใหม่, PR เปิด);
  * the page shows it as a toast. Everything else just re-renders quietly.

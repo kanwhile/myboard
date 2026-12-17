@@ -7,12 +7,12 @@
 import type { BoardView } from "./index.ts";
 import type { MirrorTodo, TodoType } from "./snapshot.ts";
 
-const TYPE_LABELS: Record<TodoType, { label: string; icon: string }> = {
-  secret: { label: "ใส่ key", icon: "🔑" },
-  login: { label: "ล็อกอิน / OTP", icon: "🔐" },
-  decision: { label: "ตัดสินใจ", icon: "🤔" },
-  approve: { label: "อนุมัติ", icon: "✅" },
-  manual: { label: "ทำแทน", icon: "🧰" },
+const TYPE_LABELS: Record<TodoType, string> = {
+  secret: "ใส่ key",
+  login: "ล็อกอิน / OTP",
+  decision: "ตัดสินใจ",
+  approve: "อนุมัติ",
+  manual: "ทำแทน",
 };
 
 type Row = MirrorTodo & { machine: string; offline: boolean };
@@ -37,7 +37,7 @@ export function renderPage(boards: BoardView[], now: Date): string {
 <body>
 <main>
   <header>
-    <h1>🙋 รอคุณ</h1>
+    <h1>รอคุณ</h1>
     <p class="muted">ดูอย่างเดียว — ไปตอบที่บอร์ดในเครื่อง · ${blocking.length} หยุดรอ · ${later.length} รอได้</p>
   </header>
   <section class="boards" aria-label="บอร์ด">
@@ -54,7 +54,7 @@ export function renderPage(boards: BoardView[], now: Date): string {
 function boardChip(b: BoardView, now: Date): string {
   const state = b.offline ? `<span class="pill pill-off">ออฟไลน์</span>` : `<span class="pill pill-on">ออนไลน์</span>`;
   return `<div class="board">
-    <strong>💻 ${esc(b.machine)}</strong> ${state}
+    <strong>${esc(b.machine)}</strong> ${state}
     <div class="muted small">อัปเดตล่าสุด ${esc(ago(b.receivedAt, now))} · ${b.todos.length} todo</div>
   </div>`;
 }
@@ -67,16 +67,15 @@ function section(title: string, kind: string, rows: Row[], now: Date): string {
 }
 
 function item(r: Row, now: Date): string {
-  const type = TYPE_LABELS[r.type];
   const meta = [
     r.project && `<span class="mono">${esc(r.project)}</span>`,
     r.ticket && `<span class="mono">${esc(r.ticket)}</span>`,
     esc(r.agent ?? "คุณ"),
     esc(ago(r.createdAt, now)),
-    `💻 ${esc(r.machine)}${r.offline ? " (ออฟไลน์)" : ""}`,
+    `เครื่อง ${esc(r.machine)}${r.offline ? " (ออฟไลน์)" : ""}`,
   ].filter(Boolean);
   return `<li class="todo">
-    <span class="pill pill-type">${type.icon} ${type.label}</span>
+    <span class="pill pill-type">${TYPE_LABELS[r.type]}</span>
     <div class="title">${esc(r.title)}</div>
     <div class="muted small">${meta.join(" · ")}</div>
   </li>`;

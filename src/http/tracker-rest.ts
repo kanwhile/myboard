@@ -1,14 +1,15 @@
+import type { Runner } from "../core/runner.ts";
 import type { Tracker } from "../core/tracker.ts";
-import { handle } from "./rest.ts";
+import { handle, readJson } from "./rest.ts";
 
 /**
  * REST adapter for the owner's side of the tracker: the คิว tab and
- * "หยิบ Ticket นี้". No domain rules live here.
+ * "หยิบ Ticket นี้" / "รัน". No domain rules live here.
  */
 
 type RefRequest = Request & { params: { ref: string } };
 
-export function trackerRoutes(tracker: Tracker) {
+export function trackerRoutes(tracker: Tracker, runner: Runner) {
   return {
     "/api/task-queue.md": {
       GET: (req: Request) =>
@@ -24,6 +25,17 @@ export function trackerRoutes(tracker: Tracker) {
     },
     "/api/tickets/:ref/pick": {
       POST: (req: RefRequest) => handle(() => Response.json(tracker.pick(req.params.ref))),
+    },
+    "/api/tickets/:ref/run": {
+      /** Where the run would go and whether the owner has to choose a machine first. */
+      GET: (req: RefRequest) => handle(() => Response.json(runner.where(req.params.ref))),
+      POST: (req: RefRequest, server?: { timeout(req: Request, seconds: number): void }) =>
+        handle(async () => {
+          // `{ machine? }`; older callers send no body. On another machine the answer may take a minute.
+          server?.timeout(req, 0);
+          const body = req.headers.get("content-type") ? await readJson(req) : {};
+          return Response.json(await runner.start(req.params.ref, { machine: body.machine }));
+        }),
     },
     "/api/tickets/:ref/requeue": {
       POST: (req: RefRequest) => handle(() => Response.json(tracker.requeue(req.params.ref))),

@@ -59,10 +59,10 @@ describe("remember", () => {
     });
 
     const activity = (await (await board.get("/api/activity?project=PAY-GW")).json()).activity;
-    expect(activity[0]).toMatchObject({ actor: "agent", text: "📝 จดโน้ต: webhook ธนาคารยิงซ้ำได้" });
+    expect(activity[0]).toMatchObject({ actor: "agent", text: "จดโน้ต: webhook ธนาคารยิงซ้ำได้" });
 
     const event = await stream.next((m) => m.data?.type === "note.created");
-    expect(event.data).toMatchObject({ project: "PAY-GW", toast: "📝 OpenBot จดโน้ต: webhook ธนาคารยิงซ้ำได้", data: { id } });
+    expect(event.data).toMatchObject({ project: "PAY-GW", toast: "OpenBot จดโน้ต: webhook ธนาคารยิงซ้ำได้", data: { id } });
   });
 
   test("a note with no ระบบ still lands in Activity, and a secret-looking body is warned about", async () => {
@@ -77,7 +77,7 @@ describe("remember", () => {
 
     expect(result.structuredContent.warnings).toHaveLength(1);
     const activity = (await (await board.get("/api/activity")).json()).activity;
-    expect(activity[0]).toMatchObject({ actor: "agent", project: null, text: "📝 จดโน้ต: วิธีต่อ sandbox" });
+    expect(activity[0]).toMatchObject({ actor: "agent", project: null, text: "จดโน้ต: วิธีต่อ sandbox" });
   });
 
   test("an Agent cannot choose visibility or pin, and the schema refuses extra fields", async () => {

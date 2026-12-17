@@ -19,6 +19,7 @@ import {
   type TicketSummary,
 } from "./domain.ts";
 import { attachmentsOf } from "./attachments.ts";
+import { latestRunOf } from "./runs.ts";
 
 /**
  * Ticket rules for Board Core: refs, fields, status changes and the
@@ -79,7 +80,13 @@ type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to
 
 const SELECT_TICKET = `SELECT t.*, p.code AS project_code FROM tickets t JOIN projects p ON p.id = t.project_id`;
 
-export function createTicketRules(db: Database, now: () => Date, recordActivity: ActivityRecorder) {
+export function createTicketRules(
+  db: Database,
+  now: () => Date,
+  recordActivity: ActivityRecorder,
+  /** A เครื่อง not seen for this long is not connected: its unfinished run shows as `lost`. */
+  offlineAfterMs: number,
+) {
   function projectRow(code: string): { id: number; code: string; ticket_seq: number } {
     const row = db
       .query("SELECT id, code, ticket_seq FROM projects WHERE code = ?")
@@ -129,6 +136,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       sections,
       attachments: attachmentsOf(db, row.id),
       quotaStop: row.quota_stop_at ? { at: row.quota_stop_at, note: quotaNote } : null,
+      run: latestRunOf(db, row.id, now(), offlineAfterMs),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       history: events.map(
@@ -357,6 +365,7 @@ export function createTicketRules(db: Database, now: () => Date, recordActivity:
       db.query("DELETE FROM ticket_events WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_sections WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_attachments WHERE ticket_id = ?").run(row.id);
+      db.query("DELETE FROM ticket_runs WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM tickets WHERE id = ?").run(row.id);
       const project = projectRow(ticket.project);
       touchProject(project.id, now().toISOString());

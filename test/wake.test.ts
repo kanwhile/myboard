@@ -59,7 +59,7 @@ async function activity(agentId: string): Promise<any[]> {
 
 /** Wait until the board logged the outcome of a wake-up for this Agent. */
 function wakeEntry(agentId: string) {
-  return until(async () => (await activity(agentId)).find((e) => e.text.startsWith("⏰")), "wake activity");
+  return until(async () => (await activity(agentId)).find((e) => /^(คำสั่ง)?ปลุก /.test(e.text)), "wake activity");
 }
 
 async function boardWithAgent(dispatch: string[] | null, opts: { wakeTimeoutMs?: number } = {}) {
@@ -181,7 +181,7 @@ describe("who is not woken", () => {
 
     await Bun.sleep(150);
     expect(calls()).toEqual([]);
-    expect((await activity(id)).some((e) => e.text.startsWith("⏰"))).toBe(false);
+    expect((await activity(id)).some((e) => /^(คำสั่ง)?ปลุก /.test(e.text))).toBe(false);
   });
 
   test("an Agent still waiting on another blocking todo is woken only when the last one closes", async () => {

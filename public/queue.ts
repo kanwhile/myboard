@@ -2,14 +2,18 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import {
   PICK_STEP_LABELS,
   PICK_STEPS,
+  prNeedsFix,
   type PrState,
+  type Project,
   type QueueView,
   type ReviewNext,
   type Ticket,
   type TicketPr,
 } from "../src/core/domain.ts";
-import { pill, toast, type Tone } from "./kit.ts";
-import { api, esc, ticketHref } from "./format.ts";
+import { ask, pill, toast, type Tone } from "./kit.ts";
+import { ApiError, api, esc, ticketHref } from "./format.ts";
+import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
+import { machineLabel } from "./machines.ts";
 
 /**
  * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
@@ -88,10 +92,152 @@ export async function pickTicket(ref: string): Promise<boolean> {
     toast(err instanceof Error ? err.message : String(err), "danger");
     return false;
   }
-  showCommand(`▶ หยิบ ${result.ticket.ref} แล้ว`, result.command, "เปิด herdr tab ใหม่ใน repo ของระบบนี้ แล้ววางคำสั่งนี้");
+  showCommand(`หยิบ ${result.ticket.ref} แล้ว`, result.command, "เปิด herdr tab ใหม่ใน repo ของระบบนี้ แล้ววางคำสั่งนี้");
   ctx.picked(result.ticket);
   refresh(true);
   return true;
+}
+
+/* ===== รัน (ADR-0006) ===== */
+
+/** Refs whose start is on its way, so a re-render keeps the button busy. */
+const startingRuns = new Set<string>();
+
+/** May the owner press รัน now? Same rules as the board, which has the last word. */
+function canRun(t: Ticket): boolean {
+  // A lost run has not ended: its machine may still be working on it.
+  if (t.run?.state === "running" || t.run?.state === "lost" || t.quotaStop || t.blocked) return false;
+  return t.status === "queued" || t.status === "in-progress" || (t.status === "in-review" && prNeedsFix(t));
+}
+
+/** "รัน" / "รันอีกครั้ง" / what it fixes in the PR, or "" when the Ticket cannot run now. Lists use the ghost look ("filled"): one primary button per screen (DESIGN.md). */
+export function runButton(t: Ticket, look: "accent" | "filled" = "accent", size: "s" | "l" = "s"): string {
+  if (!canRun(t)) return "";
+  const busy = startingRuns.has(t.ref);
+  const label = t.pr?.state === "DIRTY" ? "รันแก้ conflict" : prNeedsFix(t) ? "รันแก้ตามรีวิว" : t.run ? "รันอีกครั้ง" : "รัน";
+  return `<wa-button size="${size}" variant="brand" appearance="${look}" class="${size === "l" ? "run-button" : ""}" data-run="${esc(t.ref)}" ${t.status === "in-progress" && !t.run ? "data-run-unknown" : ""} ${busy ? "loading" : ""}><wa-icon slot="start" name="play"></wa-icon>${label}</wa-button>`;
+}
+
+/** Where the latest run stands; "" for a Ticket never run from the board. */
+export function runStatus(t: Ticket): string {
+  const r = t.run;
+  if (!r) return "";
+  const at = (iso: string) => new Date(iso).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
+  // Which machine it ran on; left out for the server so a board with one machine reads as before.
+  const where = r.machine === SERVER_MACHINE ? "" : ` · ${esc(machineLabel(r.machine))}`;
+  if (r.state === "running") return `<div class="run-state">${pill("brand", "OpenCode กำลังทำ", { dot: true })} <span class="muted small">เริ่ม ${at(r.startedAt)}${where}</span></div>`;
+  if (r.state === "lost") {
+    // Not ended, not known to be going: only that machine's runner can say (ADR-0007).
+    return `<div class="run-state">${pill("warning", "ขาดการติดต่อ", { dot: true })} <span class="muted small">ขาดการติดต่อกับ${esc(machineLabel(r.machine))} ตั้งแต่ ${at(r.lostSince ?? r.startedAt)} · เริ่มรัน ${at(r.startedAt)}</span></div>
+      <div class="muted small">งานอาจยังเดินอยู่บนเครื่องนั้น — บอร์ดจะรู้ผลเมื่อตัวรันของเครื่องกลับมาต่อ (ถ้าเครื่องไม่กลับมาแล้ว ถอดเครื่องในหน้า Agents เพื่อปิดการรันนี้)</div>`;
+  }
+  const waiting = t.status === "in-progress" || t.status === "queued";
+  if (!waiting) return `<div class="run-state"><span class="muted small">OpenCode รันจบ ${at(r.endedAt!)}${where}</span></div>`;
+  const label = r.state === "failed" ? "รันไม่สำเร็จ" : "หยุดกลางทาง";
+  return `<div class="run-state">${pill(r.state === "failed" ? "danger" : "warning", label)} <span class="muted small">${at(r.endedAt!)}${where}</span></div>
+    ${r.note ? `<div class="run-note small">${esc(r.note)}</div>` : ""}`;
+}
+
+/** The command that opens the run's session in OpenCode, with a copy button. */
+export function runCommand(t: Ticket): string {
+  if (!t.run) return "";
+  const where = t.run.machine === SERVER_MACHINE ? "" : ` ของ<b>${esc(machineLabel(t.run.machine))}</b> (session อยู่ที่เครื่องนั้น)`;
+  return `<div class="stack-sm"><span class="muted small">เปิดดูหรือคุยต่อใน terminal${where}</span>
+    <div class="command-box"><code class="small">${esc(t.run.command)}</code>
+    <wa-copy-button value="${esc(t.run.command)}" copy-label="คัดลอกคำสั่ง" success-label="คัดลอกแล้ว"></wa-copy-button></div></div>`;
+}
+
+/** Start OpenCode on a Ticket; asks for the repo's folder the first time a ระบบ runs. */
+async function runTicket(ref: string, unknown: boolean) {
+  if (startingRuns.has(ref)) return;
+  if (unknown) {
+    const ok = await ask(`${ref} อยู่ในสถานะกำลังทำ แต่บอร์ดไม่ได้เป็นคนรัน ถ้ามี Agent ทำอยู่ที่อื่นจะทำงานซ้ำกัน`, { confirmLabel: "รันเลย" });
+    if (ok === null) return;
+  }
+  startingRuns.add(ref);
+  const busy = (on: boolean) => document.querySelectorAll(`[data-run="${CSS.escape(ref)}"]`).forEach((b) => b.toggleAttribute("loading", on));
+  busy(true);
+  try {
+    // Where it can run, and whether there is anything to choose, is the board's rule: ask it.
+    const where = await api<RunPlacement>(`/api/tickets/${encodeURIComponent(ref)}/run`);
+    const code = where.project;
+    let machine: string | null = null;
+    if (!where.targets.length) {
+      if (!(await ensureRepoPath(code))) return;
+    } else if (where.choose) {
+      machine = await chooseMachine(ref, code, where.targets);
+      if (machine === null) return;
+    }
+    const result = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}/run`, { body: machine ? { machine } : {} });
+    const on = result.ticket.run && result.ticket.run.machine !== SERVER_MACHINE ? ` บน${machineLabel(result.ticket.run.machine)}` : "";
+    toast(`OpenCode เริ่มทำ ${ref} แล้ว${on}`, "success");
+    ctx.picked(result.ticket);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : String(err), "danger");
+  } finally {
+    startingRuns.delete(ref);
+    busy(false);
+    refresh(true);
+  }
+}
+
+const lastMachineKey = (code: string) => `devboard-run-machine:${code}`;
+
+/** Ask which machine runs it; the one used last for this ระบบ comes preselected. Null = cancelled. */
+function chooseMachine(ref: string, code: string, targets: RunTarget[]): Promise<string | null> {
+  const usable = targets.filter((t) => t.connected);
+  const last = localStorage.getItem(lastMachineKey(code));
+  const preset = usable.find((t) => t.name === last)?.name ?? usable[0]?.name ?? "";
+  const dialog = document.createElement("wa-dialog") as HTMLElement & { open: boolean };
+  dialog.setAttribute("label", `รัน ${ref} ที่เครื่องไหน`);
+  dialog.style.setProperty("--width", "440px");
+  dialog.innerHTML = `
+    <wa-radio-group label="เครื่องที่มี repo ของ ${esc(code)}" data-run-machine value="${esc(preset)}">
+      ${targets
+        .map(
+          (t) =>
+            `<wa-radio value="${esc(t.name)}" ${t.connected ? "" : "disabled"}>${esc(machineLabel(t.name))}${t.name === SERVER_MACHINE ? ' <span class="muted small">เครื่องที่รันบอร์ดนี้</span>' : t.connected ? "" : ' <span class="muted small">ไม่ได้ต่อ</span>'}</wa-radio>`,
+        )
+        .join("")}
+    </wa-radio-group>
+    <wa-button slot="footer" appearance="outlined" data-dialog="close">ยกเลิก</wa-button>
+    <wa-button slot="footer" variant="brand" data-run-here autofocus><wa-icon slot="start" name="play"></wa-icon>รัน</wa-button>`;
+  document.body.append(dialog);
+  return new Promise((resolve) => {
+    let answer: string | null = null;
+    dialog.querySelector("[data-run-here]")!.addEventListener("click", () => {
+      const value = (dialog.querySelector("[data-run-machine]") as HTMLElement & { value: string | null }).value;
+      if (!value) return;
+      answer = value;
+      localStorage.setItem(lastMachineKey(code), value);
+      dialog.open = false;
+    });
+    dialog.addEventListener("wa-after-hide", (e) => {
+      if (e.target !== dialog) return;
+      dialog.remove();
+      resolve(answer);
+    });
+    requestAnimationFrame(() => (dialog.open = true));
+  });
+}
+
+async function ensureRepoPath(code: string): Promise<boolean> {
+  const url = `/api/projects/${encodeURIComponent(code)}`;
+  if ((await api<{ project: Project }>(url)).project.repoPath) return true;
+  for (;;) {
+    const path = await ask(`repo ของ ${code} อยู่ที่ไหนในเครื่องนี้?`, {
+      confirmLabel: "บันทึกแล้วรัน",
+      input: { label: "path ของ repo", placeholder: "~/Sites/inv-pos" },
+    });
+    if (path === null) return false;
+    try {
+      await api(url, { method: "PATCH", body: { repoPath: path } });
+      return true;
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 400) throw err;
+      toast(err.message, "danger");
+    }
+  }
 }
 
 /** A kit dialog with one command and a copy button. */
@@ -121,6 +267,11 @@ function onClick(e: MouseEvent) {
     void pickTicket(pick.dataset.pick!);
     return;
   }
+  const run = target.closest<HTMLElement>("[data-run]");
+  if (run) {
+    void runTicket(run.dataset.run!, run.hasAttribute("data-run-unknown"));
+    return;
+  }
   const requeue = target.closest<HTMLElement>("[data-requeue]");
   if (requeue) {
     void requeueTicket(requeue.dataset.requeue!);
@@ -128,7 +279,7 @@ function onClick(e: MouseEvent) {
   }
   if (target.closest("[data-run-queue]")) {
     showCommand(
-      "▶ รัน /run-task-queue",
+      "คำสั่ง /run-task-queue",
       "/run-task-queue",
       "รันใน repo ที่ตั้ง .claude/task-queue.md เป็น kind: devboard — หยิบใบบนสุดที่ไม่ถูกบล็อก แล้วเปิด herdr tab ให้ /pick-task ทีละใบ",
     );
@@ -152,8 +303,8 @@ export function stepBar(t: Ticket): string {
     return `<li class="seg is-${state}" title="${esc(`${PICK_STEP_LABELS[step]} — ${word}`)}"${state === "current" || state === "stopped" ? ' aria-current="step"' : ""}><span class="sr-only">${esc(`${PICK_STEP_LABELS[step]}: ${word}`)}</span></li>`;
   }).join("");
   const caption = t.step
-    ? `${t.quotaStop ? "⛽ หยุดเพราะโควตา ที่" : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
-    : `รอ Agent เริ่ม — <code>/pick-task ${esc(t.ref)}</code>`;
+    ? `${t.quotaStop ? '<wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา ที่' : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
+    : "ยังไม่มี Agent รายงานว่าเริ่มทำ";
   return `<div class="step-bar">
     <ol class="step-segs" aria-label="ขั้นตอน pick-task ของ ${esc(t.ref)}">${segments}</ol>
     <div class="muted small">${caption}</div>
@@ -170,8 +321,8 @@ export function prPill(pr: TicketPr | null): string {
 }
 
 const NEXT_LABEL: Record<ReviewNext, string> = {
-  "fix-conflict": "รอบหน้าคิวเปิด tab แก้ conflict",
-  "address-review": "รอบหน้าคิวเปิด tab แก้ตามรีวิว",
+  "fix-conflict": "รอแก้ conflict",
+  "address-review": "รอแก้ตามรีวิว",
   "owner-review": "รอคุณรีวิว",
   close: "merge แล้ว — ปิด Ticket เป็นเสร็จ",
   "no-pr": "ยังไม่มี PR",
@@ -186,23 +337,23 @@ function renderQueue(): string {
   return `
     <div class="stack queue">
       <div class="feed-bar">
-        <p class="muted small">Ticket ที่อนุมัติแล้วจากทุกระบบ · <code>/run-task-queue</code> หยิบใบบนสุดที่ไม่ถูกบล็อก แล้วเปิด herdr tab ใหม่ให้ <code>/pick-task</code> ทำทีละใบ</p>
-        <wa-button size="s" variant="brand" data-run-queue>▶ รัน /run-task-queue</wa-button>
+        <p class="muted small">Ticket ที่อนุมัติแล้วจากทุกระบบ · กด "รัน" เพื่อให้ OpenCode ทำจนเปิด PR (ทีละงานต่อระบบ)</p>
+        <wa-button size="s" appearance="outlined" data-run-queue>คำสั่ง /run-task-queue</wa-button>
       </div>
 
-      <section class="stack-sm" aria-label="กำลังรันอยู่">
-        <h3 class="group-title muted">กำลังรันอยู่ · ${running.length}</h3>
+      <section class="stack-sm" aria-label="กำลังทำ">
+        <h3 class="group-title muted">กำลังทำ · ${running.length}</h3>
         ${
           running.length
             ? `<div class="run-grid">${running.map(runningCard).join("")}</div>`
-            : `<div class="panel empty-sm muted">ยังไม่มี session ที่รันอยู่ — กด “รัน /run-task-queue” หรือหยิบ Ticket ด้านล่าง</div>`
+            : `<div class="panel empty-sm muted">ยังไม่มีงานที่ทำอยู่ — กด "รัน" ที่ Ticket ด้านล่าง</div>`
         }
       </section>
 
       ${
         quotaStopped.length
           ? `<section class="stack-sm" aria-label="หยุดเพราะโควตา">
-        <h3 class="group-title muted">⛽ หยุดเพราะโควตา · ${quotaStopped.length}</h3>
+        <h3 class="group-title muted"><wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา · ${quotaStopped.length}</h3>
         <div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>
       </section>`
           : ""
@@ -235,9 +386,11 @@ function runningCard(t: Ticket): string {
       <div class="run-head">${refLink(t)}<span class="run-title">${esc(t.title)}</span></div>
       ${where ? `<div class="muted small">${where}</div>` : ""}
       ${stepBar(t)}
+      ${runStatus(t)}
       <div class="run-foot muted small">
         ${t.branch ? `<code>${esc(t.branch)}</code>` : "<span>ยังไม่รายงาน branch</span>"}
         ${prPill(t.pr)}
+        ${runButton(t, "filled")}
       </div>
     </article>`;
 }
@@ -249,11 +402,12 @@ function queuedRow(t: QueueView["queued"][number]): string {
       ${pill(t.priority === "P1" ? "danger" : t.priority === "P2" ? "warning" : "neutral", t.priority)}
       ${refLink(t)}
       <span class="queue-title">${esc(t.title)}</span>
+      ${t.run ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
       <span class="muted small">วางแผนโดย ${esc(planner)}</span>
       ${
         t.blocked
-          ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}">⛓ รอ ${esc(t.waitingOn.join(", "))}</span>`
-          : `<wa-button size="s" appearance="outlined" data-pick="${esc(t.ref)}">▶ หยิบ Ticket นี้</wa-button>`
+          ? `<span class="muted small" title="Blocked by ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> รอ ${esc(t.waitingOn.join(", "))}</span>`
+          : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t, "filled")}`
       }
     </div>`;
 }
@@ -269,9 +423,9 @@ function quotaRow(t: Ticket): string {
     </div>`;
 }
 
-/** "⛽ ใส่กลับเข้าคิว" for a Ticket stopped for quota; handled here for every view. */
-export function requeueButton(ref: string, label = "⛽ ใส่กลับเข้าคิว"): string {
-  return `<wa-button size="s" variant="brand" appearance="outlined" data-requeue="${esc(ref)}">${esc(label)}</wa-button>`;
+/** "ใส่กลับเข้าคิว" for a Ticket stopped for quota; handled here for every view. */
+export function requeueButton(ref: string, label = "ใส่กลับเข้าคิว"): string {
+  return `<wa-button size="s" variant="brand" appearance="outlined" data-requeue="${esc(ref)}"><wa-icon slot="start" name="gauge"></wa-icon>${esc(label)}</wa-button>`;
 }
 
 async function requeueTicket(ref: string) {
@@ -293,6 +447,7 @@ function reviewRow(t: QueueView["review"][number]): string {
       ${prPill(t.pr)}
       ${t.by ? `<span class="muted small">${esc(t.by)}</span>` : ""}
       <span class="small ${t.next === "owner-review" ? "waiting-text" : "muted"}">${NEXT_LABEL[t.next]}</span>
+      ${runButton(t, "filled")}
     </div>`;
 }
 

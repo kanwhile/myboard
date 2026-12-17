@@ -36,16 +36,16 @@ function markedFor(attached: ReadonlySet<string>): Marked {
         const t = title ? ` title="${title}"` : "";
         if (ATTACHMENT.test(safe)) {
           // Opened by the page in its own viewer, never as a page of its own.
-          if (!attached.has(safe)) return `<span class="md-missing-image">📄 ${text} (ถูกลบแล้ว)</span>`;
-          return `<a href="${esc(safe)}"${t} data-md-attachment>📄 ${text}</a>`;
+          if (!attached.has(safe)) return `<span class="md-missing-image"><wa-icon name="file"></wa-icon> ${text} (ถูกลบแล้ว)</span>`;
+          return `<a href="${esc(safe)}"${t} data-md-attachment><wa-icon name="file"></wa-icon> ${text}</a>`;
         }
         return `<a href="${esc(safe)}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`;
       },
       image(href: string, title: string | null, text: string) {
         if (!ATTACHMENT.test(href)) {
-          return `<span class="md-missing-image" title="แสดงได้เฉพาะรูปที่แนบกับบอร์ด">🖼 ${text || esc(href)}</span>`;
+          return `<span class="md-missing-image" title="แสดงได้เฉพาะรูปที่แนบกับบอร์ด"><wa-icon name="image"></wa-icon> ${text || esc(href)}</span>`;
         }
-        if (!attached.has(href)) return `<span class="md-missing-image">🖼 ${text || "รูป"} (ถูกลบแล้ว)</span>`;
+        if (!attached.has(href)) return `<span class="md-missing-image"><wa-icon name="image"></wa-icon> ${text || "รูป"} (ถูกลบแล้ว)</span>`;
         const t = title ? ` title="${title}"` : "";
         return `<img src="${href}" alt="${text}"${t} loading="lazy" data-md-image>`;
       },

@@ -215,6 +215,11 @@
   --wa-color-danger-on-quiet: var(--error);
 }
 
+/* Buttons: a small button is still 13px / 30px tall, and its icon sits close to the label.
+   `:where` keeps this weaker than app.css rules for one kind of button (.milestone, .pipe-move). */
+wa-button:where([size="s"])::part(base) { height: 30px; padding-inline: 12px; font-size: 13px; }
+wa-button > wa-icon[slot="start"] { width: 1em; min-width: 1em; font-size: 1.15em; margin-inline: -1px 6px; }
+
 /* Status pills (kit.ts pill()): DESIGN.md pill tag, 12px, filled, no border */
 wa-tag.pill {
   /* wa-tag "filled" paints with the quiet tokens; pills use the board's normal pill colours */
@@ -229,6 +234,7 @@ wa-tag.tone-draft { --wa-color-fill-normal: var(--pill-draft-bg); --wa-color-on-
   display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
   margin-inline-end: 0.4em;
 }
+wa-tag.pill wa-icon { flex: none; margin-inline-end: 0.3em; }
 wa-badge { font-weight: 500; font-variant-numeric: tabular-nums; }
 /* DESIGN.md: cards sit on the canvas with a hairline border, never a shadow */
 wa-card { box-shadow: none; }

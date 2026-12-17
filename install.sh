@@ -9,6 +9,16 @@
 #
 # Options:  --file PATH   install from a local binary or folder
 #           --version V   install a specific release (default: latest)
+#
+#   On a second machine, as a runner of the board on your server machine (no board here):
+#     sh install.sh --runner --board http://127.0.0.1:4545 --token dvm_... --ssh you@server
+#           --runner      install the runner service instead of a board
+#           --board URL   the board as this machine reaches it (default with --ssh: http://127.0.0.1:4545)
+#           --token T     this machine's token from `devboard machine add <name>` on the server
+#           --ssh U@H     the runner keeps an SSH tunnel to the server open (your key / agent, no password)
+#           --port N      the board's port on the server (default: the port of --board)
+#           --yes         this machine has a board: stop it and become a runner (its database is kept)
+#         Run again with just --runner to upgrade: the saved board, token and tunnel are reused.
 # Env:      DEVBOARD_BIN_DIR (default ~/.local/bin), DEVBOARD_PORT (preferred port, default 4545),
 #           DEVBOARD_RELEASE_URL (default https://github.com/<repo>/releases),
 #           DEVBOARD_SERVICE (launchd | systemd | none), DEVBOARD_NO_BROWSER=1
@@ -18,6 +28,12 @@ REPO="__DEVBOARD_REPO__"
 BIN_DIR="${DEVBOARD_BIN_DIR:-$HOME/.local/bin}"
 FILE=""
 VERSION=""
+RUNNER=""
+BOARD=""
+TOKEN=""
+SSH=""
+PORT=""
+YES=""
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'devboard install: %s\n' "$*" >&2; exit 1; }
@@ -28,10 +44,23 @@ while [ $# -gt 0 ]; do
     --file=*) FILE="${1#--file=}"; shift ;;
     --version) [ $# -ge 2 ] || die "--version needs a value"; VERSION="$2"; shift 2 ;;
     --version=*) VERSION="${1#--version=}"; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --runner) RUNNER=1; shift ;;
+    --board) [ $# -ge 2 ] || die "--board needs a URL"; BOARD="$2"; shift 2 ;;
+    --board=*) BOARD="${1#--board=}"; shift ;;
+    --token) [ $# -ge 2 ] || die "--token needs a value"; TOKEN="$2"; shift 2 ;;
+    --token=*) TOKEN="${1#--token=}"; shift ;;
+    --ssh) [ $# -ge 2 ] || die "--ssh needs user@host"; SSH="$2"; shift 2 ;;
+    --ssh=*) SSH="${1#--ssh=}"; shift ;;
+    --port) [ $# -ge 2 ] || die "--port needs a number"; PORT="$2"; shift 2 ;;
+    --port=*) PORT="${1#--port=}"; shift ;;
+    --yes) YES=1; shift ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
+if [ -z "$RUNNER" ] && [ -n "$BOARD$TOKEN$SSH$PORT$YES" ]; then
+  die "--board, --token, --ssh, --port and --yes go with --runner"
+fi
 
 # --- pick the binary for this OS + chip ---------------------------------------
 case "$(uname -s)" in
@@ -109,7 +138,17 @@ chmod 755 "$BIN_DIR/.devboard.new"
 mv -f "$BIN_DIR/.devboard.new" "$BIN_DIR/devboard"
 say "installed $BIN_DIR/devboard"
 
-"$BIN_DIR/devboard" setup
+if [ -n "$RUNNER" ]; then
+  set --
+  [ -z "$BOARD" ] || set -- "$@" --board "$BOARD"
+  [ -z "$TOKEN" ] || set -- "$@" --token "$TOKEN"
+  [ -z "$SSH" ] || set -- "$@" --ssh "$SSH"
+  [ -z "$PORT" ] || set -- "$@" --port "$PORT"
+  [ -z "$YES" ] || set -- "$@" --yes
+  "$BIN_DIR/devboard" runner setup "$@"
+else
+  "$BIN_DIR/devboard" setup
+fi
 
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;

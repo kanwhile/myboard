@@ -62,9 +62,9 @@ export type InboxRequest = {
 };
 
 export const REQUEST_TYPE_LABELS: Record<RequestType, { label: string; icon: string; done: string }> = {
-  secret: { label: "ใส่ key", icon: "🔑", done: "กรอกแล้ว (ค่าไม่ผ่านบอร์ด)" },
-  login: { label: "ล็อกอิน / OTP", icon: "🔐", done: "ทำแล้ว" },
-  decision: { label: "ตัดสินใจ", icon: "🤔", done: "" },
-  approve: { label: "อนุมัติ", icon: "✅", done: "อนุมัติแล้ว" },
-  manual: { label: "ทำแทน", icon: "🧰", done: "ทำครบแล้ว" },
+  secret: { label: "ใส่ key", icon: "key", done: "กรอกแล้ว (ค่าไม่ผ่านบอร์ด)" },
+  login: { label: "ล็อกอิน / OTP", icon: "lock", done: "ทำแล้ว" },
+  decision: { label: "ตัดสินใจ", icon: "circle-question", done: "" },
+  approve: { label: "อนุมัติ", icon: "circle-check", done: "อนุมัติแล้ว" },
+  manual: { label: "ทำแทน", icon: "toolbox", done: "ทำครบแล้ว" },
 };

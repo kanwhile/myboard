@@ -16,7 +16,7 @@ import type { InboxRequest } from "./request-domain.ts";
  * no dispatch are left alone; they check with `get_request` / `get_plan`.
  *
  * The command runs in the background: closing the todo never waits for it and
- * never fails because of it. The outcome lands in Activity ("⏰ …").
+ * never fails because of it. The outcome lands in Activity ("ปลุก …").
  */
 
 export type WakeOptions = {
@@ -100,10 +100,10 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
       }
     };
     const pending = run(argv).then((outcome) => {
-      if (outcome.ok) log(`⏰ ปลุก ${name} แล้ว (${key})${outcome.running ? " — คำสั่งยังทำงานอยู่" : ""}`);
-      else log(`⏰ ปลุก ${name} ไม่สำเร็จ (${key}): ${outcome.reason}`);
+      if (outcome.ok) log(`ปลุก ${name} แล้ว (${key})${outcome.running ? " — คำสั่งยังทำงานอยู่" : ""}`);
+      else log(`ปลุก ${name} ไม่สำเร็จ (${key}): ${outcome.reason}`);
       outcome.later?.then((late) => {
-        if (!late.ok) log(`⏰ คำสั่งปลุก ${name} จบด้วยข้อผิดพลาด (${key}): ${late.reason}`);
+        if (!late.ok) log(`คำสั่งปลุก ${name} จบด้วยข้อผิดพลาด (${key}): ${late.reason}`);
       });
     });
     inFlight.add(pending);

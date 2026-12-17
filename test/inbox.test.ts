@@ -62,7 +62,7 @@ describe("request_from_me", () => {
     const { agent } = await (await board.get(`/api/agents/${agentId}`)).json();
     expect(agent).toMatchObject({ status: "waiting", task: "รอคุณ: ใส่ BANK_SANDBOX_API_KEY ใน .env" });
     const { activity } = await (await board.get("/api/activity?project=PAY-GW")).json();
-    expect(activity[0]).toMatchObject({ actor: "agent", text: "🙋 ฝาก todo: ใส่ BANK_SANDBOX_API_KEY ใน .env" });
+    expect(activity[0]).toMatchObject({ actor: "agent", text: "ฝาก todo: ใส่ BANK_SANDBOX_API_KEY ใน .env" });
   });
 
   test("get_request reports open, then done with the owner's answer", async () => {
@@ -315,7 +315,7 @@ describe("closing a todo", () => {
     const { activity } = await (await board.get("/api/activity?project=PAY-GW")).json();
     expect(activity[0]).toMatchObject({
       actor: "me",
-      text: "✓ ใส่ BANK_SANDBOX_API_KEY ใน .env → กรอกแล้ว (ค่าไม่ผ่านบอร์ด)",
+      text: "ใส่ BANK_SANDBOX_API_KEY ใน .env → กรอกแล้ว (ค่าไม่ผ่านบอร์ด)",
     });
   });
 
@@ -371,7 +371,7 @@ describe("live updates for todos", () => {
     const msg = await stream.next(change("todo.created"));
     expect(msg.data).toMatchObject({
       project: "PAY-GW",
-      toast: "🙋 OpenBot ฝาก todo: ใส่ BANK_SANDBOX_API_KEY ใน .env",
+      toast: "OpenBot ฝาก todo: ใส่ BANK_SANDBOX_API_KEY ใน .env",
       data: { title: "ใส่ BANK_SANDBOX_API_KEY ใน .env", status: "open" },
     });
     expect((await stream.next(change("agent.changed"))).data.data).toMatchObject({

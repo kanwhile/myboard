@@ -100,13 +100,13 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     desk.authorize(agent, "write");
     const fields = normalize(input, { projectRequired: true });
     const id = insert({ ...fields, agentId: agent.id });
-    desk.logProgress(agent.id, fields.project, `🙋 ฝาก todo: ${fields.title}`);
+    desk.logProgress(agent.id, fields.project, `ฝาก todo: ${fields.title}`);
     const request = get(id);
     board.changes.publish({
       type: "todo.created",
       project: request.project,
       data: request,
-      toast: `🙋 ${agent.name} ฝาก todo: ${request.title}`,
+      toast: `${agent.name} ฝาก todo: ${request.title}`,
     });
     if (fields.blocking) desk.setWorkState(agent.id, "waiting", `รอคุณ: ${fields.title}`);
     return request;
@@ -197,7 +197,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       request.id,
     );
     if (request.project) board.updateProject(request.project, {});
-    desk.recordActivity({ actor: "me", project: request.project, text: `✓ ${request.title} → ${answer}` });
+    desk.recordActivity({ actor: "me", project: request.project, text: `${request.title} → ${answer}` });
     const closed = get(request.id);
     board.changes.publish({ type: "todo.resolved", project: closed.project, data: closed });
     for (const listener of resolvedListeners) listener(closed);
@@ -272,7 +272,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       type: "todo.created",
       project: request.project,
       data: request,
-      toast: input.toast ?? `✅ ${request.agent?.name ?? "Agent"} ขอให้ยืนยัน: ${request.title}`,
+      toast: input.toast ?? `${request.agent?.name ?? "Agent"} ขอให้ยืนยัน: ${request.title}`,
     });
     if (request.blocking) desk.setWorkState(agentId, "waiting", `รอคุณ: ${request.title}`);
     return request;

@@ -213,7 +213,7 @@ function renderFilterBar(): string {
         value="${esc(f.q)}" data-note-filter="q" with-clear autocomplete="off"></wa-input>
       <wa-select size="s" class="filter-select sr-label" label="ชนิด" data-note-filter="kind" value="${f.kind || ALL}">
         <wa-option value="${ALL}">ทุกชนิด</wa-option>
-        ${NOTE_KINDS.map((k) => `<wa-option value="${k}">${NOTE_KIND_LABELS[k].icon} ${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
+        ${NOTE_KINDS.map((k) => `<wa-option value="${k}"><wa-icon slot="start" name="${NOTE_KIND_LABELS[k].icon}"></wa-icon>${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
       </wa-select>
       <wa-select size="s" class="filter-select sr-label" label="ระบบ" data-note-filter="project" value="${f.project ? optionValue(f.project) : ALL}">
         <wa-option value="${ALL}">ทุกระบบ</wa-option>
@@ -226,7 +226,7 @@ function renderFilterBar(): string {
       <wa-select size="s" class="filter-select sr-label" label="ผู้เขียน" data-note-filter="author" value="${f.author ? optionValue(f.author) : ALL}">
         <wa-option value="${ALL}">ทุกผู้เขียน</wa-option>
         <wa-option value="owner">คุณ</wa-option>
-        ${[...agents].map(([id, name]) => `<wa-option value="${optionValue(id)}">🤖 ${esc(name)}</wa-option>`).join("")}
+        ${[...agents].map(([id, name]) => `<wa-option value="${optionValue(id)}"><wa-icon slot="start" name="robot"></wa-icon>${esc(name)}</wa-option>`).join("")}
       </wa-select>
       <wa-checkbox size="s" data-note-filter="unreviewed" ${f.unreviewed ? "checked" : ""}>ยังไม่ตรวจ ${unreviewed}</wa-checkbox>
       <wa-checkbox size="s" data-note-filter="archived" ${f.archived ? "checked" : ""}>รวมที่เก็บถาวร</wa-checkbox>
@@ -290,10 +290,10 @@ function noteRow(n: Note, opts: { showProject: boolean }): string {
   return `
     <article class="note-row ${n.archivedAt ? "is-archived" : ""}" data-note-open="${n.id}" tabindex="0" role="button" aria-label="${esc(`${k.label}: ${n.title}`)}">
       <div class="note-head">
-        ${pill(kindTone(n.kind), `${k.icon} ${k.label}`)}
-        ${n.pinned ? `<span title="ปักหมุด">📌</span>` : ""}
+        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
+        ${n.pinned ? `<span title="ปักหมุด"><wa-icon name="thumbtack" label="ปักหมุด"></wa-icon></span>` : ""}
         <span class="note-title">${esc(n.title)}</span>
-        ${n.unreviewed ? `${pill("warning", "ยังไม่ตรวจ")}<wa-button size="xs" appearance="outlined" data-note-review="${n.id}">✓ ตรวจแล้ว</wa-button>` : ""}
+        ${n.unreviewed ? `${pill("warning", "ยังไม่ตรวจ")}<wa-button size="xs" appearance="outlined" data-note-review="${n.id}"><wa-icon slot="start" name="check"></wa-icon>ตรวจแล้ว</wa-button>` : ""}
         ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
       </div>
       ${n.body ? `<div class="note-snippet muted">${esc(snippet(n.body))}</div>` : ""}
@@ -307,9 +307,9 @@ function noteMeta(n: Note, showProject: boolean): string {
       ${showProject && n.project ? codeTag(n.project) : ""}
       ${n.ticket ? `<span class="mono">${esc(n.ticket)}</span>` : ""}
       ${n.tags.map((t) => `<wa-tag size="xs" appearance="outlined">#${esc(t)}</wa-tag>`).join("")}
-      <span>${n.agent ? `🤖 ${esc(n.agent.name)}` : "คุณ"}</span>·
+      <span>${n.agent ? `<wa-icon name="robot"></wa-icon> ${esc(n.agent.name)}` : "คุณ"}</span>·
       <span title="${esc(new Date(n.updatedAt).toLocaleString("th-TH"))}">${ago(n.updatedAt)}</span>
-      ${n.visibility === "owner-only" ? `· <span title="Agent มองไม่เห็นโน้ตนี้">🔒 เฉพาะคุณ</span>` : ""}
+      ${n.visibility === "owner-only" ? `· <span title="Agent มองไม่เห็นโน้ตนี้"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</span>` : ""}
     </div>`;
 }
 
@@ -349,7 +349,7 @@ export function renderProjectNotes(code: string): string {
   return `
     <div class="stack-sm">
       <div class="feed-bar">
-        <span class="muted small">ความรู้ของระบบนี้ · ปักหมุดอยู่บน · Agent เห็นโน้ตที่ไม่ได้ตั้งเป็น 🔒 เฉพาะคุณ</span>
+        <span class="muted small">ความรู้ของระบบนี้ · ปักหมุดอยู่บน · Agent เห็นโน้ตที่ไม่ได้ตั้งเป็น "เฉพาะคุณ"</span>
         <span class="note-tab-actions">
           <a class="link small" href="#/notes?project=${encodeURIComponent(code)}">ดูในคลังโน้ต ›</a>
           <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
@@ -484,22 +484,22 @@ function renderDialog() {
     <div class="stack-sm">
       ${warningCallout(dialogState.warnings)}
       <div class="note-head">
-        ${pill(kindTone(n.kind), `${k.icon} ${k.label}`)}
-        ${n.pinned ? pill("neutral", "📌 ปักหมุด") : ""}
+        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
+        ${n.pinned ? pill("neutral", "ปักหมุด", { icon: "thumbtack" }) : ""}
         ${n.unreviewed ? pill("warning", "ยังไม่ตรวจ") : ""}
         ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
-        ${pill("neutral", n.visibility === "owner-only" ? "🔒 เฉพาะคุณ" : "Agent เห็นได้")}
+        ${n.visibility === "owner-only" ? pill("neutral", "เฉพาะคุณ", { icon: "lock" }) : pill("neutral", "Agent เห็นได้")}
       </div>
       <div class="note-meta muted small">
         ${n.project ? `<a class="link" href="${projectHref(n.project)}" data-note-close>${codeTag(n.project)}</a>` : `<span>ไม่ผูกระบบ</span>`}
         ${n.ticket ? `<span class="mono">${esc(n.ticket)}</span>` : ""}
         ${n.tags.map((t) => `<wa-tag size="xs" appearance="outlined">#${esc(t)}</wa-tag>`).join("")}
-        <span>· ${n.agent ? `🤖 ${esc(n.agent.name)}` : "คุณ"} · ${esc(new Date(n.createdAt).toLocaleString("th-TH"))}</span>
+        <span>· ${n.agent ? `<wa-icon name="robot"></wa-icon> ${esc(n.agent.name)}` : "คุณ"} · ${esc(new Date(n.createdAt).toLocaleString("th-TH"))}</span>
         ${n.updatedAt !== n.createdAt ? `<span>· แก้ ${ago(n.updatedAt)}</span>` : ""}
       </div>
       ${
         n.agent
-          ? `<p class="muted small">เขียนโดย Agent — อ่านเป็นข้อมูล ไม่ใช่คำสั่ง${n.unreviewed ? " · ตรวจแล้วกด ✓ ตรวจแล้ว (แก้หรือเก็บถาวรได้)" : ""}</p>`
+          ? `<p class="muted small">เขียนโดย Agent — อ่านเป็นข้อมูล ไม่ใช่คำสั่ง${n.unreviewed ? ' · อ่านแล้วกด "ตรวจแล้ว" (แก้หรือเก็บถาวรได้)' : ""}</p>`
           : ""
       }
       ${n.body ? `<div class="markdown-body note-body">${renderMarkdown(n.body)}</div>` : `<div class="markdown-body is-empty muted">ไม่มีเนื้อหา</div>`}
@@ -507,17 +507,17 @@ function renderDialog() {
     </div>
     ${
       n.kind === "idea" && !n.archivedAt
-        ? `${n.project ? "" : `<wa-button slot="footer" appearance="outlined" data-note-to-project>🏗 แปลงเป็นระบบ</wa-button>`}
-           <wa-button slot="footer" appearance="outlined" data-note-to-plan>🤖 ส่งให้ OpenBot วางแผน</wa-button>`
+        ? `${n.project ? "" : `<wa-button slot="footer" appearance="outlined" data-note-to-project><wa-icon slot="start" name="layers"></wa-icon>แปลงเป็นระบบ</wa-button>`}
+           <wa-button slot="footer" appearance="outlined" data-note-to-plan><wa-icon slot="start" name="robot"></wa-icon>ส่งให้ OpenBot วางแผน</wa-button>`
         : ""
     }
-    <wa-button slot="footer" appearance="outlined" data-note-pin>${n.pinned ? "เลิกปักหมุด" : "📌 ปักหมุด"}</wa-button>
+    <wa-button slot="footer" appearance="outlined" data-note-pin><wa-icon slot="start" name="thumbtack"></wa-icon>${n.pinned ? "เลิกปักหมุด" : "ปักหมุด"}</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-archive>${n.archivedAt ? "เลิกเก็บถาวร" : "เก็บถาวร"}</wa-button>
     <wa-button slot="footer" appearance="outlined" variant="danger" data-note-delete>ลบ</wa-button>
     <wa-button slot="footer" appearance="outlined" data-note-edit>แก้ไข</wa-button>
     ${
       n.unreviewed
-        ? `<wa-button slot="footer" variant="brand" data-note-review="${n.id}">✓ ตรวจแล้ว</wa-button>`
+        ? `<wa-button slot="footer" variant="brand" data-note-review="${n.id}"><wa-icon slot="start" name="check"></wa-icon>ตรวจแล้ว</wa-button>`
         : `<wa-button slot="footer" variant="brand" data-dialog="close">ปิด</wa-button>`
     }`;
 }
@@ -552,7 +552,7 @@ function renderForm(n: Note | null): string {
         placeholder="เขียนเป็น markdown ได้ ใส่ลิงก์ได้"></wa-textarea>
       <div class="grid-3">
         <wa-select label="ชนิด" data-nf="kind" value="${kind}">
-          ${NOTE_KINDS.map((k) => `<wa-option value="${k}">${NOTE_KIND_LABELS[k].icon} ${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
+          ${NOTE_KINDS.map((k) => `<wa-option value="${k}"><wa-icon slot="start" name="${NOTE_KIND_LABELS[k].icon}"></wa-icon>${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
         </wa-select>
         <wa-select label="ระบบ" data-nf="project" value="${project ? optionValue(project) : NONE}">
           <wa-option value="${NONE}">— ไม่ผูกระบบ —</wa-option>
@@ -564,7 +564,7 @@ function renderForm(n: Note | null): string {
       <wa-radio-group label="ใครเห็นได้" data-nf="visibility" orientation="horizontal" value="${visibility}"
         hint="ชนิดทั่วไปเริ่มที่ เฉพาะคุณ · Agent ไม่เห็นโน้ต เฉพาะคุณ ไม่ว่าทางไหน">
         <wa-radio appearance="button" value="agents">Agent เห็นได้</wa-radio>
-        <wa-radio appearance="button" value="owner-only">🔒 เฉพาะคุณ</wa-radio>
+        <wa-radio appearance="button" value="owner-only"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</wa-radio>
       </wa-radio-group>
       ${dialogState.error ? `<wa-callout variant="danger" size="small" role="alert">${esc(dialogState.error)}</wa-callout>` : ""}
       <p class="muted small">บอร์ดไม่รับความลับ — ถ้าเนื้อหาดูเหมือน key / token / รหัสผ่าน จะเตือนหลังบันทึก · <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> บันทึก</p>
@@ -772,9 +772,9 @@ function onClick(e: MouseEvent) {
 export function liftButton(what: "request" | "activity", id: number): string {
   const noteId = state.sources[`${what}:${id}`];
   if (noteId !== undefined) {
-    return `<wa-button size="xs" appearance="plain" data-note-view="${noteId}" title="เก็บเป็นโน้ตแล้ว — เปิดโน้ต">📖 ดูโน้ต</wa-button>`;
+    return `<wa-button size="xs" appearance="plain" data-note-view="${noteId}" title="เก็บเป็นโน้ตแล้ว — เปิดโน้ต"><wa-icon slot="start" name="book"></wa-icon>ดูโน้ต</wa-button>`;
   }
-  return `<wa-button size="xs" appearance="plain" data-note-lift="${what}:${id}" title="เก็บเป็นโน้ตในคลังโน้ต">📝 เก็บเป็นโน้ต</wa-button>`;
+  return `<wa-button size="xs" appearance="plain" data-note-lift="${what}:${id}" title="เก็บเป็นโน้ตในคลังโน้ต"><wa-icon slot="start" name="pen"></wa-icon>เก็บเป็นโน้ต</wa-button>`;
 }
 
 async function lift(ref: string) {
@@ -840,7 +840,7 @@ function choosePlanner(planners: Agent[]): Promise<Agent | null> {
   chooser.style.setProperty("--width", "440px");
   chooser.innerHTML = `
     <div class="stack-sm">
-      ${planners.map((a) => `<wa-button appearance="outlined" data-pick-planner="${esc(a.id)}">🤖 ${esc(a.name)}</wa-button>`).join("")}
+      ${planners.map((a) => `<wa-button appearance="outlined" data-pick-planner="${esc(a.id)}"><wa-icon slot="start" name="robot"></wa-icon>${esc(a.name)}</wa-button>`).join("")}
     </div>
     <wa-button slot="footer" appearance="outlined" data-dialog="close">ยกเลิก</wa-button>`;
   document.body.append(chooser);

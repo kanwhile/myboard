@@ -160,7 +160,7 @@ Background accent color (peach #f6d5b8, yellow #ffb110, or coral #f64932), text 
 ### Kanban Task Card
 **Role:** Product UI task item in the embedded product mockup
 
-Background #ffffff, border-radius 8px, padding 8px 12px, 1px border at rgba(0,0,0,0.08), small status text and emoji. Replicates the real Notion task card aesthetic inside the marketing screenshot.
+Background #ffffff, border-radius 8px, padding 8px 12px, 1px border at rgba(0,0,0,0.08), small status text, no emoji. Replicates the real Notion task card aesthetic inside the marketing screenshot.
 
 ### Section Header
 **Role:** Large heading that opens a new content section
@@ -190,6 +190,7 @@ SVG logo at native proportions, color desaturated to near-black (#000000 at 60% 
 - Do not use #000000 at 100% for all text — build hierarchy through alpha (100%, 95%, 60%, 40%) on the same color
 - Do not use Lyon Text for UI labels or navigation — it is reserved for editorial body copy moments at 18px
 - Do not apply border-radius larger than 12px to rectangular content — pills (9999px) and cards (12px) are the two shapes
+- Do not use emoji or emoji-like text symbols (📝, 🙋, ✅, ⛽, ▶, ✓) as icons or decoration anywhere in the UI — buttons, labels, pills, toasts, placeholders, activity lines. Use `<wa-icon>` with an icon registered in `public/kit.ts`, or plain text where an icon cannot render; emoji inside user- or Agent-written content is left as is
 - Do not use gradients — the system is strictly flat fills; visual depth comes from the warm-to-white surface contrast and accent card backgrounds
 
 ## Surfaces

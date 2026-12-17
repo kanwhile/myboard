@@ -1,4 +1,7 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import {
   BoardError,
   HEALTHS,
@@ -13,6 +16,7 @@ import {
   type Ticket,
 } from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
+import { OFFLINE_AFTER_MS } from "./runner-protocol.ts";
 import { createAttachmentRules } from "./attachments.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
 
@@ -36,6 +40,7 @@ export type ProjectInput = {
   blocker?: string;
   stack?: string[];
   links?: Partial<Links>;
+  repoPath?: string;
   startDate?: string | null;
   targetDate?: string | null;
 };
@@ -47,6 +52,8 @@ export const MAX_CODE_LENGTH = 16;
 
 // BoardError lives in domain.ts (shared input checks need it); re-exported for the adapters.
 export { BoardError, type BoardErrorKind } from "./domain.ts";
+import { clip } from "./domain.ts";
+export { clip };
 
 export type Board = ReturnType<typeof createBoard>;
 
@@ -60,6 +67,7 @@ type ProjectRow = {
   blocker: string;
   stack: string;
   links: string;
+  repo_path: string;
   start_date: string | null;
   target_date: string | null;
   created_at: string;
@@ -74,14 +82,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export type ActivityRecorder = (entry: { project: string; text: string }) => void;
 
+export type BoardOptions = {
+  /** Every write publishes here; see changes.ts. */
+  changes?: ChangeFeed;
+  /** A เครื่อง not seen for longer than this is not connected, and its unfinished run shows as `lost` (tests shrink it). */
+  offlineAfterMs?: number;
+};
+
 export function createBoard(
   db: Database,
   now: () => Date = () => new Date(),
   recordActivity: ActivityRecorder = () => {},
-  /** Every write publishes here; see changes.ts. */
-  changes: ChangeFeed = createChangeFeed(now),
+  options: BoardOptions = {},
 ) {
-  const tickets = createTicketRules(db, now, recordActivity);
+  const changes = options.changes ?? createChangeFeed(now);
+  // The one place the default lives; machines.ts is handed this same value (`board.offlineAfterMs`).
+  const offlineAfterMs = options.offlineAfterMs ?? OFFLINE_AFTER_MS;
+  const tickets = createTicketRules(db, now, recordActivity, offlineAfterMs);
   const attachments = createAttachmentRules(db, now, recordActivity);
 
   /** An attachment write changes its Ticket: push the Ticket (and its ระบบ) like any other edit. */
@@ -105,6 +122,7 @@ export function createBoard(
       blocker: row.blocker,
       stack: JSON.parse(row.stack),
       links: JSON.parse(row.links),
+      repoPath: row.repo_path,
       startDate: row.start_date,
       targetDate: row.target_date,
       createdAt: row.created_at,
@@ -151,9 +169,9 @@ export function createBoard(
     });
 
     db.query(
-      `INSERT INTO projects (code, name, category, phase, health, next_focus, blocker, stack, links,
+      `INSERT INTO projects (code, name, category, phase, health, next_focus, blocker, stack, links, repo_path,
                              start_date, target_date, created_at, updated_at)
-       VALUES ($code, $name, $category, $phase, $health, $nextFocus, $blocker, $stack, $links,
+       VALUES ($code, $name, $category, $phase, $health, $nextFocus, $blocker, $stack, $links, $repoPath,
                $startDate, $targetDate, $createdAt, $updatedAt)`,
     ).run({
       code,
@@ -165,6 +183,7 @@ export function createBoard(
       blocker: fields.blocker ?? "",
       stack: JSON.stringify(fields.stack ?? []),
       links: JSON.stringify(fields.links ?? emptyLinks()),
+      repoPath: fields.repoPath ?? "",
       startDate: fields.startDate ?? null,
       targetDate: fields.targetDate ?? null,
       createdAt: stamp,
@@ -203,6 +222,7 @@ export function createBoard(
     if (fields.blocker !== undefined) columns.blocker = fields.blocker;
     if (fields.stack !== undefined) columns.stack = JSON.stringify(fields.stack);
     if (fields.links !== undefined) columns.links = JSON.stringify(fields.links);
+    if (fields.repoPath !== undefined) columns.repo_path = fields.repoPath;
     if (fields.startDate !== undefined) columns.start_date = fields.startDate;
     if (fields.targetDate !== undefined) columns.target_date = fields.targetDate;
     columns.updated_at = now().toISOString();
@@ -286,6 +306,8 @@ export function createBoard(
     readAttachment: attachments.read,
     readTicketAttachment: attachments.readOf,
     changes,
+    /** A เครื่อง not seen for longer than this is not connected. */
+    offlineAfterMs,
   };
 }
 
@@ -306,6 +328,7 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
       ["category", "หมวด", before.category],
       ["stack", "stack", JSON.parse(before.stack)],
       ["links", "links", JSON.parse(before.links)],
+      ["repoPath", "path ของ repo", before.repo_path],
       ["startDate", "วันเริ่ม", before.start_date],
       ["targetDate", "กำหนดส่ง", before.target_date],
     ] as const
@@ -314,10 +337,6 @@ function describeProjectEdit(before: ProjectRow, after: NormalizedFields): strin
   return parts.join(" · ");
 }
 
-/** Keep Activity lines short. */
-export function clip(text: string, max = 200) {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
 
 /**
  * Read `?q=&phase=&health=&stale=1` into a ProjectFilter. Empty values filter
@@ -373,6 +392,7 @@ type NormalizedFields = {
   blocker?: string;
   stack?: string[];
   links?: Links;
+  repoPath?: string;
   startDate?: string | null;
   targetDate?: string | null;
 };
@@ -418,6 +438,7 @@ function normalizeFields(input: ProjectPatch, base: Links = emptyLinks()): Norma
     }
     out.links = links;
   }
+  if (input.repoPath !== undefined) out.repoPath = normalizeRepoPath(input.repoPath);
   for (const key of ["startDate", "targetDate"] as const) {
     const value = input[key];
     if (value === undefined) continue;
@@ -431,4 +452,15 @@ function normalizeFields(input: ProjectPatch, base: Links = emptyLinks()): Norma
     out[key] = value;
   }
   return out;
+}
+
+/** The top folder of a git repo on this machine; `~/` is expanded, "" clears it. */
+function normalizeRepoPath(value: unknown): string {
+  if (typeof value !== "string") throw new BoardError("invalid", "repoPath ต้องเป็นข้อความ");
+  const typed = value.trim();
+  if (!typed) return "";
+  const path = typed.startsWith("~/") ? join(homedir(), typed.slice(2)) : typed;
+  if (!isAbsolute(path)) throw new BoardError("invalid", "path ของ repo ต้องเป็น path เต็ม เช่น ~/Sites/inv-pos");
+  if (!existsSync(join(path, ".git"))) throw new BoardError("invalid", `ไม่พบ git repo ที่ ${path}`);
+  return resolve(path);
 }

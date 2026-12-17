@@ -12,7 +12,8 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import { agentInstructions } from "../src/core/agent-instructions.ts";
 import { taskQueueConfig } from "../src/core/task-queue-config.ts";
 import { ask, pill, type Tone } from "./kit.ts";
-import { api, esc } from "./format.ts";
+import { ago, api, esc, snippet } from "./format.ts";
+import { renderMachines } from "./machines.ts";
 
 /**
  * Agents page, connect-an-Agent dialog and the Activity feed.
@@ -33,12 +34,12 @@ export type AgentsContext = {
 type Tool = { name: string; group: string; description: string; readOnly: boolean };
 
 const KINDS: Record<AgentKind, { label: string; icon: string; color: string }> = {
-  "claude-code": { label: "Claude Code", icon: "✳", color: "#d97757" },
-  opencode: { label: "OpenCode", icon: "◇", color: "#3f3f46" },
-  codex: { label: "Codex", icon: "◎", color: "#10a37f" },
-  openbot: { label: "OpenBot", icon: "◉", color: "#0075de" },
-  cursor: { label: "Cursor", icon: "▲", color: "#52525b" },
-  custom: { label: "REST / อื่น ๆ", icon: "⚙", color: "#8b8b94" },
+  "claude-code": { label: "Claude Code", icon: "asterisk", color: "#d97757" },
+  opencode: { label: "OpenCode", icon: "code", color: "#3f3f46" },
+  codex: { label: "Codex", icon: "terminal", color: "#10a37f" },
+  openbot: { label: "OpenBot", icon: "robot", color: "#0075de" },
+  cursor: { label: "Cursor", icon: "arrow-pointer", color: "#52525b" },
+  custom: { label: "REST / อื่น ๆ", icon: "plug", color: "#8b8b94" },
 };
 
 const ROLES: Record<AgentRole, string> = { planner: "วางแผน", implementer: "ลงมือทำ" };
@@ -179,6 +180,7 @@ function renderAgents(): string {
           <wa-icon slot="start" name="bolt"></wa-icon>เชื่อมต่อ Agent ใหม่
         </wa-button>
       </div>
+      ${renderMachines()}
       <section class="panel section">
         <h2 class="section-title">MCP Tools ที่ Agent ใช้ได้</h2>
         <p class="muted small">Endpoint <code>${esc(mcpUrl())}</code> · Streamable HTTP · ส่ง <code>Authorization: Bearer &lt;token&gt;</code></p>
@@ -206,7 +208,7 @@ function renderAgentCard(a: Agent): string {
         ${avatar(a.kind)}
         <div class="agent-name">
           <h3>${esc(a.name)} ${roleTag(ROLES[a.role])}</h3>
-          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · " + esc(a.host) : ""}</div>
+          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""}</div>
         </div>
         ${pill(s.tone, s.label, { dot: true })}
       </div>
@@ -257,7 +259,7 @@ export function renderProjectAgents(code: string, tickets: Ticket[]): string {
         ${avatar(a.kind)}
         <div class="feed-body">
           <div><b>${esc(a.name)}</b> ${roleTag(ROLES[a.role])} ${pill(s.tone, s.label, { dot: true })}</div>
-          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
+          <div class="muted small">${esc(KINDS[a.kind].label)}${a.host ? " · เครื่อง " + esc(a.host) : ""} · Heartbeat ${a.lastHeartbeatAt ? ago(a.lastHeartbeatAt) : "ยังไม่เคยส่ง"}</div>
           ${a.task ? `<div class="small">${esc(a.task)}</div>` : ""}
           ${cards.length ? `<div class="muted small">ถือ ${cards.map((t) => `<span class="mono">${esc(t.ref)}</span>`).join(", ")}</div>` : ""}
         </div>
@@ -300,7 +302,7 @@ export function renderActivityEntry(e: ActivityEntry, action = ""): string {
         ? "Git"
         : "ฉัน";
   const icon =
-    e.actor === "agent" && e.agent ? avatar(e.agent.kind) : `<span class="av av-plain">${e.actor === "git" ? "⎇" : "👤"}</span>`;
+    e.actor === "agent" && e.agent ? avatar(e.agent.kind) : `<span class="av av-plain"><wa-icon name="${e.actor === "git" ? "code-branch" : "user"}"></wa-icon></span>`;
   return `
     <div class="feed-item">
       ${icon}
@@ -315,7 +317,7 @@ export function renderActivityEntry(e: ActivityEntry, action = ""): string {
 /* ===== Connect an Agent (3 steps) ===== */
 
 const CONNECT_DIALOG = `
-  <wa-dialog id="connectDialog" label="⚡ เชื่อมต่อ Agent" class="dialog-wide" style="--width: 680px">
+  <wa-dialog id="connectDialog" label="เชื่อมต่อ Agent" class="dialog-wide" style="--width: 680px">
     <div class="form" id="connectBody"></div>
     <div slot="footer" class="dialog-actions" id="connectFoot"></div>
   </wa-dialog>`;
@@ -394,7 +396,7 @@ function renderConnect() {
     <p><b>3. ทดสอบ heartbeat</b></p>
     ${
       ok
-        ? `<wa-callout variant="success" role="status">✓ เชื่อมต่อสำเร็จ — ${esc(agent.name)} ส่ง heartbeat มาแล้ว</wa-callout>`
+        ? `<wa-callout variant="success" role="status"><wa-icon slot="icon" name="check"></wa-icon>เชื่อมต่อสำเร็จ — ${esc(agent.name)} ส่ง heartbeat มาแล้ว</wa-callout>`
         : `<div class="waiting" role="status"><wa-spinner aria-hidden="true"></wa-spinner> รอ ${esc(agent.name)} เรียก <code>heartbeat</code> ครั้งแรก…</div>
            <div class="muted">เปิด Agent แล้วสั่ง “เรียก devboard heartbeat” หรือทดสอบจาก terminal:</div>
            ${snippet(heartbeatCurl(connect.token))}`
@@ -621,14 +623,7 @@ function defaultRole(kind: AgentKind): AgentRole {
 
 function avatar(kind: AgentKind) {
   const k = KINDS[kind];
-  return `<span class="av" style="background:${k.color}" title="${esc(k.label)}">${k.icon}</span>`;
-}
-
-let snippetId = 0;
-
-function snippet(code: string) {
-  const id = `snip-${++snippetId}`;
-  return `<div class="snip"><wa-copy-button class="copy" from="${id}" copy-label="คัดลอก" success-label="คัดลอกแล้ว"></wa-copy-button><pre><code id="${id}">${esc(code)}</code></pre></div>`;
+  return `<span class="av" style="background:${k.color}" title="${esc(k.label)}"><wa-icon name="${k.icon}"></wa-icon></span>`;
 }
 
 function roleTag(label: string) {
@@ -640,13 +635,5 @@ const ALL = "__all";
 
 function errorPanel() {
   return `<div class="panel empty"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
-}
-
-function ago(iso: string) {
-  const d = Date.now() - Date.parse(iso);
-  if (d < 60_000) return "เมื่อกี้";
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)} นาทีที่แล้ว`;
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)} ชม.ที่แล้ว`;
-  return `${Math.floor(d / 86_400_000)} วันที่แล้ว`;
 }
 

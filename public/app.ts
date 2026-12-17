@@ -15,6 +15,7 @@ import {
 import type { ActivityEntry } from "../src/core/agent-domain.ts";
 import { agentViews, initAgents, onAgentChange, projectAgents, renderActivityEntry, renderProjectAgents, resyncAgents } from "./agents.ts";
 import { connectLive, createRenderGuard } from "./live.ts";
+import { initMachines, onMachineChange, renderRunTargets, resyncMachines } from "./machines.ts";
 import {
   attentionItems,
   blockingTodo,
@@ -31,7 +32,7 @@ import { initOverview, overviewViews } from "./overview.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
-import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, stepBar } from "./queue.ts";
+import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, runButton, runCommand, runStatus, stepBar } from "./queue.ts";
 import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, refProject, shortDate, ticketHref, updatedLabel } from "./format.ts";
 
 
@@ -308,7 +309,7 @@ function renderTimeline(activity: ActivityEntry[]) {
           .join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหว</div>'
       }
       <form class="inline-add timeline-note" data-add-note>
-        <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="📝 จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
+        <wa-input name="text" size="s" class="sr-label" label="จดบันทึก" placeholder="จดบันทึก / อัปเดตความคืบหน้า แล้วกด Enter" autocomplete="off"></wa-input>
       </form>
     </div>`;
 }
@@ -330,9 +331,9 @@ function renderProjectHead(p: Project) {
         ${p.category ? `<div class="muted">${esc(p.category)}</div>` : ""}
         <div class="meta">
           ${codeTag(p.code)}
-          ${p.links.repo ? `<span>📁 <code>${esc(p.links.repo)}</code></span>` : ""}
-          <span>🗓 กำหนดส่ง ${shortDate(p.targetDate)}</span>
-          <span class="${p.stale ? "stale-text" : ""}">🕒 ${updatedLabel(p.daysSinceUpdate)}</span>
+          ${p.links.repo ? `<span><wa-icon name="folder"></wa-icon> <code>${esc(p.links.repo)}</code></span>` : ""}
+          <span><wa-icon name="calendar"></wa-icon> กำหนดส่ง ${shortDate(p.targetDate)}</span>
+          <span class="${p.stale ? "stale-text" : ""}"><wa-icon name="clock"></wa-icon> ${updatedLabel(p.daysSinceUpdate)}</span>
           ${p.stack.map((s) => `<wa-tag size="xs" appearance="outlined">${esc(s)}</wa-tag>`).join("")}
         </div>
       </div>
@@ -373,18 +374,19 @@ function renderTicketCard(t: Ticket) {
   return `
     <article class="ticket-card ${waiting ? "is-blocked" : ""} ${t.ref === ticketRoute() ? "is-active" : ""}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0" role="button" aria-label="${esc(`${t.ref} ${t.title}`)}">
       ${t.status === "unclear" || t.status === "draft" ? pill(statusTone(t.status), STATUS_LABEL[t.status]) : ""}
-      ${t.quotaStop ? pill("warning", "⛽ หยุดเพราะโควตา") : ""}
+      ${t.quotaStop ? pill("warning", "หยุดเพราะโควตา", { icon: "gauge" }) : ""}
       <div class="ticket-title ${t.status === "done" ? "is-done" : ""}">${esc(t.title)}</div>
       <div class="ticket-meta">
         <span class="mono"><b>${esc(t.ref)}</b></span>
         ${pill(priorityTone(t.priority), t.priority)}
         ${t.ac.length ? `<span class="muted">AC ${acDone}/${t.ac.length}</span>` : ""}
-        ${waiting ? `<span class="muted" title="รอ ${esc(t.blockedBy.join(", "))}">⛓ ${esc(t.blockedBy.join(", "))}</span>` : ""}
+        ${waiting ? `<span class="muted" title="รอ ${esc(t.blockedBy.join(", "))}"><wa-icon name="link"></wa-icon> ${esc(t.blockedBy.join(", "))}</span>` : ""}
         <span class="spacer"></span>
         ${t.by ? `<span class="muted">${esc(t.by)}</span>` : ""}
       </div>
       ${t.pr ? `<div class="ticket-meta">${prPill(t.pr)}</div>` : ""}
       ${t.status === "in-progress" ? stepBar(t) : ""}
+      ${t.run && (t.status === "in-progress" || t.status === "queued") ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
     </article>`;
 }
 
@@ -400,7 +402,7 @@ function renderSide(p: Project, tickets: Ticket[]) {
         ? `<wa-callout variant="danger" class="side-box side-error">
              <h3>ติดปัญหา</h3>
              <div>${esc(p.blocker)}</div>
-             <wa-button size="s" appearance="outlined" data-clear-blocker>✓ แก้แล้ว</wa-button>
+             <wa-button size="s" appearance="outlined" data-clear-blocker><wa-icon slot="start" name="check"></wa-icon>แก้แล้ว</wa-button>
            </wa-callout>`
         : ""
     }
@@ -414,7 +416,7 @@ function renderSide(p: Project, tickets: Ticket[]) {
         const done = i < phaseIdx;
         const current = i === phaseIdx;
         return `<wa-button appearance="plain" size="s" class="milestone ${done ? "is-done" : ""} ${current ? "is-current" : ""}" data-set-phase="${esc(ph)}" ${current ? 'aria-current="step"' : ""}>
-                  <span class="box" slot="start" aria-hidden="true">${done ? "✓" : ""}</span>${esc(ph)}
+                  <span class="box" slot="start" aria-hidden="true">${done ? '<wa-icon name="check"></wa-icon>' : ""}</span>${esc(ph)}
                 </wa-button>`;
       }).join("")}
     </section>
@@ -425,7 +427,10 @@ function renderSide(p: Project, tickets: Ticket[]) {
         <dt>กำลังทำ</dt><dd>${running.length ? running.map(gitWork).join("") : "—"}</dd>
         <dt>รอรีวิว PR</dt><dd>${inReview.length ? inReview.map(gitWork).join("") : "0"}</dd>
         <dt>Merged</dt><dd>${merged}</dd>
+        <dt title="เครื่องที่ปุ่ม “รัน” ส่งงานของระบบนี้ไปได้">รันได้ที่</dt><dd>${renderRunTargets(p)}</dd>
       </dl>
+      <wa-input class="side-label" label="path ของ repo ในเครื่อง server" size="s" data-repo-path value="${esc(p.repoPath)}"
+        placeholder="~/Sites/inv-pos" hint="เครื่องอื่นตั้งที่เครื่องนั้นด้วย devboard runner repo add ${esc(p.code)} &lt;path&gt;" autocomplete="off" spellcheck="false"></wa-input>
     </section>`;
 }
 
@@ -516,6 +521,10 @@ mainView.addEventListener("change", (e) => {
   const value = field ? fromOptionValue(el.value) : "";
   if (field === "phase") patchProject({ phase: value as Phase }, `เปลี่ยนเฟสเป็น ${value}`);
   if (field === "health") patchProject({ health: value as Health }, `เปลี่ยนสุขภาพงานเป็น ${value}`);
+  if (el.matches("[data-repo-path]")) {
+    const repoPath = el.value.trim();
+    if (repoPath !== state.page?.project?.repoPath) patchProject({ repoPath }, repoPath ? "บันทึก path ของ repo แล้ว" : "ล้าง path ของ repo แล้ว");
+  }
   if (el.matches("[data-next-focus]")) {
     const next = el.value.trim();
     if (next !== state.page?.project?.nextFocus) patchProject({ nextFocus: next }, "บันทึกขั้นถัดไปแล้ว");
@@ -742,41 +751,51 @@ function renderAc(t: Ticket, acDone: number): string {
 /** Under the run box: what running (again) means in each status; draft and done have no run box. */
 const RUN_HINT: Record<TicketStatus, string> = {
   draft: "",
-  queued: "กดรันแล้ววางคำสั่งใน herdr tab ของ repo นี้",
-  "in-progress": "session หลุด? วางคำสั่งนี้เพื่อรันต่อ",
+  queued: "รัน = OpenCode ทำเบื้องหลังจนเปิด PR · หรือคัดลอกคำสั่งไปรันเองใน repo นี้",
+  "in-progress": "session หลุด? รันอีกครั้ง หรือวางคำสั่งเพื่อทำต่อ",
   "in-review": "รันอีกครั้งเพื่อแก้ conflict / แก้ตามรีวิว",
   unclear: `ตอบที่ <a href="#/inbox">รอคุณ</a> ก่อน แล้วรันต่อ`,
   done: "",
 };
 
 /**
- * The panel's main action, under the properties: รัน (pick) when the Ticket waits in the queue,
- * and always the command to run it yourself — again after a dropped session,
- * a conflict or review comments on its PR.
+ * The panel's main action, under the properties: รัน (OpenCode in the background,
+ * ADR-0006) as the one primary button, where the latest run stands, and the
+ * command to run it yourself — /pick-task, or the run's own session once there is one.
  */
 function renderRunAction(t: Ticket): string {
   if (t.status === "done") return "";
   if (t.status === "draft") return `<section class="run-action">${draftApproveButton(t)}<span class="muted small">อนุมัติเข้าคิวก่อน แล้วจึงรันได้</span></section>`;
-  const command = `/pick-task ${t.ref}`;
   const waiting = t.status === "queued" && t.blocked;
   // Refs on this page that are done no longer block; refs from another ระบบ are listed as they are.
   const waitingOn = t.blockedBy.filter((r) => state.page?.tickets.find((x) => x.ref === r)?.status !== "done");
-  const button =
-    t.status === "queued"
-      ? `<wa-button size="l" variant="brand" class="run-button" ${waiting ? "disabled" : `data-pick="${esc(t.ref)}"`}>▶ รัน ${esc(t.ref)}</wa-button>`
-      : "";
+  const run = waiting
+    ? `<wa-button size="l" variant="brand" class="run-button" disabled><wa-icon slot="start" name="play"></wa-icon>รัน</wa-button>`
+    : runButton(t, "accent", "l");
+  const canPick = t.status === "queued" && !t.blocked;
+  const yourself = t.run
+    ? runCommand(t)
+    : `<div class="stack-sm">
+        <span class="muted small">คัดลอกไปรันเองใน Claude Code / herdr tab ของ repo นี้</span>
+        <div class="command-box">
+          <code>/pick-task ${esc(t.ref)}</code>
+          <wa-copy-button value="/pick-task ${esc(t.ref)}" copy-label="คัดลอกคำสั่ง" success-label="คัดลอกแล้ว"></wa-copy-button>
+        </div>
+      </div>`;
   const hint = waiting
     ? `รอ ${waitingOn.map((r) => `<a class="mono" href="${ticketHref(refProject(r), r)}">${esc(r)}</a>`).join(", ")} เสร็จก่อน`
     : RUN_HINT[t.status];
   return `
     <section class="run-action ${waiting ? "is-blocked" : ""}" aria-label="รัน Ticket นี้">
-      ${button}
-      <div class="command-box">
-        <code>${esc(command)}</code>
-        <wa-copy-button value="${esc(command)}" copy-label="คัดลอกไปรันเอง" success-label="คัดลอกแล้ว"></wa-copy-button>
-      </div>
-      ${t.quotaStop ? `<wa-callout variant="warning" size="small"><span class="small">⛽ หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>` : ""}
-      <span class="muted small run-hint">${hint}</span>
+      ${runStatus(t)}
+      ${run ? `<div class="run-main">${run}${canPick ? `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>` : ""}</div>` : ""}
+      ${
+        t.quotaStop
+          ? `<wa-callout variant="warning" size="small"><span class="small"><wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา · ${new Date(t.quotaStop.at).toLocaleString("th-TH")}</span> ${requeueButton(t.ref)}</wa-callout>`
+          : ""
+      }
+      ${yourself}
+      ${hint ? `<span class="muted small run-hint">${hint}</span>` : ""}
     </section>`;
 }
 
@@ -1095,6 +1114,7 @@ function renderTicketWork(t: Ticket): string {
     <div class="work-box">
       ${t.status === "in-progress" ? stepBar(t) : ""}
       ${rows.length ? `<dl class="git">${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` : ""}
+      ${runCommand(t)}
       ${t.pr ? `<div>${prPill(t.pr)}</div>` : ""}
       ${sections}
     </div>`;
@@ -1320,6 +1340,7 @@ initOverview({
 });
 onRoute();
 initAgents({ render, liveRender, toast, projects: () => state.projects, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
+initMachines({ render, liveRender, toast, currentViewId: () => (projectRoute() ? "project" : currentView().id) });
 initInbox({ render, liveRender, toast, projects: () => state.projects });
 initQueue({
   render,
@@ -1345,6 +1366,7 @@ connectLive({
     }
     if (state.page && change.project === state.page.code) refetchPageSoon(state.page.code);
     onAgentChange(change);
+    onMachineChange(change);
     onInboxChange(change);
     onQueueChange(change);
     onPlanChange(change);
@@ -1354,6 +1376,7 @@ connectLive({
     if (state.page) loadProjectPage(state.page.code, true);
     load(true);
     resyncAgents();
+    resyncMachines();
     resyncInbox();
     resyncQueue();
     resyncPlans();

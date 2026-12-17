@@ -1,5 +1,6 @@
 import type { Attention } from "../core/attention.ts";
 import type { Inbox } from "../core/inbox.ts";
+import type { PrSync } from "../core/pr-sync.ts";
 import { parseProjectFilter } from "../core/board.ts";
 import { handle, readJson, type IdRequest } from "./rest.ts";
 
@@ -10,7 +11,7 @@ import { handle, readJson, type IdRequest } from "./rest.ts";
 
 type ItemRequest = Request & { params: { id: string; index: string } };
 
-export function inboxRoutes(inbox: Inbox, attention: Attention) {
+export function inboxRoutes(inbox: Inbox, attention: Attention, prSync: PrSync) {
   return {
     "/api/requests": {
       GET: (req: Request) =>
@@ -33,7 +34,7 @@ export function inboxRoutes(inbox: Inbox, attention: Attention) {
     },
     "/api/requests/:id/resolve": {
       POST: (req: IdRequest) =>
-        handle(async () => Response.json(inbox.resolve(req.params.id, await readJson(req)))),
+        handle(async () => Response.json(await prSync.resolve(req.params.id, await readJson(req)))),
     },
     "/api/requests/:id/checklist/:index": {
       POST: (req: ItemRequest) =>
