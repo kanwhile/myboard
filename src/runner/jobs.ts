@@ -4,7 +4,7 @@ import { clip } from "../core/domain.ts";
 import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched, type RunJob } from "../core/launcher.ts";
 import { callBoard } from "./client.ts";
 import { readRunnerConfig, type RunnerConfig } from "./config.ts";
-import { START_TIMEOUT_MS, type RunnerJob } from "./protocol.ts";
+import { START_TIMEOUT_MS, type RunnerJob } from "../core/runner-protocol.ts";
 import { repoPaths } from "./repos.ts";
 import { pendingRuns, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
 

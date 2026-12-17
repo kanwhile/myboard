@@ -6,7 +6,7 @@ import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched } 
 import { SERVER_MACHINE, type Machine } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
-import { POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "../runner/protocol.ts";
+import { POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
 
 /**
  * Board Core — "รัน" (ADR-0006, ADR-0007): start OpenCode on a Ticket.

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { resolvePaths } from "../src/cli/paths.ts";
-import { RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../src/runner/protocol.ts";
+import { RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../src/core/runner-protocol.ts";
 import type { Machine } from "../src/core/machine-domain.ts";
 import type { TestBoard } from "./helpers.ts";
 

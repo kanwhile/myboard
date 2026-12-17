@@ -20,7 +20,7 @@ import {
 } from "./domain.ts";
 import { attachmentsOf } from "./attachments.ts";
 import { latestRunOf } from "./runs.ts";
-import { OFFLINE_AFTER_MS } from "../runner/protocol.ts";
+import { OFFLINE_AFTER_MS } from "./runner-protocol.ts";
 
 /**
  * Ticket rules for Board Core: refs, fields, status changes and the

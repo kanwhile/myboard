@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { ChangeFeed } from "./changes.ts";
 import { BoardError } from "./domain.ts";
 import { MAX_MACHINE_NAME, RESERVED_MACHINE_NAMES, seenWithin, type Machine, type MachineProject } from "./machine-domain.ts";
-import { MACHINE_TOKEN_PREFIX, OFFLINE_AFTER_MS } from "../runner/protocol.ts";
+import { MACHINE_TOKEN_PREFIX, OFFLINE_AFTER_MS } from "./runner-protocol.ts";
 
 /**
  * Board Core — เครื่อง (ADR-0007): the computers registered to take runs, each

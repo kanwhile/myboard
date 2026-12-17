@@ -1,7 +1,7 @@
 import type { Machines } from "../core/machines.ts";
 import type { Runner } from "../core/runner.ts";
 import type { Machine } from "../core/machine-domain.ts";
-import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../runner/protocol.ts";
+import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../core/runner-protocol.ts";
 import { bearer } from "./mcp.ts";
 import { apiNotFound, handle, readJson } from "./rest.ts";
 
@@ -9,7 +9,7 @@ import { apiNotFound, handle, readJson } from "./rest.ts";
  * REST adapter for เครื่อง (ADR-0007).
  *
  *   /api/machines*   the owner (page and `devboard machine …`); no token, loopback only
- *   /api/runner/*    a ตัวรันประจำเครื่อง; the contract is in src/runner/protocol.ts
+ *   /api/runner/*    a ตัวรันประจำเครื่อง; the contract is in src/core/runner-protocol.ts
  */
 
 type NameRequest = Request & { params: { name: string } };

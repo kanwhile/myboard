@@ -10,7 +10,7 @@ import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
 import { handleJob, resumeRuns, type JobContext } from "./jobs.ts";
-import { POLL_HOLD_MS } from "./protocol.ts";
+import { POLL_HOLD_MS } from "../core/runner-protocol.ts";
 import { announceRepos, repo } from "./repos.ts";
 import { compiled, installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
 import { clearRunnerState, commandOf, liveRunner, readRunnerState, writeRunnerState, type RunnerState } from "./state.ts";

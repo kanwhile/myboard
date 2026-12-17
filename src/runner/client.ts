@@ -1,8 +1,8 @@
 import { VERSION } from "../version.ts";
 import type { RunnerConfig } from "./config.ts";
-import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "./protocol.ts";
+import { PROTOCOL_MISMATCH, RUNNER_PROTOCOL, RUNNER_PROTOCOL_HEADER, RUNNER_VERSION_HEADER } from "../core/runner-protocol.ts";
 
-/** How the runner calls the board's `/api/runner/*` (contract: protocol.ts). Never throws. */
+/** How the runner calls the board's `/api/runner/*` (contract: src/core/runner-protocol.ts). Never throws. */
 
 export type RunnerReply<T> =
   | { ok: true; status: number; data: T }
