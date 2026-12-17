@@ -6,7 +6,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] หัวหน้าตาม pattern ใหม่ (จำนวนโน้ต · ยังไม่ตรวจ)
 - [x] ช่องค้นใหญ่ (ค้นไทย / อังกฤษบางส่วนเหมือนเดิม) + ปุ่มจดโน้ต
@@ -23,3 +23,5 @@
 - กดโน้ตบน `#/notes` เปิดแผงอ่านด้านขวา; ที่อื่น (แท็บโน้ตของหน้าระบบ, `data-note-view`, เก็บเป็นโน้ต) ยังเปิด dialog เดิม · "แก้ไข" ในแผงอ่านเปิด dialog แก้โน้ต (ticket 11 จัดหน้าตา) บันทึกหรือยกเลิกแล้วกลับแผงอ่าน คำเตือนความลับแสดงในแผงอ่าน
 - `kindTone` เปลี่ยนเป็นสีตาม spec (การตัดสินใจ `draft` · บทเรียน `success` · ไอเดีย `warning` · อ้างอิง `sky`) จึงมีผลกับ pill ชนิดในแท็บโน้ตของหน้าระบบด้วย · ป้ายยังไม่ตรวจใช้ `danger` ตาม mockup
 - ชิปชนิดแทน dropdown ชนิดและ checkbox ยังไม่ตรวจเดิม; CSS อยู่บล็อก "คลังโน้ต page (redesign ticket 09)" ใน `app.css` (`.note-card`, `.notes-masonry`, `.note-reader`) — ticket 07 ใช้ masonry เดียวกันกับแท็บโน้ตของหน้าระบบได้
+
+- 2026-12-17: Merged into redesign/daily-brief (99791f3). Closed by the coordinator. Not checked by hand: widths narrower than 1690px.
