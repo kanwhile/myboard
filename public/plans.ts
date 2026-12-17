@@ -143,7 +143,7 @@ function renderDialog() {
       <wa-textarea name="comment" data-plan-comment label="ความเห็นถึง ${esc(agentName(plan))} (ถ้าจะส่งกลับให้แก้)" rows="2" resize="auto"
         placeholder="เช่น แยกงานตรวจลายเซ็นออกเป็นอีกใบ"></wa-textarea>
     </div>
-    <wa-button slot="footer" appearance="outlined" data-plan-send-back>↩ ส่งกลับให้ ${esc(agentName(plan))} แก้</wa-button>
+    <wa-button slot="footer" appearance="outlined" data-plan-send-back><wa-icon slot="start" name="rotate-left"></wa-icon>ส่งกลับให้ ${esc(agentName(plan))} แก้</wa-button>
     <wa-button slot="footer" appearance="outlined" data-plan-approve="selected" ${chosen ? "" : "disabled"}>อนุมัติที่เลือก (${chosen})</wa-button>
     <wa-button slot="footer" variant="brand" data-plan-approve="all" ${list.length ? "" : "disabled"}>อนุมัติทั้งหมดเข้าคิว</wa-button>`;
 }

@@ -224,7 +224,7 @@ function whereHint(w: RequestWhere): string {
   }
   const parts: string[] = [];
   if (w.file) parts.push(`<span class="muted">ไปที่</span> <code>${esc(w.file)}</code> ${openFile(w.file)}`);
-  if (w.url) parts.push(`<span class="muted">ไปทำที่</span> <a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.url)} ↗</a>`);
+  if (w.url) parts.push(`<span class="muted">ไปทำที่</span> <a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.url)} <wa-icon name="arrow-up-right" label="เปิดในแท็บใหม่"></wa-icon></a>`);
   if (w.place) parts.push(`<span class="muted">ที่</span> ${esc(w.place)}`);
   return parts.length ? `<div class="where">${parts.join("<br />")}</div>` : "";
 }
