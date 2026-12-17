@@ -58,8 +58,8 @@ export const MENUS: Menu[] = [
   },
 ];
 
-/** Where `#/` (and any unknown route) goes. Ticket 04 turns this into "today". */
-export const DEFAULT_VIEW = "overview";
+/** Where `#/` (and any unknown route) goes: the วันนี้ page. */
+export const DEFAULT_VIEW = "today";
 
 /** The menu holding the ระบบ pages (`#/p/<code>`). */
 export const PROJECT_MENU = "systems";

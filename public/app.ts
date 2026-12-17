@@ -23,7 +23,7 @@ import { COLUMNS, renderProjectView, showAllDone, type ProjectTab } from "./proj
 import { initSystems, systemsViews } from "./systems.ts";
 import { attentionViews, initAttention } from "./attention.ts";
 import { MENUS, PROJECT_MENU, menuOf, menuTarget, viewFromHash, visit, type Menu } from "./nav.ts";
-import { todayViews } from "./today.ts";
+import { initToday, onTodayChange, resyncToday, todayViews } from "./today.ts";
 import { initDrawer, markOpenCard, onDrawerChange, openTicket, openTicketRef, refreshDrawer, resyncDrawer, syncDrawer } from "./drawer.ts";
 import { initPile, pileViews } from "./pile.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
@@ -557,6 +557,7 @@ initQueue({
   },
 });
 initPlans({ liveRender });
+initToday({ projects: () => state.projects, loadError: () => state.loadError, liveRender, currentViewId: routeView });
 initNotes({
   render,
   liveRender,
@@ -579,6 +580,7 @@ connectLive({
     onPlanChange(change);
     onNoteChange(change);
     onDrawerChange(change);
+    onTodayChange(change);
   },
   resync() {
     if (state.page) loadProjectPage(state.page.code, true);
@@ -590,6 +592,7 @@ connectLive({
     resyncPlans();
     resyncNotes();
     resyncDrawer();
+    resyncToday();
   },
   status: setLive,
 });
