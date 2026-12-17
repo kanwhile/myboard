@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { resolvePaths } from "../src/cli/paths.ts";
@@ -75,6 +75,9 @@ export function makeTestHome(): TestHome {
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
     TMPDIR: tmpdir(),
     DEVBOARD_SERVICE: "none",
+    // `runner setup` only saves the config: no service file, nothing left running.
+    // A test of the service itself passes `{ DEVBOARD_RUNNER_NO_SERVICE: "" }` (see test/runner-service.test.ts).
+    DEVBOARD_RUNNER_NO_SERVICE: "1",
     DEVBOARD_NO_BROWSER: "1",
     // Running from source: keep Bun's transpiler cache out of the throwaway HOME.
     BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
@@ -157,4 +160,53 @@ export function freePort(): number {
   const port = server.port!;
   void server.stop(true);
   return port;
+}
+
+/**
+ * A stand-in for `ssh` so no test ever opens a real connection: put `dir` first
+ * on PATH. It records how it was called and really forwards the `-L` port on
+ * loopback, so a board on another local port plays "the board on the server".
+ * A target starting with `down@` fails like an unreachable host.
+ */
+export function fakeSsh(dir: string): { dir: string; calls(): { pid: number; args: string[] }[] } {
+  mkdirSync(dir, { recursive: true });
+  const log = join(dir, "ssh-calls.jsonl");
+  const script = join(dir, "ssh-fake.mjs");
+  writeFileSync(
+    script,
+    `import { appendFileSync } from "node:fs";
+import net from "node:net";
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify({ pid: process.pid, args }) + "\\n");
+if (args.at(-1).startsWith("down@")) {
+  console.error("ssh: connect to host " + args.at(-1) + " port 22: Connection refused");
+  process.exit(255);
+}
+const [, local, remote] = args[args.indexOf("-L") + 1].match(/^127\\.0\\.0\\.1:(\\d+):127\\.0\\.0\\.1:(\\d+)$/);
+const server = net.createServer((client) => {
+  const upstream = net.connect(Number(remote), "127.0.0.1");
+  client.pipe(upstream).pipe(client);
+  client.on("error", () => upstream.destroy());
+  upstream.on("error", () => client.destroy());
+});
+server.on("error", (err) => {
+  console.error("bind [127.0.0.1]:" + local + ": " + err.message);
+  process.exit(255);
+});
+server.listen(Number(local), "127.0.0.1");
+process.on("SIGTERM", () => process.exit(0));
+`,
+  );
+  // The fake must run where PATH has no bun (the smoke test's built binary).
+  writeFileSync(join(dir, "ssh"), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  return {
+    dir,
+    calls: () =>
+      existsSync(log)
+        ? readFileSync(log, "utf8")
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line))
+        : [],
+  };
 }

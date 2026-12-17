@@ -7,6 +7,7 @@ import { openDatabase } from "../db.ts";
 import { DEFAULT_PORT, HOSTNAME, startServer } from "../server.ts";
 import type { DisableResult, RemoteStatus } from "../core/remote.ts";
 import { VERSION } from "../version.ts";
+import { readRunnerConfig } from "../runner/config.ts";
 import { readConfig, writeConfig, type Config, type ServiceManager } from "./config.ts";
 import { resolvePaths, type Paths } from "./paths.ts";
 import {
@@ -34,6 +35,9 @@ const assetName = () => `devboard-${process.platform}-${process.arch}`;
 function installed(paths: Paths): Config {
   const config = readConfig(paths);
   if (!config.port || !config.service || !config.bin) {
+    if (readRunnerConfig(paths)) {
+      throw new CliError("เครื่องนี้เป็นตัวรัน ไม่มีบอร์ดในเครื่อง — คำสั่งนี้ใช้ที่เครื่อง server (ดู devboard status)");
+    }
     throw new CliError(`ยังไม่ได้ติดตั้ง (ไม่พบ ${paths.configFile}) — รัน install.sh ก่อน`);
   }
   return config as Config;
@@ -108,6 +112,18 @@ function freePort(): number {
 export async function setup() {
   const paths = resolvePaths();
   const previous = readConfig(paths);
+
+  // A machine is a board or a runner, never both (ADR-0007).
+  const runnerConfig = readRunnerConfig(paths);
+  if (runnerConfig?.service) {
+    throw new CliError(
+      "เครื่องนี้ติดตั้งเป็นตัวรันอยู่ — อัปเดตด้วย install.sh --runner หรือ devboard update; ถ้าจะเปลี่ยนเป็นบอร์ด รัน devboard uninstall ก่อน",
+    );
+  }
+  if (runnerConfig) {
+    renameSync(paths.runnerConfigFile, `${paths.runnerConfigFile}.old`);
+    console.log(`เครื่องนี้เคยตั้งเป็นตัวรัน — ย้ายการตั้งค่าเดิมไปที่ ${paths.runnerConfigFile}.old`);
+  }
 
   // Re-install: stop the old board first so its port can be reused.
   if (previous.port && previous.service && previous.bin) await stopBoard(paths, previous as Config);
@@ -280,7 +296,7 @@ export async function remote(args: string[]) {
   }
 }
 
-function openBrowser(url: string) {
+export function openBrowser(url: string) {
   if (process.env.DEVBOARD_NO_BROWSER) return;
   const opener = process.platform === "darwin" ? "open" : "xdg-open";
   try {
@@ -296,8 +312,8 @@ export function open() {
   openBrowser(urlFor(config.port));
 }
 
-export async function logs(args: string[]) {
-  const paths = resolvePaths();
+export async function logs(args: string[], logFile = resolvePaths().logFile) {
+  const paths = { logFile };
   if (!existsSync(paths.logFile)) {
     console.log(`ยังไม่มี log (${paths.logFile})`);
     return;
@@ -356,12 +372,14 @@ function backupDatabase(paths: Paths, fromVersion: string): string | null {
   return target;
 }
 
-export async function update(args: string[]) {
-  const paths = resolvePaths();
-  const config = installed(paths);
+/**
+ * Fetch (or copy) and verify the new binary next to `bin` without replacing it yet.
+ * Null when there is nothing newer; the caller stops what runs, renames `staged` over `bin`, and starts again.
+ */
+export async function stageUpdate(args: string[], bin: string): Promise<{ latest: string; staged: string } | null> {
   const force = args.includes("--force");
   const fileIdx = args.indexOf("--file");
-  const staged = join(dirname(config.bin), ".devboard.update");
+  const staged = join(dirname(bin), ".devboard.update");
 
   let latest: string;
   if (fileIdx >= 0) {
@@ -382,7 +400,7 @@ export async function update(args: string[]) {
     latest = (await (await download(`${base}/latest/download/VERSION`)).text()).trim();
     if (!newer(latest, VERSION) && !force) {
       console.log(`devboard ${VERSION} เป็นเวอร์ชันล่าสุดแล้ว`);
-      return;
+      return null;
     }
     const asset = assetName();
     const sums = await (await download(`${base}/latest/download/SHA256SUMS`)).text();
@@ -400,8 +418,18 @@ export async function update(args: string[]) {
   if (!newer(latest, VERSION) && !force) {
     rmSync(staged, { force: true });
     console.log(`devboard ${VERSION} เป็นเวอร์ชันล่าสุดแล้ว (ไฟล์เป็น ${latest})`);
-    return;
+    return null;
   }
+  chmodSync(staged, 0o755);
+  return { latest, staged };
+}
+
+export async function update(args: string[]) {
+  const paths = resolvePaths();
+  const config = installed(paths);
+  const next = await stageUpdate(args, config.bin);
+  if (!next) return;
+  const { latest, staged } = next;
 
   console.log(`อัปเดต devboard ${VERSION} → ${latest}`);
   const backup = backupDatabase(paths, VERSION);
@@ -409,7 +437,6 @@ export async function update(args: string[]) {
 
   const wasRunning = (await ourHealth(paths, config.port)) !== null;
   if (wasRunning) await stopBoard(paths, config);
-  chmodSync(staged, 0o755);
   renameSync(staged, config.bin);
 
   // The new binary runs schema migrations when it starts.

@@ -59,9 +59,8 @@ export async function machine(args: string[]) {
           `เพิ่มเครื่อง ${added.machine.name} แล้ว — token แสดงครั้งนี้ครั้งเดียว`,
           added.token,
           "",
-          `ที่เครื่อง ${added.machine.name} (เปิด SSH tunnel มาที่พอร์ต ${port} ของเครื่องนี้ก่อน) รัน:`,
-          `  devboard runner setup --board ${base} --token ${added.token}`,
-          "  devboard runner",
+          `ที่เครื่อง ${added.machine.name} รัน (แทน <user@host> ด้วยชื่อที่ ssh เข้าเครื่องนี้ได้ — ตัวรันเปิด SSH tunnel มาที่พอร์ต ${port} เองและขึ้นเองทุกครั้งที่เปิดเครื่อง):`,
+          `  devboard runner setup --board ${base} --token ${added.token} --ssh <user@host>`,
         ].join("\n"),
       );
       return;

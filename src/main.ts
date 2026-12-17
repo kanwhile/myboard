@@ -9,7 +9,10 @@
 import * as cli from "./cli/commands.ts";
 import { connect, token } from "./cli/connect.ts";
 import { machine } from "./cli/machine.ts";
+import { resolvePaths } from "./cli/paths.ts";
 import { runner } from "./runner/cli.ts";
+import * as runnerCli from "./runner/commands.ts";
+import { runnerMachine } from "./runner/service.ts";
 import { VERSION } from "./version.ts";
 
 const HELP = `devboard ${VERSION} — Dev Command Center
@@ -28,9 +31,11 @@ const HELP = `devboard ${VERSION} — Dev Command Center
   devboard token create [--kind K] [--name N] [--scope S] [--json] | rotate <id> | revoke <id>   (รับ --board <url> เช่นกัน)
   devboard machine add <ชื่อ> | list | remove <ชื่อ>
                                (ที่เครื่อง server) เพิ่ม / ดู / ถอดเครื่องอื่นที่รับการรันได้ — add แสดง token ครั้งเดียว
-  devboard runner setup --board <url> --token <token>
-                               (ที่เครื่องอื่น) ตั้งค่าตัวรันประจำเครื่องให้ต่อบอร์ดกลาง — ไม่สร้างบอร์ดในเครื่องนี้
-  devboard runner              รันตัวรันค้างไว้ ให้เครื่องนี้ขึ้นว่าต่ออยู่ (ต่อไม่ได้ก็ลองใหม่เอง)
+  devboard runner setup --board <url> --token <token> [--ssh <user@host> [--port <n>]] [--yes]
+                               (ที่เครื่องอื่น) ตั้งเครื่องนี้เป็นตัวรันประจำเครื่อง: ลง service ที่ต่อบอร์ดกลางเองทุกครั้งที่เปิดเครื่อง
+                               --ssh ให้ตัวรันเปิด SSH tunnel ไปเครื่อง server เอง (--port = พอร์ตของบอร์ดที่ server)
+                               บนเครื่องตัวรัน start · stop · status · logs · open · update · uninstall หมายถึงตัวรัน
+  devboard runner              รันตัวรันเอง (ที่ service เรียก) — ต่อไม่ได้ก็ลองใหม่เอง
   devboard remote enable <url> [--name <ชื่อเครื่อง>]
                                ส่ง todo ที่เปิดอยู่ไปกระจกอ่านอย่างเดียว (ENROLL_KEY: DEVBOARD_MIRROR_KEY หรือ --key)
   devboard remote disable      หยุดส่งและสั่งลบข้อมูลของบอร์ดนี้ที่กระจก
@@ -42,6 +47,9 @@ const HELP = `devboard ${VERSION} — Dev Command Center
 `;
 
 const [command, ...args] = process.argv.slice(2);
+
+/** On a runner machine (ADR-0007) the everyday commands are about the ตัวรันประจำเครื่อง, not a board. */
+const onRunner = () => runnerMachine(resolvePaths()) !== null;
 
 try {
   switch (command) {
@@ -55,28 +63,28 @@ try {
       await cli.setup();
       break;
     case "start":
-      await cli.start();
+      await (onRunner() ? runnerCli : cli).start();
       break;
     case "stop":
-      await cli.stop();
+      await (onRunner() ? runnerCli : cli).stop();
       break;
     case "status":
-      await cli.status(args);
+      await (onRunner() ? runnerCli : cli).status(args);
       break;
     case "open":
-      cli.open();
+      (onRunner() ? runnerCli : cli).open();
       break;
     case "logs":
-      await cli.logs(args);
+      await (onRunner() ? runnerCli : cli).logs(args);
       break;
     case "remote":
       await cli.remote(args);
       break;
     case "update":
-      await cli.update(args);
+      await (onRunner() ? runnerCli : cli).update(args);
       break;
     case "uninstall":
-      await cli.uninstall(args);
+      await (onRunner() ? runnerCli : cli).uninstall(args);
       break;
     case "connect":
       await connect(args);
