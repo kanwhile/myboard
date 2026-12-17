@@ -32,3 +32,12 @@ test("the page carries the คิว sentence, its three groups and the side bar
   ];
   expect(words.filter((w) => !js.includes(w))).toEqual([]);
 });
+
+test("the คิว page leaves the one-run-per-ระบบ rule to the board", async () => {
+  board = await startTestBoard();
+
+  const { bundle: js } = await pageBundle(board);
+
+  // The board answers รัน with its own reason (a toast); the page must not repeat the rule.
+  expect(js).not.toContain("รันทีละงานต่อระบบ");
+});
