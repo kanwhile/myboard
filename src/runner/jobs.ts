@@ -51,7 +51,8 @@ export function checkJob(value: unknown): RunnerJob | string {
   let pr: RunnerJob["pr"] = null;
   if (v.pr !== null) {
     const p = v.pr;
-    if (!p || !Number.isInteger(p.number) || typeof p.state !== "string" || typeof p.url !== "string" || !/^https:\/\/\S+$/.test(p.url)) {
+    // The link is optional on the board (an Agent may report a PR by number only) and is never run.
+    if (!p || !Number.isInteger(p.number) || typeof p.state !== "string" || typeof p.url !== "string" || !/^(https?:\/\/\S+)?$/i.test(p.url)) {
       return "PR ไม่ถูกต้อง";
     }
     pr = { number: p.number, state: p.state.slice(0, 40), url: p.url.slice(0, 500) };
