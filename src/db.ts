@@ -244,6 +244,9 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      PRIMARY KEY (machine_id, project_id)
    )`,
+  // Ticket 20: what became of the run's worktree once its PR was merged —
+  // '' not yet decided · 'removed' · 'kept' (left for the owner; Activity says why) · 'none' (nothing there).
+  `ALTER TABLE ticket_runs ADD COLUMN cleanup TEXT NOT NULL DEFAULT ''`,
   // รอบที่ of a แผน: 1 on create_plan, +1 for each revise_plan that answers a send-back.
   // Older plans never counted: one the Agent already revised (pending with feedback) is round 2.
   `ALTER TABLE plans ADD COLUMN round INTEGER NOT NULL DEFAULT 1;

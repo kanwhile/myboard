@@ -1,3 +1,4 @@
+import type { WorktreeCleanup } from "../core/cleanup.ts";
 import type { Machines } from "../core/machines.ts";
 import type { Runner } from "../core/runner.ts";
 import type { Machine } from "../core/machine-domain.ts";
@@ -15,6 +16,7 @@ import { apiNotFound, handle, readJson } from "./rest.ts";
 type NameRequest = Request & { params: { name: string } };
 type CodeRequest = Request & { params: { code: string } };
 type JobRequest = Request & { params: { id: string } };
+type RefRequest = Request & { params: { ref: string } };
 type Server = { timeout(req: Request, seconds: number): void };
 
 export function machineRoutes(machines: Machines, runner: Runner) {
@@ -71,7 +73,7 @@ export function runnerRoute<R extends Request = Request>(
     });
 }
 
-export function runnerRoutes(machines: Machines, runner: Runner) {
+export function runnerRoutes(machines: Machines, runner: Runner, cleanup: WorktreeCleanup) {
   const ok = () => Response.json({ ok: true });
   /** A report about one job, from the machine's running runner. */
   const report = (act: (machine: Machine, jobId: string, body: Record<string, unknown>) => void) => ({
@@ -120,6 +122,16 @@ export function runnerRoutes(machines: Machines, runner: Runner) {
     "/api/runner/jobs/:id/started": report(runner.reportStarted),
     "/api/runner/jobs/:id/failed": report(runner.reportFailed),
     "/api/runner/jobs/:id/ended": report(runner.reportEnded),
+    /** Merged Tickets whose worktree on this machine is due for removal (ticket 20): refs only. */
+    "/api/runner/cleanup": {
+      GET: runnerRoute(machines, (machine) => Response.json({ refs: cleanup.dueOn(machine) })),
+    },
+    "/api/runner/cleanup/:ref": {
+      POST: runnerRoute(machines, async (machine, req: RefRequest) => {
+        cleanup.reportFrom(machine, req.params.ref, await readJson(req));
+        return ok();
+      }),
+    },
     /**
      * "I am still here", carrying protocol and version like every runner request.
      * `devboard runner` itself no longer calls it: its long-poll (`jobs/next`) is

@@ -10,6 +10,7 @@ import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
+import { cleanUp } from "./cleanup.ts";
 import { handleJob, resumeRuns, stopRuns, type JobContext } from "./jobs.ts";
 import { POLL_HOLD_MS } from "../core/runner-protocol.ts";
 import { announceRepos, repo } from "./repos.ts";
@@ -31,6 +32,8 @@ const USAGE = [
   "     devboard runner",
 ].join("\n");
 const RETRY_MS = 5000;
+/** How often to ask which merged Tickets' worktrees to remove (also on every (re)connect). */
+const CLEANUP_MS = 10 * 60_000;
 
 type Beat = { machine: Machine; protocol: number };
 type Poll = { job: unknown; stop?: unknown; machine: Machine };
@@ -339,6 +342,16 @@ async function run() {
   // Runs the runner before this one left unfinished: watch them again and report how they end.
   void resumeRuns(jobs, config);
 
+  /** Worktrees of merged Tickets: one round at a time, on every (re)connect and every `cleanupMs`. */
+  let cleaning: Promise<void> | null = null;
+  const clean = () => {
+    if (cleaning || stopping.signal.aborted) return;
+    cleaning = cleanUp(paths, log)
+      .catch((err) => log(`ลบ worktree ผิดพลาด: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => (cleaning = null));
+  };
+  const cleanTimer = setInterval(clean, ms("DEVBOARD_RUNNER_CLEANUP_MS", CLEANUP_MS));
+
   /** The connection to the board: a long outage is one line in the log, not thousands. */
   const connection = retrying();
   /** The board has this machine's list of repos (told again after every outage: a machine added again starts with none). */
@@ -351,6 +364,7 @@ async function run() {
       if (stopping.signal.aborted) break;
       if (told.ok) {
         announced = true;
+        clean();
         if (told.data.unknown.length) log(`บอร์ดไม่มีระบบ ${told.data.unknown.join(", ")} — ข้าม repo ของระบบนั้น`);
         // The board answered: say so now, the first poll may hang for a while.
         reply = { ok: true, status: told.status, data: { job: null, machine: told.data.machine } };
@@ -389,7 +403,9 @@ async function run() {
       await connection.wait();
     }
   }
+  clearInterval(cleanTimer);
   await tunnelling;
+  await cleaning;
   clearRunnerState(paths);
   log("ตัวรันหยุดแล้ว");
 }

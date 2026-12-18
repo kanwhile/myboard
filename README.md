@@ -102,6 +102,7 @@ devboard setup                ตั้งค่าหลังติดตั�
 กด "รัน" ใน Ticket หรือแท็บคิว บอร์ดเปิด OpenCode เบื้องหลังใน worktree แยกของ repo ให้ทำจนเปิด PR ถ้ารีวิวแล้วไม่ผ่าน กด "ขอแก้" แล้ว "รันแก้ตามรีวิว" ให้แก้ใน PR เดิม ถ้าผ่าน merge ใน GitHub แล้วบอร์ดปิด Ticket ให้ (ต้องล็อกอิน `gh` ไว้)
 ต้องมี `opencode` ในเครื่อง เชื่อมบอร์ดแล้ว (`devboard connect opencode`) และตั้ง path ของ repo ในหน้าระบบ (ถ้ายังไม่ตั้ง บอร์ดจะถามตอนกด)
 OpenCode รันแบบไม่ถามสิทธิ์ (`--auto`) และ worktree ไม่ใช่ sandbox — ดู ADR-0006
+พอ PR merge และ Ticket ปิดแล้ว บอร์ด (หรือตัวรันของเครื่องที่รัน) ลบ worktree ใต้ `.claude/worktrees/` และ branch ในเครื่องให้เอง แต่ไม่ลบถ้ายังมีไฟล์ที่ไม่ commit หรือ commit ที่ยังไม่ push — Activity บอกเหตุผลและ path ให้ลบเอง · ไฟล์ที่ git ignore ใน worktree (เช่น `.env`) หายไปด้วย
 
 ### ดู todo จากมือถือ (กระจกอ่านอย่างเดียว)
 

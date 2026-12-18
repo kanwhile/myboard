@@ -10,6 +10,7 @@ import { createPlans } from "./core/plans.ts";
 import { createAttention } from "./core/attention.ts";
 import { createRunner, type RunOptions } from "./core/runner.ts";
 import { createPrSync, type GithubOptions } from "./core/pr-sync.ts";
+import { createCleanup } from "./core/cleanup.ts";
 import { createTracker } from "./core/tracker.ts";
 import { createWaker } from "./core/waker.ts";
 import { createRemoteMirror, type RemoteOptions } from "./core/remote.ts";
@@ -69,6 +70,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const machines = createMachines(db, board.changes, options.now, { offlineAfterMs: board.offlineAfterMs, sweepMs: options.machines?.sweepMs });
   const runner = createRunner(db, board, desk, machines, join(dirname(options.dbPath), "runs"), options.now, options.run);
   const tracker = createTracker(board, desk, inbox, (ref) => runner.where(ref).cannotRun);
+  const cleanup = createCleanup(db, board, desk);
   const prSync = createPrSync(board, desk, inbox, tracker, machines, options.github);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);
@@ -94,7 +96,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
         ...machineRoutes(machines, runner),
-        ...runnerRoutes(machines, runner),
+        ...runnerRoutes(machines, runner, cleanup),
         ...events.routes,
         "/api/*": apiNotFound,
       }),
@@ -113,6 +115,7 @@ export function startServer(options: ServerOptions): RunningServer {
         runner.stop();
         machines.stop();
         prSync.stop();
+        await cleanup.stop();
         await waker.stop();
         await server.stop(true);
         db.close();

@@ -290,6 +290,8 @@ export type TestMachineOptions = {
   /** `false`: set up only; call `start()` for the runner. */
   start?: boolean;
   graceMs?: number;
+  /** How often the runner asks which merged Tickets' worktrees to remove (ticket 20); default: the runner's own. */
+  cleanupMs?: number;
   /** Where this machine reaches the board, when not directly (a `faultyBoard` in between). */
   boardUrl?: string;
 };
@@ -327,6 +329,7 @@ export async function runMachine(board: TestBoard, dir: string, name: string, op
         DEVBOARD_RUNNER_GRACE_MS: String(opts.graceMs ?? 250),
         DEVBOARD_RUNNER_RETRY_MS: "100",
         DEVBOARD_RUNNER_POLL_MS: "50",
+        ...(opts.cleanupMs ? { DEVBOARD_RUNNER_CLEANUP_MS: String(opts.cleanupMs) } : {}),
       });
       await eventually(async () => (await listMachines(board)).find((x) => x.name === name)?.connected);
     },

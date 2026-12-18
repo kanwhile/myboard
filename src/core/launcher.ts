@@ -51,7 +51,7 @@ const MAX_NOTE = 1000;
 const FETCH_TIMEOUT_MS = 20_000;
 const LOG_TAIL_BYTES = 256 * 1024;
 /** In the repo, where pick-task keeps its worktrees too. */
-const WORKTREES = ".claude/worktrees";
+export const WORKTREES = ".claude/worktrees";
 
 /** A process that fails within this long never started — the default grace on the board and on a machine's runner. */
 export const START_GRACE_MS = 3000;
@@ -155,7 +155,7 @@ export function searchPath(): string {
   return [...new Set([...current, ...extra, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])].join(delimiter);
 }
 
-async function git(cwd: string, args: string[], timeout?: number): Promise<{ ok: boolean; out: string; err: string }> {
+export async function git(cwd: string, args: string[], timeout?: number): Promise<{ ok: boolean; out: string; err: string }> {
   try {
     const proc = Bun.spawn(["git", ...args], {
       cwd,

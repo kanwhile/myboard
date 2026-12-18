@@ -15,7 +15,7 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 4;
+export const RUNNER_PROTOCOL = 5;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
@@ -26,7 +26,7 @@ export const RUNNER_PROTOCOL = 4;
  *   POST /api/runner/jobs/:id/started { sessionId, worktree, branch }   OpenCode is up
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
  *   POST /api/runner/jobs/:id/ended   { failed, note, log?, stopped? }  the run is over (note ≤ 1000 chars;
- *                                                                        log = the end of OpenCode's log as lines to read, since protocol 4)
+ *                                                                        log = the end of OpenCode's log as lines to read, since protocol 5)
  *
  * `log` is what `readableLog` makes of OpenCode's `--format json` log, one line
  * each, at most MAX_LOG_TAIL UTF-8 bytes and cut at a line start (`lastLines`).
@@ -36,13 +36,13 @@ export const RUNNER_PROTOCOL = 4;
  *
  * A report is accepted only from the เครื่อง the job went to.
  *
- * Stopping a run (protocol 4): `stop` lists the jobs of this machine whose run
+ * Stopping a run (protocol 5): `stop` lists the jobs of this machine whose run
  * the owner asked to stop and that have not ended. The runner stops OpenCode of
  * each one it is running and reports `ended` with `stopped: true`; the board
  * records the run as stopped by the owner. A run whose OpenCode had ended on
  * its own is reported without `stopped` and keeps how it really ended. A new stop is answered at once (a waiting poll is
  * released); after that it comes with every answer until the run has ended, so
- * the runner must take hearing it again as harmless. Protocol 3 runners did not
+ * the runner must take hearing it again as harmless. Runners before protocol 5 did not
  * read `stop`: the board would wait for a stop that never happens.
  *
  * Answers to a report (protocol 3) — the runner keeps its record of the run
@@ -58,6 +58,28 @@ export const RUNNER_PROTOCOL = 4;
  *        may have been taken, so OpenCode goes on meanwhile.
  * Protocol 2 runners took a 5xx for a final answer and dropped the run.
  */
+
+/**
+ * Worktrees of merged Tickets (since protocol 4, ticket 20). The runner asks
+ * now and then; the board answers with refs only, never a path.
+ *
+ *   GET  /api/runner/cleanup          → { refs: string[] }  Tickets done with their PR merged whose
+ *                                      runs on this machine left a worktree to deal with (none still running)
+ *   POST /api/runner/cleanup/:ref     CleanupReport          what became of this machine's worktree of it
+ *
+ * The runner finds the worktree in its own record of the Ticket (`runner-runs.json`)
+ * and removes it with the same code the board uses. 200 = kept (also when said
+ * twice) · 4xx = the board will not have it (404 this machine never ran it, 409
+ * not merged, 400 a bad field): nothing more to say · 5xx / no answer: the next
+ * round asks again, and a worktree removed meanwhile is reported as `gone`.
+ */
+export type CleanupReport =
+  | { outcome: "removed"; branch: string | null }
+  /** It was not there any more. */
+  | { outcome: "gone" }
+  | { outcome: "kept"; reason: string }
+  /** This machine has no record of the Ticket's worktree. */
+  | { outcome: "none" };
 
 /**
  * A job is data, never a command or a path: the runner finds the repo in its

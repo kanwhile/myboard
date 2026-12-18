@@ -82,6 +82,14 @@ export function saveRunRecord(paths: Paths, record: RunRecord) {
   write(paths, state);
 }
 
+/** Drop the Ticket's record (its worktree is gone: no session to continue there). */
+export function forgetRunRecord(paths: Paths, board: string, ref: string) {
+  const state = read(paths);
+  if (state.runs[ref]?.board !== board) return;
+  delete state.runs[ref];
+  write(paths, state);
+}
+
 /** Change the pending part of a Ticket's record, if it is still about this job. */
 export function updatePending(paths: Paths, ref: string, jobId: string, change: Partial<PendingRun> | null) {
   const state = read(paths);
