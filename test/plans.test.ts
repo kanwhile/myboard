@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 import { openEventStream, type EventStream, type SseMessage } from "./sse-helpers.ts";
@@ -366,6 +367,65 @@ describe("send back → revise_plan", () => {
     const closed = await callTool(board, token, "revise_plan", { planId: plan.id, tickets: [{ title: "เพิ่ม" }] });
     expect(closed.isError).toBe(true);
     expect(closed.structuredContent.error.kind).toBe("conflict");
+  });
+});
+
+describe("รอบที่ (round)", () => {
+  test("a new plan is round 1, on REST and on get_plan", async () => {
+    const { token } = await boardWithPlanner();
+    const plan = await sendPlan(token);
+
+    expect(plan.round).toBe(1);
+    expect((await json(`/api/plans/${plan.id}`)).plan.round).toBe(1);
+    expect((await openPlans())[0].round).toBe(1);
+    expect((await callTool(board, token, "get_plan", { planId: plan.id })).structuredContent.plan.round).toBe(1);
+  });
+
+  test("each revise_plan that answers a send-back starts the next round", async () => {
+    const { token } = await boardWithPlanner();
+    const plan = await sendPlan(token);
+
+    await board.post(`/api/plans/${plan.id}/send-back`, { comment: "แยกงาน" });
+    expect((await json(`/api/plans/${plan.id}`)).plan.round).toBe(1);
+    await callTool(board, token, "revise_plan", { planId: plan.id, tickets: [{ title: "ตรวจลายเซ็น" }] });
+    expect((await json(`/api/plans/${plan.id}`)).plan.round).toBe(2);
+
+    await board.post(`/api/plans/${plan.id}/send-back`, { comment: "อีกนิด" });
+    const res = await callTool(board, token, "revise_plan", { planId: plan.id, tickets: [] });
+    expect(res.structuredContent.plan.round).toBe(3);
+  });
+
+  test("a revise_plan the owner did not ask for stays in the same round", async () => {
+    const { token } = await boardWithPlanner();
+    const plan = await sendPlan(token);
+
+    const res = await callTool(board, token, "revise_plan", { planId: plan.id, note: "เพิ่มบริบท", tickets: [] });
+
+    expect(res.structuredContent.plan.round).toBe(1);
+  });
+
+  test("plans saved before rounds existed get round 1, or 2 when they were already revised", async () => {
+    const { token } = await boardWithPlanner();
+    const fresh = await sendPlan(token);
+    const revised = await sendPlan(token);
+    await board.post(`/api/plans/${revised.id}/send-back`, { comment: "แก้" });
+    await callTool(board, token, "revise_plan", { planId: revised.id, tickets: [] });
+    const waiting = await sendPlan(token);
+    await board.post(`/api/plans/${waiting.id}/send-back`, { comment: "แก้" });
+
+    // Turn the file back into the schema before the round column, as an older board left it.
+    await board.restart({
+      down: async () => {
+        const db = new Database(board.dbPath);
+        const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
+        db.run("ALTER TABLE plans DROP COLUMN round");
+        db.run(`PRAGMA user_version = ${user_version - 1}`);
+        db.close();
+      },
+    });
+
+    const rounds = Object.fromEntries((await openPlans()).map((p) => [p.id, p.round]));
+    expect(rounds).toEqual({ [fresh.id]: 1, [revised.id]: 2, [waiting.id]: 1 });
   });
 });
 

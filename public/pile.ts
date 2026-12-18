@@ -4,7 +4,7 @@ import type { Note } from "../src/core/note-domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
 import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
 import { inboxError, inboxRequests, inboxSummary, onInboxRefreshed, resyncInbox } from "./inbox.ts";
-import { onPlansRefreshed, pendingPlans, resyncPlans } from "./plans.ts";
+import { onPlansRefreshed, pendingPlans, resyncPlans, roundLabel } from "./plans.ts";
 import { liftButton } from "./notes.ts";
 import type { AgentMessage } from "../src/core/messages.ts";
 import { ask, avatar, hl, pageHead, pill, toast } from "./kit.ts";
@@ -355,7 +355,7 @@ function answer(s: Sheet): string {
       const p = s.plan!;
       const list = p.tickets.filter((t) => t.status === "draft");
       return `
-        <div class="answer-label">ร่าง ${list.length} Ticket</div>
+        <div class="answer-label">ร่าง ${list.length} Ticket · ${roundLabel(p)}</div>
         <ol class="mini-drafts">${list.map((t) => `<li><span class="mono">${esc(t.ref)}</span> ${esc(t.title)}</li>`).join("")}</ol>
         ${p.feedback ? `<div class="muted small">ความเห็นล่าสุดของคุณ: ${esc(p.feedback)}</div>` : ""}
         <wa-button size="s" appearance="plain" class="pile-open-plan" data-open-plan="${p.id}">เปิดแผนเต็มเพื่อเรียงลำดับหรือแก้<wa-icon slot="end" name="arrow-right"></wa-icon></wa-button>

@@ -26,6 +26,7 @@ type PlanRow = {
   note: string;
   status: "pending" | "revising";
   feedback: string;
+  round: number;
   new_project: number;
   created_at: string;
   updated_at: string;
@@ -64,6 +65,7 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
       title: row.title,
       note: row.note,
       status,
+      round: row.round,
       feedback: row.feedback,
       newProject: row.new_project === 1,
       agent: row.agent_id ? { id: row.agent_id, name: row.agent_name ?? "Agent", kind: row.agent_kind ?? "custom" } : null,
@@ -92,7 +94,7 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
     return rows.map(toPlan).filter((p) => p.status !== "closed");
   }
 
-  function touch(id: number, columns: Record<string, string> = {}) {
+  function touch(id: number, columns: Record<string, string | number> = {}) {
     const all = { ...columns, updated_at: now().toISOString() };
     const names = Object.keys(all);
     db.query(`UPDATE plans SET ${names.map((n) => `${n} = $${n}`).join(", ")} WHERE id = $id`).run({ ...all, id });
@@ -158,7 +160,9 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
         throw new BoardError("invalid", `${t.ref} ไม่ใช่ draft ของแผน ${plan.id}`);
       }
     }
-    const columns: Record<string, string> = { status: "pending" };
+    const columns: Record<string, string | number> = { status: "pending" };
+    // Answering the owner's send-back starts the next รอบ; an unasked revision stays in this one.
+    if (plan.status === "revising") columns.round = plan.round + 1;
     if (input.title !== undefined) columns.title = requireText(input.title, "title", MAX_TITLE);
     if (input.note !== undefined) columns.note = optionalText(input.note, "note", MAX_TEXT);
 

@@ -244,6 +244,10 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      PRIMARY KEY (machine_id, project_id)
    )`,
+  // รอบที่ of a แผน: 1 on create_plan, +1 for each revise_plan that answers a send-back.
+  // Older plans never counted: one the Agent already revised (pending with feedback) is round 2.
+  `ALTER TABLE plans ADD COLUMN round INTEGER NOT NULL DEFAULT 1;
+   UPDATE plans SET round = 2 WHERE status = 'pending' AND feedback <> ''`,
   // ข้อความถึง Agent (redesign 14): the owner's note on a todo or a Ticket; agent_id NULL = nobody to wake yet.
   `CREATE TABLE messages (
      id           INTEGER PRIMARY KEY,
