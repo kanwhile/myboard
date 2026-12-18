@@ -1,6 +1,6 @@
 # myboard — Dev Command Center
 
-บอร์ดกลางติดตามระบบที่กำลังพัฒนา และเป็น tracker ของคิวงาน Agent (OpenBot วางแผน → Claude Code / OpenCode ลงมือผ่าน `/run-task-queue` + `/pick-task`)
+บอร์ดกลางติดตามระบบที่กำลังพัฒนา และเป็น tracker ของคิวงาน Agent (OpenBot วางแผน → Claude Code / OpenCode ลงมือ)
 
 - Spec: `.scratch/dev-command-center/spec.md`
 - Mockup อ้างอิง: `board.html` (layout + flow ปัจจุบัน) · `mockup.html` (เวอร์ชันแรก)
