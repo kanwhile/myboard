@@ -1,7 +1,7 @@
 import type { Paths } from "../cli/paths.ts";
 import { connectedAgent } from "../cli/connect.ts";
 import { clip } from "../core/domain.ts";
-import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched, type RunJob } from "../core/launcher.ts";
+import { endedWithin, isAlive, launch, LaunchError, runOutcome, stopProcess, type Launched, type RunJob } from "../core/launcher.ts";
 import { callBoard } from "./client.ts";
 import { readRunnerConfig, type RunnerConfig } from "./config.ts";
 import { isBranchName, isSessionId, type RunnerJob } from "../core/runner-protocol.ts";
@@ -153,7 +153,7 @@ async function sayStarted(
     }
     if (reply.reason === "refused") {
       ctx.log(`บอร์ดไม่รับว่า ${run.ref} เริ่มแล้ว (${reply.message}) — หยุด OpenCode ของงานนี้`);
-      if (isAlive({ pid: run.pid, sessionId: run.last.sessionId })) kill(run.pid);
+      stopProcess({ pid: run.pid, sessionId: run.last.sessionId });
       updatePending(ctx.paths, run.ref, run.jobId, null);
       return false;
     }
@@ -236,15 +236,20 @@ function aborted(signal: AbortSignal): Promise<null> {
   });
 }
 
-/** Stop a run this runner started a moment ago (it is its own process group). */
-function kill(pid: number) {
-  try {
-    process.kill(-pid, "SIGTERM");
-  } catch {
-    try {
-      process.kill(pid, "SIGTERM");
-    } catch {
-      // already gone
-    }
+/**
+ * The owner asked the board to stop these runs (job ids from the board's
+ * answer to a poll). Stop OpenCode of each one this machine is running; the
+ * runner watching it then reports the end as usual. Ids it has no run for are
+ * ignored, and hearing the same stop again does nothing once it is stopped.
+ */
+export function stopRuns(ctx: JobContext, config: RunnerConfig, ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  for (const record of recordsWithPendingRun(ctx.paths, config.board)) {
+    const pending = record.pending!;
+    if (!ids.includes(pending.jobId) || pending.outcome) continue;
+    const proc = { pid: pending.pid, sessionId: record.last.sessionId };
+    if (!isAlive(proc)) continue;
+    ctx.log(`บอร์ดสั่งหยุด ${record.ref} — หยุด OpenCode ของงานนี้`);
+    stopProcess(proc);
   }
 }

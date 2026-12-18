@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 import {
   eventually,
-  fakeCalls,
   makeRepo,
+  makeTestHome,
   releaseFakes,
   runMachine,
   writeFake,
@@ -122,5 +122,91 @@ describe("why a Ticket cannot run yet", () => {
 
     expect(reason).toContain("macbook");
     expect(reason).toBe(await message(await run("POS-1")));
+  }, 20_000);
+});
+
+describe("stopping a run", () => {
+  test("on the board's machine: OpenCode stops, the run ends as stopped by the owner, and the Ticket may run again", async () => {
+    await setup({ server: true });
+    await addTicket();
+    const first = (await (await run("POS-1")).json()).ticket.run;
+    const [pid] = await eventually(async () => pids("server").length > 0 && pids("server"));
+    expect(alive(pid!)).toBe(true);
+
+    const res = await stop("POS-1");
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).ticket).toMatchObject({ status: "in-progress", run: { state: "ended", note: "เจ้าของหยุดการรัน" } });
+    await eventually(async () => !alive(pid!));
+    expect((await activity()).some((a) => a.text.includes("หยุดการรัน POS-1"))).toBe(true);
+    // It stays stopped: the process ending later does not overwrite how it ended.
+    await Bun.sleep(300);
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "ended", note: "เจ้าของหยุดการรัน" });
+    expect((await placement("POS-1")).cannotRun).toBeNull();
+    const again = await run("POS-1");
+    expect(again.status).toBe(200);
+    expect((await again.json()).ticket.run.sessionId).toBe(first.sessionId);
+  });
+
+  test("nothing to stop: a Ticket with no run going is refused, an unknown one is not found", async () => {
+    await setup({ server: true });
+    await addTicket();
+
+    const res = await stop("POS-1");
+
+    expect(res.status).toBe(409);
+    expect(await message(res)).toContain("ไม่ได้รันอยู่");
+    expect((await stop("POS-9")).status).toBe(404);
+  });
+});
+
+describe("stopping a run on another machine", () => {
+  test("the runner hears it, stops OpenCode there, and reports the run ended as stopped", async () => {
+    await setup();
+    await machine("macbook");
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+    const [pid] = await eventually(async () => pids("macbook").length > 0 && pids("macbook"));
+
+    const res = await stop("POS-1");
+
+    expect(res.status).toBe(200);
+    const asked = (await res.json()).ticket.run;
+    expect(asked.state).toBe("running");
+    expect(asked.stopRequestedAt).not.toBeNull();
+    expect((await activity()).some((a) => a.text.includes("ส่งคำสั่งหยุด POS-1") && a.text.includes("macbook"))).toBe(true);
+    expect(await runState("POS-1", "ended")).toMatchObject({ status: "in-progress", run: { machine: "macbook", note: "เจ้าของหยุดการรัน" } });
+    expect(alive(pid!)).toBe(false);
+    expect((await activity()).some((a) => a.text.includes("หยุดการรัน POS-1"))).toBe(true);
+    expect((await placement("POS-1")).cannotRun).toBeNull();
+  }, 20_000);
+});
+
+describe("a runner and a board of different protocols", () => {
+  test("a runner talking to a board of another protocol says why in its log and keeps asking", async () => {
+    // A board from before or after this one: it refuses every runner request with 426, as boards do.
+    const old = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () =>
+        Response.json(
+          { error: { kind: "protocol-mismatch", protocol: 3, message: "ตัวรันของเครื่อง macbook ใช้ protocol คนละรุ่นกับบอร์ด (บอร์ดใช้ 3) — รัน devboard update ทั้งที่เครื่องนี้และเครื่อง server ให้เป็นเวอร์ชันเดียวกัน" } },
+          { status: 426 },
+        ),
+    });
+    const home = makeTestHome();
+    homes.push(home);
+    try {
+      const url = `http://127.0.0.1:${old.port}`;
+      expect((await home.devboard(["runner", "setup", "--board", url, "--token", "dvm_x", "--no-check"])).code).toBe(0);
+
+      const runner = home.spawn(["runner"], { DEVBOARD_RUNNER_RETRY_MS: "100" });
+
+      const said = await eventually(async () => runner.output().includes("devboard update") && runner.output());
+      expect(said).toContain("protocol คนละรุ่น");
+      expect(runner.proc.exitCode).toBeNull();
+    } finally {
+      await old.stop(true);
+    }
   }, 20_000);
 });

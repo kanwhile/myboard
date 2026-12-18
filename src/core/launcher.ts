@@ -120,6 +120,23 @@ export function isAlive(run: { pid: number; sessionId: string }): boolean {
 }
 
 /**
+ * Stop a run: SIGTERM to its process group (it was started detached, so the
+ * group is OpenCode and what it started). Only while the pid is still this run.
+ */
+export function stopProcess(run: { pid: number; sessionId: string }) {
+  if (!isAlive(run)) return;
+  try {
+    process.kill(-run.pid, "SIGTERM");
+  } catch {
+    try {
+      process.kill(run.pid, "SIGTERM");
+    } catch {
+      // already gone
+    }
+  }
+}
+
+/**
  * How a run ended, from its exit code and the end of its log. `exitCode` null
  * = unknown (the process outlived whoever started it): the log decides.
  * `note` is the last error or the Agent's last words, at most 1000 characters.

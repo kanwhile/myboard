@@ -137,6 +137,11 @@ export type TicketRun = {
   command: string;
   /** Where it ran: the name of a เครื่อง, or "server" for the board's own machine. */
   machine: string;
+  /**
+   * When the owner asked to stop it, or null. While the run has not ended (a เครื่อง
+   * stops it once its runner hears), it is on its way to stopping.
+   */
+  stopRequestedAt: string | null;
 };
 
 export type TicketEvent = {
