@@ -83,6 +83,12 @@ export function createRunner(
   const waiters = new Map<number, Waiter>();
   /** Jobs whose stop a runner has been sent at least once (this board process). */
   const toldToStop = new Set<string>();
+  /**
+   * Job id → machine id of runs the board closed itself, for a stop their
+   * machine was not connected to hear: its runner still hears the stop when it
+   * is back, until it reports the end. Kept in this board process only.
+   */
+  const stopWhenBack = new Map<string, number>();
   let stopped = false;
 
   // Runs a previous board process started on this machine: no exit event for those, so look
@@ -95,10 +101,21 @@ export function createRunner(
     queueMicrotask(() => {
       if (stopped) return;
       if (change.type === "machine.removed") return machineRemoved(change.data as { id: number; name: string });
-      const { id } = change.data as Machine;
-      for (const run of liveRuns()) if (run.machine_id === id) changed(run.ref);
+      const machine = change.data as Machine;
+      for (const run of liveRuns()) {
+        if (run.machine_id !== machine.id) continue;
+        if (!machine.connected && run.stop_requested_at !== null) closeStopAwayQuietly(run, machine.name);
+        else changed(run.ref);
+      }
     });
   });
+
+  // A stop asked before a restart, of a machine that is not connected now.
+  for (const run of liveRuns()) {
+    if (run.machine_id === null || run.stop_requested_at === null) continue;
+    const away = machines.machineById(run.machine_id);
+    if (away && !away.machine.connected) closeStopAwayQuietly(run, away.machine.name);
+  }
 
   const adopted = new Set(liveRuns().filter((r) => r.machine_id === null).map((r) => r.id));
   const poll = adopted.size ? setInterval(checkAdopted, options.pollMs ?? WATCH_POLL_MS) : undefined;
@@ -483,7 +500,10 @@ export function createRunner(
       if (pendingOf(machine, jobId)) throw new BoardError("conflict", "งานนี้ยังไม่ได้รายงานว่าเริ่ม");
       throw gone();
     }
-    if (run.ended_at !== null) return; // said twice
+    if (run.ended_at !== null) {
+      stopWhenBack.delete(jobId); // the runner has it now: nothing more to stop there
+      return; // said twice, or the board closed it first
+    }
     // "ok" means the end is kept. While shutting down nothing is written any more:
     // say so, and the runner — which keeps the end until it is taken — says it again later.
     if (stopped) throw new BoardError("unavailable", "บอร์ดกำลังปิด — รายงานอีกครั้งเมื่อบอร์ดกลับมา");
@@ -506,6 +526,7 @@ export function createRunner(
     for (const entry of [...pending.values()]) {
       if (entry.machine.id === machine.id) callOff(entry, `เครื่อง ${machine.name} ถูกถอด — ยกเลิกการรัน ${entry.card.ref}`);
     }
+    for (const [job, id] of stopWhenBack) if (id === machine.id) stopWhenBack.delete(job);
     for (const run of liveRuns()) {
       if (run.machine_id !== machine.id) continue;
       settle(run.id, run.ref, {
@@ -538,7 +559,7 @@ export function createRunner(
    * outcome, even if a stop was asked meanwhile. Said twice (the process ends
    * after the owner stopped it): the first end stays. Throws when it could not be kept.
    */
-  function record(runId: number, ref: string, outcome: Outcome) {
+  function record(runId: number, ref: string, outcome: Outcome, why = "") {
     const row = db.query("SELECT stop_requested_at FROM ticket_runs WHERE id = ?").get(runId) as { stop_requested_at: string | null } | null;
     const byOwner = outcome.stopped === true && row?.stop_requested_at != null;
     if (!finish(runId, byOwner ? { ...outcome, failed: false, note: STOPPED_NOTE } : outcome)) return;
@@ -547,7 +568,7 @@ export function createRunner(
     desk.recordActivity({
       project: card.project,
       text: byOwner
-        ? `หยุดการรัน ${ref} ตามที่เจ้าของสั่ง`
+        ? `หยุดการรัน ${ref} ตามที่เจ้าของสั่ง${why}`
         : unfinished
           ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}`
           : `OpenCode จบการรัน ${ref}`,
@@ -592,7 +613,9 @@ export function createRunner(
    * Stop the Ticket's run. On the server the board stops OpenCode itself and the
    * run ends now. On another เครื่อง the board can only ask: its runner hears on
    * its next poll (at once when it is waiting), stops OpenCode, and reports the
-   * end as usual — until then the run shows `stopRequestedAt`. Asking twice is fine.
+   * end as usual — until then the run shows `stopRequestedAt`. A เครื่อง that is
+   * not connected (now, or before its runner heard) cannot hear: the board ends
+   * the run itself (`closeStopAway`). Asking twice is fine.
    */
   function halt(ref: string): { ticket: Ticket } {
     const card = board.getTicket(ref);
@@ -611,21 +634,53 @@ export function createRunner(
         // It ended on its own before the board noticed: its log says how.
         record(live.id, card.ref, runOutcome(live.log_path ?? "", null));
       }
-    } else if (live.stop_requested_at === null) {
+    } else {
       const machine = machines.machineById(live.machine_id)?.machine;
-      desk.recordActivity({ project: card.project, text: `ส่งคำสั่งหยุด ${card.ref} ไปที่เครื่อง ${machine?.name ?? "?"}` });
-      // A runner waiting for work hears it now; otherwise on its next poll.
-      waiters.get(live.machine_id)?.give(null);
-      changed(card.ref);
+      if (machine && !machine.connected) {
+        closeStopAway(live, machine.name);
+      } else if (live.stop_requested_at === null) {
+        desk.recordActivity({ project: card.project, text: `ส่งคำสั่งหยุด ${card.ref} ไปที่เครื่อง ${machine?.name ?? "?"}` });
+        // A runner waiting for work hears it now; otherwise on its next poll.
+        waiters.get(live.machine_id)?.give(null);
+        changed(card.ref);
+      }
     }
     return { ticket: board.getTicket(card.ref) };
   }
 
-  /** Jobs of this machine's runs the owner asked to stop that have not ended: the runner stops them (again, harmlessly). */
+  /**
+   * Jobs of this machine's runs the owner asked to stop that have not ended, and
+   * those the board closed while the machine was away: the runner stops them
+   * (again, harmlessly).
+   */
   function stopsFor(machineId: number): string[] {
-    return liveRuns()
+    const jobs = liveRuns()
       .filter((r) => r.machine_id === machineId && r.stop_requested_at !== null && r.job_id !== null)
       .map((r) => r.job_id!);
+    for (const [job, id] of stopWhenBack) if (id === machineId) jobs.push(job);
+    return jobs;
+  }
+
+  /**
+   * The owner asked to stop a run whose เครื่อง is not connected: no runner is
+   * there to hear it, so the board ends the run itself (the Ticket may run
+   * again) and keeps the stop for that runner, should it come back. What the
+   * runner reports later does not replace this end.
+   */
+  function closeStopAway(run: LiveRun, machine: string) {
+    if (run.job_id !== null && run.machine_id !== null) stopWhenBack.set(run.job_id, run.machine_id);
+    const why = ` — เครื่อง ${machine} ไม่ได้ต่ออยู่ บอร์ดปิดการรันเอง และตัวรันจะหยุด OpenCode เมื่อเครื่องกลับมา`;
+    record(run.id, run.ref, { failed: false, note: STOPPED_NOTE, stopped: true }, why);
+  }
+
+  /** `closeStopAway` when the board itself notices (a machine dropped out, a restart): nobody waits for an answer. */
+  function closeStopAwayQuietly(run: LiveRun, machine: string) {
+    if (stopped) return;
+    try {
+      closeStopAway(run, machine);
+    } catch (err) {
+      console.error("run: could not close a stopped run", err);
+    }
   }
 
   function changed(ref: string, toast?: string) {

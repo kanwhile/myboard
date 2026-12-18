@@ -205,6 +205,58 @@ describe("stopping a run on another machine", () => {
   }, 20_000);
 });
 
+describe("stopping a run on a machine that is not connected", () => {
+  async function remoteRun() {
+    await setup({ quickOffline: true });
+    const m = await rawMachine(board, "imac");
+    await addTicket();
+    const running = run("POS-1");
+    const job = await m.take({ sessionId: "ses_abc", worktree: "/w", branch: "pos-1" });
+    expect((await running).status).toBe(200);
+    return { m, job };
+  }
+
+  test("the board ends the run itself, and the Ticket may run again", async () => {
+    const { m, job } = await remoteRun();
+    await runState("POS-1", "lost");
+
+    const res = await stop("POS-1");
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).ticket.run).toMatchObject({ state: "ended", note: "เจ้าของหยุดการรัน" });
+    const texts = (await activity()).map((a) => a.text);
+    expect(texts.some((t) => t.includes("หยุดการรัน POS-1") && t.includes("imac"))).toBe(true);
+    expect((await placement("POS-1")).cannotRun).not.toContain("หยุดการรันก่อน");
+
+    // The runner comes back and says how it ended there: the first end stays.
+    await m.beat();
+    expect((await m.report(job.id, "ended", { failed: true, note: "terminated" })).status).toBe(200);
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "ended", note: "เจ้าของหยุดการรัน" });
+  });
+
+  test("a stop the machine has not heard when it drops out: the board ends the run", async () => {
+    await remoteRun();
+    const asked = (await (await stop("POS-1")).json()).ticket.run;
+    expect(asked).toMatchObject({ state: "running" });
+    expect(asked.stopRequestedAt).not.toBeNull();
+
+    expect(await runState("POS-1", "ended")).toMatchObject({ run: { note: "เจ้าของหยุดการรัน" } });
+  });
+
+  test("the runner that comes back still hears the stop, so OpenCode there stops too", async () => {
+    const { m, job } = await remoteRun();
+    await runState("POS-1", "lost");
+    await stop("POS-1");
+
+    await m.beat();
+    const { stop: stops } = await (await m.send("/api/runner/jobs/next")).json();
+
+    expect(stops).toEqual([job.id]);
+    await m.report(job.id, "ended", { failed: false, note: "", stopped: true });
+    expect((await (await m.send("/api/runner/jobs/next")).json()).stop).toEqual([]);
+  });
+});
+
 describe("a stop and a run that ended on its own", () => {
   async function stoppedRemoteRun() {
     await setup();
