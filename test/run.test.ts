@@ -445,3 +445,32 @@ describe("repoPath of a ระบบ", () => {
     expect(existsSync(repo)).toBe(true);
   });
 });
+
+describe("deleting a Ticket that runs", () => {
+  test("is refused while its run goes on, and works once it is stopped", async () => {
+    await setup({ hold: true });
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+
+    const refused = await board.delete("/api/tickets/POS-1");
+    expect(refused.status).toBe(409);
+    expect(await message(refused)).toContain("หยุดการรัน");
+    expect((await board.get("/api/tickets/POS-1")).status).toBe(200);
+
+    expect((await board.post("/api/tickets/POS-1/run/stop", {})).status).toBe(200);
+    expect((await board.delete("/api/tickets/POS-1")).status).toBe(200);
+    expect((await board.get("/api/tickets/POS-1")).status).toBe(404);
+  });
+
+  test("is refused while its run is starting", async () => {
+    await setup({ hold: true }, { graceMs: 600 });
+    await addTicket();
+    const starting = run("POS-1");
+    await until(() => calls()[0], "opencode to start");
+
+    const refused = await board.delete("/api/tickets/POS-1");
+    expect(refused.status).toBe(409);
+    expect(await message(refused)).toContain("กำลังเริ่มรัน");
+    expect((await starting).status).toBe(200);
+  });
+});

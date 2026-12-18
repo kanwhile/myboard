@@ -251,3 +251,52 @@ describe("Ticket over REST", () => {
     expect((await board.patch("/api/tickets/NOPE-1", { status: "done" })).status).toBe(404);
   });
 });
+
+describe("the owner deletes a Ticket", () => {
+  /** A real 1×1 PNG. */
+  const PNG = Uint8Array.from(
+    atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="),
+    (c) => c.charCodeAt(0),
+  );
+
+  test("a Ticket in any status goes for good, with what hangs off it", async () => {
+    board = await startTestBoard();
+    await addProject("PAY-GW");
+    await addTicket("PAY-GW", { title: "เชื่อม webhook" });
+    await addTicket("PAY-GW", { title: "หน้าสรุปยอด", blockedBy: ["PAY-GW-1"] });
+    expect((await board.patch("/api/tickets/PAY-GW-1", { status: "done" })).status).toBe(200);
+    const attached = await fetch(`${board.url}/api/tickets/PAY-GW-1/attachments?name=a.png`, {
+      method: "POST",
+      headers: { "content-type": "image/png" },
+      body: PNG,
+    });
+    expect(attached.status).toBe(201);
+    const { attachment } = await attached.json();
+
+    const res = await board.delete("/api/tickets/PAY-GW-1");
+    expect(res.status).toBe(200);
+    expect((await res.json()).ticket).toMatchObject({ ref: "PAY-GW-1", title: "เชื่อม webhook" });
+
+    expect((await board.get("/api/tickets/PAY-GW-1")).status).toBe(404);
+    expect((await board.get(`/api/attachments/${attachment.id}`)).status).toBe(404);
+    const { tickets } = await (await board.get("/api/projects/PAY-GW/tickets")).json();
+    expect(tickets.map((t: { ref: string }) => t.ref)).toEqual(["PAY-GW-2"]);
+    expect(tickets[0].blockedBy).toEqual([]);
+    const { activity } = await (await board.get("/api/activity?project=PAY-GW")).json();
+    expect(activity.some((a: { text: string }) => a.text.includes("ลบ Ticket PAY-GW-1"))).toBe(true);
+  });
+
+  test("a deleted ref is never handed out again", async () => {
+    board = await startTestBoard();
+    await addProject("HR");
+    await addTicket("HR", { title: "a" });
+    await addTicket("HR", { title: "b" });
+    expect((await board.delete("/api/tickets/HR-2")).status).toBe(200);
+    expect((await addTicket("HR", { title: "c" })).ref).toBe("HR-3");
+  });
+
+  test("an unknown ref is 404", async () => {
+    board = await startTestBoard();
+    expect((await board.delete("/api/tickets/NOPE-1")).status).toBe(404);
+  });
+});

@@ -1,4 +1,5 @@
 import { BoardError, parseProjectFilter, type Board, type BoardErrorKind } from "../core/board.ts";
+import type { Runner } from "../core/runner.ts";
 
 /**
  * REST adapter: parse the request, call Board Core, map the result.
@@ -20,7 +21,7 @@ const STATUS: Record<BoardErrorKind, number> = {
 /** A route request with an `:id` path parameter. */
 export type IdRequest = Request & { params: { id: string } };
 
-export function restRoutes(board: Board) {
+export function restRoutes(board: Board, runner: Pick<Runner, "deleteTicket">) {
   return {
     "/api/projects": {
       GET: (req: Request) =>
@@ -62,6 +63,7 @@ export function restRoutes(board: Board) {
         handle(async () =>
           Response.json({ ticket: board.updateTicket(req.params.ref, await readJson(req)) }),
         ),
+      DELETE: (req: RefRequest) => handle(() => Response.json(runner.deleteTicket(req.params.ref))),
     },
   };
 }
