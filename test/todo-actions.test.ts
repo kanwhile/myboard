@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool } from "./agent-helpers.ts";
 
 /**
@@ -311,5 +311,15 @@ describe("a message to the Agent", () => {
     expect((await callTool(board, other.token, "get_messages", {})).structuredContent.messages).toEqual([]);
     const viaTicket = await callTool(board, other.token, "get_messages", { ticket: "PAY-GW-1" });
     expect(viaTicket.structuredContent.messages.map((m: any) => m.text)).toEqual(["สำหรับ OpenBot"]);
+  });
+});
+
+describe("the page", () => {
+  test("the pile and the drawer carry the new buttons and call the new routes", async () => {
+    board = await startTestBoard();
+    const { bundle } = await pageBundle(board);
+
+    const words = ["/cancel", "/messages", "data-pile-cancel", "data-pile-delete", "data-pile-message", "ยกเลิก todo", "ความเห็นถึง"];
+    expect(words.filter((w) => !bundle.includes(w))).toEqual([]);
   });
 });
