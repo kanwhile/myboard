@@ -210,3 +210,45 @@ describe("a runner and a board of different protocols", () => {
     }
   }, 20_000);
 });
+
+describe("the log of a run", () => {
+  const log = async (ref: string) => board.get(`/api/tickets/${ref}/run/log`);
+  const output =
+    JSON.stringify({ type: "step_start", sessionID: "x" }) + "\n" +
+    JSON.stringify({ type: "tool_use", sessionID: "x", part: { tool: "bash", state: { title: "bun test" } } }) + "\n" +
+    said("ติดที่ test ของ POS") +
+    "plain line from opencode\n";
+
+  test("on the board's machine: OpenCode's own log, readable", async () => {
+    await setup({ server: true, fake: { output } });
+    await addTicket();
+    expect((await log("POS-1")).status).toBe(404);
+    expect((await run("POS-1")).status).toBe(200);
+    await runState("POS-1", "ended");
+
+    const res = await log("POS-1");
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ ref: "POS-1", machine: "server", state: "ended" });
+    expect(body.lines).toEqual(["bash · bun test", "ติดที่ test ของ POS", "plain line from opencode"]);
+  });
+
+  test("on another machine: the end of the log comes with the runner's report that the run ended", async () => {
+    await setup();
+    await machine("macbook", { hold: true, output });
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+
+    const meanwhile = await (await log("POS-1")).json();
+    expect(meanwhile).toMatchObject({ machine: "macbook", state: "running", lines: [] });
+    expect(meanwhile.note).toContain("macbook");
+
+    releaseFakes(dir);
+    await runState("POS-1", "ended");
+
+    const body = await (await log("POS-1")).json();
+    expect(body.lines).toContain("ติดที่ test ของ POS");
+    expect(body.lines).toContain("bash · bun test");
+  }, 20_000);
+});

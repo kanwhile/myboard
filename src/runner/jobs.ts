@@ -1,10 +1,10 @@
 import type { Paths } from "../cli/paths.ts";
 import { connectedAgent } from "../cli/connect.ts";
 import { clip } from "../core/domain.ts";
-import { endedWithin, isAlive, launch, LaunchError, runOutcome, stopProcess, type Launched, type RunJob } from "../core/launcher.ts";
+import { endedWithin, isAlive, launch, LaunchError, logTail, runOutcome, stopProcess, type Launched, type RunJob } from "../core/launcher.ts";
 import { callBoard } from "./client.ts";
 import { readRunnerConfig, type RunnerConfig } from "./config.ts";
-import { isBranchName, isSessionId, type RunnerJob } from "../core/runner-protocol.ts";
+import { isBranchName, isSessionId, MAX_LOG_TAIL, type RunnerJob } from "../core/runner-protocol.ts";
 import { repoPaths } from "./repos.ts";
 import { recordsWithPendingRun, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
 
@@ -122,7 +122,7 @@ export async function handleJob(ctx: JobContext, raw: unknown): Promise<void> {
 
   const code = await Promise.race([run.exited, aborted(ctx.stopping)]);
   if (code === null) return; // the runner stops; the run goes on and its record stays pending
-  await reportEnd(ctx, config, job.ref, job.id, runOutcome(run.logPath, code));
+  await reportEnd(ctx, config, job.ref, job.id, run.logPath, runOutcome(run.logPath, code));
 }
 
 /** Double the wait between tries, up to 6x. */
@@ -171,14 +171,25 @@ async function sayStarted(
  * twice changes nothing on the board, so a runner that restarts in between
  * just says it again.
  */
-async function reportEnd(ctx: JobContext, config: RunnerConfig, ref: string, jobId: string, outcome: { failed: boolean; note: string }, known = false) {
+async function reportEnd(
+  ctx: JobContext,
+  config: RunnerConfig,
+  ref: string,
+  jobId: string,
+  logPath: string,
+  outcome: { failed: boolean; note: string },
+  known = false,
+) {
   if (!known) {
     outcome = { failed: outcome.failed, note: clip(outcome.note, 1000) };
     updatePending(ctx.paths, ref, jobId, { outcome });
     ctx.log(`${ref} จบการรัน${outcome.failed ? " (ไม่สำเร็จ)" : ""}`);
   }
   for (let wait = ctx.retryMs; !ctx.stopping.aborted; wait = backoff(ctx, wait)) {
-    const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/ended`, { body: outcome });
+    // The end of the log goes along: the board has no other way to show it.
+    const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/ended`, {
+      body: { ...outcome, log: logTail(logPath, MAX_LOG_TAIL) },
+    });
     // Only the board's own answer about this run ends it here: it has the end now, or (4xx) it
     // no longer has such a run to end — closed there already, e.g. its machine was removed and added again.
     if (reply.ok || reply.reason === "refused") {
@@ -211,7 +222,7 @@ async function resume(ctx: JobContext, config: RunnerConfig, record: RunRecord) 
   const jobId = pending.jobId;
   if (pending.outcome) {
     ctx.log(`${ref} จบไปแล้วแต่บอร์ดยังไม่รู้ — รายงานต่อ`);
-    return reportEnd(ctx, config, ref, jobId, pending.outcome, true);
+    return reportEnd(ctx, config, ref, jobId, pending.logPath, pending.outcome, true);
   }
   const proc = { pid: pending.pid, sessionId: record.last.sessionId };
 
@@ -226,7 +237,7 @@ async function resume(ctx: JobContext, config: RunnerConfig, record: RunRecord) 
     await Promise.race([Bun.sleep(ctx.pollMs), aborted(ctx.stopping)]);
     if (ctx.stopping.aborted) return; // it goes on; the next runner picks it up the same way
   }
-  await reportEnd(ctx, config, ref, jobId, runOutcome(pending.logPath, null));
+  await reportEnd(ctx, config, ref, jobId, pending.logPath, runOutcome(pending.logPath, null));
 }
 
 function aborted(signal: AbortSignal): Promise<null> {

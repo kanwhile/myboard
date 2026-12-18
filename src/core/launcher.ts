@@ -231,6 +231,54 @@ async function ignoreWorktrees(repo: string) {
   appendFileSync(file, `${before && !before.endsWith("\n") ? "\n" : ""}${WORKTREES}/\n`);
 }
 
+/**
+ * The last `maxBytes` of a run's log, cut at a line start; "" when there is no
+ * log (yet). What the board shows as the log and what a runner sends with its
+ * report that the run ended.
+ */
+export function logTail(path: string, maxBytes: number): string {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const size = fstatSync(fd).size;
+      const buffer = Buffer.alloc(Math.min(size, maxBytes));
+      readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+      const raw = buffer.toString("utf8");
+      return buffer.length < size ? raw.slice(raw.indexOf("\n") + 1) : raw;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * An `opencode run --format json` log as lines a person reads: what the Agent
+ * said, the tools it used (`bash · bun test`), errors, and any plain line.
+ * Step markers and other bookkeeping events are left out.
+ */
+export function readableLog(raw: string): string[] {
+  const lines: string[] = [];
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    let event: any;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      if (!line.startsWith("{")) lines.push(line.trim());
+      continue;
+    }
+    if (!event || typeof event !== "object") continue;
+    if (event.type === "text" && event.part?.text) lines.push(String(event.part.text).trim());
+    else if (event.type === "tool_use" && event.part?.tool) {
+      const title = event.part.state?.title;
+      lines.push(`${event.part.tool}${title ? ` · ${String(title)}` : ""}`);
+    } else if (event.type === "error") lines.push(`ผิดพลาด: ${String(event.error?.message ?? event.error?.type ?? "error")}`);
+  }
+  return lines;
+}
+
 /** Last error, last text from the Agent and last plain line of an `--format json` log. */
 function readLog(path: string): { error: string; text: string; tail: string } {
   const found = { error: "", text: "", tail: "" };

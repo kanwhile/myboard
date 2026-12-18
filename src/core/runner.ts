@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
-import { BoardError, prNeedsFix, type Ticket } from "./domain.ts";
-import { endedWithin, isAlive, launch, LaunchError, runOutcome, START_GRACE_MS, stopProcess, WATCH_POLL_MS, type Launched } from "./launcher.ts";
+import { BoardError, prNeedsFix, type Ticket, type TicketRun } from "./domain.ts";
+import { endedWithin, isAlive, launch, LaunchError, logTail, readableLog, runOutcome, START_GRACE_MS, stopProcess, WATCH_POLL_MS, type Launched } from "./launcher.ts";
 import { SERVER_MACHINE, type Machine, type RunPlacement, type RunTarget } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
-import { isBranchName, isSessionId, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
+import { isBranchName, isSessionId, MAX_LOG_TAIL, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
 
 /**
  * Board Core — "รัน" (ADR-0006, ADR-0007): start OpenCode on a Ticket.
@@ -37,6 +37,17 @@ export type RunOptions = {
 };
 
 export type Runner = ReturnType<typeof createRunner>;
+
+/** `GET /api/tickets/:ref/run/log`: the latest run's log as lines; `note` says why there are none. */
+export type RunLog = {
+  ref: string;
+  machine: string;
+  state: TicketRun["state"];
+  startedAt: string;
+  endedAt: string | null;
+  lines: string[];
+  note: string;
+};
 
 type LiveRun = RunRow & { ref: string; project: string };
 
@@ -483,6 +494,7 @@ export function createRunner(
     record(run.id, run.ref, {
       failed: input.failed === true,
       note: typeof input.note === "string" ? clip(input.note, 1000) : "",
+      ...(typeof input.log === "string" ? { log: input.log.slice(-MAX_LOG_TAIL) } : {}),
     });
   }
 
@@ -553,6 +565,29 @@ export function createRunner(
     return changes > 0;
   }
 
+  // --- the log of a run --------------------------------------------------------------
+
+  /**
+   * OpenCode's log of the Ticket's latest run, as lines to read. On the server
+   * it is the log file, live. Another เครื่อง keeps its log there and sends the
+   * end of it with its report that the run ended; until then `note` says so.
+   */
+  function runLog(ref: string): RunLog {
+    const card = board.getTicket(ref);
+    const row = latestRunRow(db, ticketId(card.ref));
+    if (!row || !card.run) throw new BoardError("not-found", `${card.ref} ยังไม่เคยรันจากบอร์ด — ยังไม่มี log`);
+    const { machine, state } = card.run;
+    let raw = "";
+    let note = "";
+    if (row.machine_id === null) raw = row.log_path ? logTail(row.log_path, MAX_LOG_TAIL) : "";
+    else if (row.log_tail !== null) raw = row.log_tail;
+    else if (row.ended_at === null) note = `log อยู่ที่เครื่อง ${machine} — บอร์ดได้ท้าย log เมื่อการรันจบ ระหว่างนี้เปิด session ที่เครื่องนั้นเพื่อดูสด`;
+    else note = `เครื่อง ${machine} ไม่ได้ส่ง log มากับรายงานว่าจบ — log อยู่ที่เครื่องนั้น`;
+    const lines = readableLog(raw);
+    if (!lines.length && !note) note = "ยังไม่มีอะไรใน log";
+    return { ref: card.ref, machine, state, startedAt: row.started_at, endedAt: row.ended_at, lines, note };
+  }
+
   // --- the owner stops a run ---------------------------------------------------------
 
   /**
@@ -603,7 +638,7 @@ export function createRunner(
     for (const entry of [...pending.values()]) callOff(entry, "บอร์ดกำลังปิด");
   }
 
-  return { start, where, halt, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
+  return { start, where, halt, runLog, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
 }
 
 function text(value: unknown, field: string, max: number): string {

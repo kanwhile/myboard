@@ -25,7 +25,8 @@ export const RUNNER_PROTOCOL = 4;
  *   POST /api/runner/jobs/next        long-poll → { job: RunnerJob | null, stop: string[] }; a hanging poll keeps the เครื่อง connected
  *   POST /api/runner/jobs/:id/started { sessionId, worktree, branch }   OpenCode is up
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
- *   POST /api/runner/jobs/:id/ended   { failed, note }                  the run is over (note ≤ 1000 chars)
+ *   POST /api/runner/jobs/:id/ended   { failed, note, log? }            the run is over (note ≤ 1000 chars;
+ *                                                                        log = the end of OpenCode's log, ≤ MAX_LOG_TAIL bytes, since protocol 4)
  *
  * A report is accepted only from the เครื่อง the job went to.
  *
@@ -84,6 +85,9 @@ export function isBranchName(value: unknown): value is string {
 export function isSessionId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 200 && /^ses_[A-Za-z0-9]+$/.test(value);
 }
+
+/** How much of the end of OpenCode's log a runner sends with `ended`, and the board keeps. */
+export const MAX_LOG_TAIL = 32 * 1024;
 
 /** How long the board holds a poll with no job. */
 export const POLL_HOLD_MS = 25_000;
