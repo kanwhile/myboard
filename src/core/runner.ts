@@ -501,8 +501,10 @@ export function createRunner(
       throw gone();
     }
     if (run.ended_at !== null) {
-      stopWhenBack.delete(jobId); // the runner has it now: nothing more to stop there
-      return; // said twice, or the board closed it first
+      // Said twice, or the board closed it first: the runner has it now, nothing more to stop there.
+      stopWhenBack.delete(jobId);
+      toldToStop.delete(jobId);
+      return;
     }
     // "ok" means the end is kept. While shutting down nothing is written any more:
     // say so, and the runner — which keeps the end until it is taken — says it again later.
@@ -526,7 +528,11 @@ export function createRunner(
     for (const entry of [...pending.values()]) {
       if (entry.machine.id === machine.id) callOff(entry, `เครื่อง ${machine.name} ถูกถอด — ยกเลิกการรัน ${entry.card.ref}`);
     }
-    for (const [job, id] of stopWhenBack) if (id === machine.id) stopWhenBack.delete(job);
+    for (const [job, id] of stopWhenBack) {
+      if (id !== machine.id) continue;
+      stopWhenBack.delete(job);
+      toldToStop.delete(job);
+    }
     for (const run of liveRuns()) {
       if (run.machine_id !== machine.id) continue;
       settle(run.id, run.ref, {
@@ -560,9 +566,13 @@ export function createRunner(
    * after the owner stopped it): the first end stays. Throws when it could not be kept.
    */
   function record(runId: number, ref: string, outcome: Outcome, why = "") {
-    const row = db.query("SELECT stop_requested_at FROM ticket_runs WHERE id = ?").get(runId) as { stop_requested_at: string | null } | null;
+    const row = db.query("SELECT stop_requested_at, job_id FROM ticket_runs WHERE id = ?").get(runId) as
+      | { stop_requested_at: string | null; job_id: string | null }
+      | null;
     const byOwner = outcome.stopped === true && row?.stop_requested_at != null;
     if (!finish(runId, byOwner ? { ...outcome, failed: false, note: STOPPED_NOTE } : outcome)) return;
+    // Its stop is no longer sent, unless its machine has yet to hear it.
+    if (row?.job_id && !stopWhenBack.has(row.job_id)) toldToStop.delete(row.job_id);
     const card = board.getTicket(ref);
     const unfinished = card.status === "in-progress" && !card.quotaStop;
     desk.recordActivity({

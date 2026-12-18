@@ -49,12 +49,17 @@ export function createPrSync(
   const timer = setInterval(() => void poll(), options.pollMs ?? 60_000);
   void poll();
 
-  /** `<ref>#<pr>` already read for the `ci` step, so the board's own write does not ask again. */
+  /**
+   * `<ref>#<pr>` already read for the `ci` step, so the board's own write does
+   * not ask again. A Ticket's key goes once it leaves the `ci` step, its PR is
+   * merged, it is no longer in progress or in review, or it is deleted.
+   */
   const readAtCiStep = new Set<string>();
   const unsubscribe = board.changes.subscribe((change) => {
-    if (change.type !== "ticket.updated" && change.type !== "pr.opened") return;
+    if (change.type !== "ticket.updated" && change.type !== "pr.opened" && change.type !== "ticket.deleted") return;
     const card = change.data as Ticket;
-    const key = card.step === "ci" && card.pr ? `${card.ref}#${card.pr.number}` : null;
+    const working = change.type !== "ticket.deleted" && (card.status === "in-progress" || card.status === "in-review");
+    const key = working && card.step === "ci" && card.pr && card.pr.state !== "MERGED" ? `${card.ref}#${card.pr.number}` : null;
     for (const k of readAtCiStep) if (k.startsWith(`${card.ref}#`) && k !== key) readAtCiStep.delete(k);
     if (!key || readAtCiStep.has(key)) return;
     readAtCiStep.add(key);
