@@ -67,6 +67,21 @@ const WHERE_KEYS = ["file", "variable", "line", "url", "place"];
 
 export type Inbox = ReturnType<typeof createInbox>;
 
+/** A todo Board Core files (for an Agent, or of its own). */
+type FiledInput = {
+  type: "decision" | "approve";
+  project: string;
+  ticket: string;
+  title: string;
+  detail: string;
+  source: string;
+  options?: RequestOption[];
+  where?: RequestWhere;
+  blocking?: boolean;
+  once?: boolean;
+  toast?: string;
+};
+
 export function createInbox(db: Database, board: Board, desk: AgentDesk, now: () => Date = () => new Date()) {
   function get(id: unknown): InboxRequest {
     const n = typeof id === "string" ? Number(id) : id;
@@ -231,22 +246,16 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
    * `source` says where it came from; `once` keeps one open todo per source + Ticket.
    * Input is built by Board Core, not taken from the Agent as is.
    */
-  function fileForAgent(
-    agentId: string,
-    input: {
-      type: "decision" | "approve";
-      project: string;
-      ticket: string;
-      title: string;
-      detail: string;
-      source: string;
-      options?: RequestOption[];
-      where?: RequestWhere;
-      blocking?: boolean;
-      once?: boolean;
-      toast?: string;
-    },
-  ): InboxRequest {
+  function fileForAgent(agentId: string, input: FiledInput): InboxRequest {
+    return file(agentId, input);
+  }
+
+  /** Board Core files a todo of its own, with no Agent behind it (e.g. ทดสอบบน staging after a merge). */
+  function fileForBoard(input: Omit<FiledInput, "blocking">): InboxRequest {
+    return file(null, input);
+  }
+
+  function file(agentId: string | null, input: FiledInput): InboxRequest {
     if (input.once) {
       const open = db
         .query("SELECT id FROM requests WHERE status = 'open' AND source = ? AND ticket_ref = ?")
@@ -263,7 +272,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
         where: input.where ?? {},
         options: input.options ?? [],
         checklist: [],
-        blocking: input.blocking === true,
+        blocking: agentId !== null && input.blocking === true,
         agentId,
         source: input.source,
       }),
@@ -274,8 +283,16 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       data: request,
       toast: input.toast ?? `${request.agent?.name ?? "Agent"} ขอให้ยืนยัน: ${request.title}`,
     });
-    if (request.blocking) desk.setWorkState(agentId, "waiting", `รอคุณ: ${request.title}`);
+    if (agentId !== null && request.blocking) desk.setWorkState(agentId, "waiting", `รอคุณ: ${request.title}`);
     return request;
+  }
+
+  /**
+   * Board Core closes a todo that no longer means anything (e.g. its Ticket moved on),
+   * with `answer` saying why. Listeners still hear about it.
+   */
+  function dismiss(id: number, answer: string): InboxRequest {
+    return close(requireOpen(id), answer).request;
   }
 
   /** Open todos filed for one Ticket (any source). */
@@ -364,6 +381,8 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     resolve,
     checkItem,
     fileForAgent,
+    fileForBoard,
+    dismiss,
     openForTicket,
     isBlocked,
     onResolved,

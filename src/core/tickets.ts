@@ -199,7 +199,7 @@ export function createTicketRules(
     const total = rows.reduce((sum, r) => sum + r.n, 0) - draft;
     return {
       total,
-      active: count("in-progress") + count("in-review") + count("unclear"),
+      active: count("in-progress") + count("in-review") + count("on-staging") + count("unclear"),
       queued: count("queued"),
       done,
       draft,

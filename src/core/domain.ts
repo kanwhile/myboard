@@ -43,7 +43,11 @@ export type Project = {
   tickets: TicketSummary;
 };
 
-export const TICKET_STATUSES = ["draft", "queued", "in-progress", "in-review", "unclear", "done"] as const;
+/**
+ * `on-staging` (ทดสอบบน staging): the PR is merged and the owner tries it on staging
+ * before the Ticket is done (ADR-0008). Only the owner moves a Ticket out of it.
+ */
+export const TICKET_STATUSES = ["draft", "queued", "in-progress", "in-review", "on-staging", "unclear", "done"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export const PRIORITIES = ["P1", "P2", "P3"] as const;
@@ -76,6 +80,7 @@ export type TicketPr = { number: number; state: PrState; url: string };
  * Write-back headings pick-task uses (stored without the leading `## `).
  * - `คำถาม` / `รอเจ้าของตัดสิน` → a decision todo; an in-progress Ticket goes unclear
  * - `หยุดเพราะโควตา` → quotaStop, shown in Attention and the คิว tab
+ * - `วิธีทดสอบบน staging` → the steps (ทำอะไร → ควรเห็นอะไร) the UAT todo shows; optional
  * The board writes back the owner's side under `คำตอบเจ้าของ` and `ขอแก้จากเจ้าของ`.
  */
 export const SECTION = {
@@ -84,6 +89,7 @@ export const SECTION = {
   quotaStop: "หยุดเพราะโควตา",
   answer: "คำตอบเจ้าของ",
   changes: "ขอแก้จากเจ้าของ",
+  uatSteps: "วิธีทดสอบบน staging",
 } as const;
 
 /** One write-back on a Ticket. `by` is the Agent's name or "owner". */
@@ -190,7 +196,7 @@ export type Ticket = {
 };
 
 /**
- * Buckets for display: ทำอยู่ = in-progress + in-review + unclear · รอทำ = queued ·
+ * Buckets for display: ทำอยู่ = in-progress + in-review + on-staging + unclear · รอทำ = queued ·
  * เสร็จ = done · Draft = draft. `total` and `progress` leave drafts out.
  */
 export type TicketSummary = {

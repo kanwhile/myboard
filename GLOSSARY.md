@@ -22,6 +22,10 @@ _Avoid_: status (ใช้กับ Ticket และ Agent)
 งานย่อยของระบบ มี `ref` = `<code>-<n>` ที่ไม่เปลี่ยนตลอดชีวิต
 _Avoid_: card (คำของ `trackers.md`; บนบอร์ดเรียก Ticket), task
 
+**ทดสอบบน staging (UAT)**:
+ขั้นหลัง PR merge ที่เจ้าของลองใช้ Ticket บน staging ของระบบ (สถานะ `on-staging`) แล้วกดผ่าน → done หรือขอแก้ → กลับไปกำลังทำ; done จึงแปลว่าผ่าน UAT ไม่ใช่แค่ merge — ระบบที่ไม่มีลิงก์ staging ข้ามขั้นนี้ (ADR-0008)
+_Avoid_: QA, deploy (บอร์ดไม่ตรวจ deploy — ถือว่า merge = ขึ้น staging)
+
 **ขั้นตอน pick-task (Pick step)**:
 ขั้นที่ `/pick-task` ทำ Ticket อยู่: worktree → TDD → แก้โค้ด → verify → เปิด PR → self-review → CI
 

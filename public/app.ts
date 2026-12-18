@@ -210,6 +210,7 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
   queued: "ต้องทำ",
   "in-progress": "กำลังทำ",
   "in-review": "รอรีวิว PR",
+  "on-staging": "ทดสอบบน staging",
   unclear: "รอคุณตัดสิน",
   done: "เสร็จ",
 };

@@ -22,14 +22,14 @@ const NEVER = 3_600_000;
 const github = (state: string) => writeFileSync(join(dir, "state"), state);
 const asked = () => (existsSync(join(dir, "asked")) ? readFileSync(join(dir, "asked"), "utf8") : "");
 
-async function inReview(state: string, opts: { pollMs?: number; repo?: string | null; url?: string } = {}) {
+async function inReview(state: string, opts: { pollMs?: number; repo?: string | null; url?: string; staging?: string } = {}) {
   dir = mkdtempSync(join(tmpdir(), "devboard-gh-"));
   github(state);
   const bin = join(dir, "gh");
   writeFileSync(bin, `#!/bin/sh\necho "$@" >> "${dir}/asked"\n[ -s "${dir}/state" ] || exit 1\ncat "${dir}/state"\n`);
   chmodSync(bin, 0o755);
   board = await startTestBoard({ github: { bin, pollMs: opts.pollMs ?? NEVER } });
-  await board.post("/api/projects", { code: "POS", name: "POS", links: opts.repo === null ? {} : { repo: opts.repo ?? "https://github.com/acme/pos" } });
+  await board.post("/api/projects", { code: "POS", name: "POS", links: { ...(opts.repo === null ? {} : { repo: opts.repo ?? "https://github.com/acme/pos" }), ...(opts.staging ? { staging: opts.staging } : {}) } });
   await board.post("/api/projects/POS/tickets", { title: "งาน" });
   const { token } = await connectAgent(board);
   await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-progress" });
@@ -167,5 +167,35 @@ describe("a PR of a repo that only another machine holds", () => {
     expect((await ticket()).status).toBe("done");
     const { activity } = await (await board.get("/api/activity?project=POS")).json();
     expect(activity.some((a: any) => a.text.includes("กับ GitHub ไม่ได้"))).toBe(true);
+  });
+});
+
+/** staging-uat 01 — a ระบบ with a staging link: a merge means "try it on staging", not done. */
+describe("a merged PR of a ระบบ with a staging link", () => {
+  const STAGING = "https://staging.pos.example";
+  const uat = async () => (await openTodos()).filter((r: any) => r.source === "uat");
+
+  test("merged on GitHub: the Ticket goes to on-staging and the owner gets one UAT todo", async () => {
+    await inReview("OPEN", { pollMs: 50, staging: STAGING });
+    await until(() => asked() !== "", "a look at GitHub");
+    github("MERGED");
+    await until(async () => (await ticket()).status === "on-staging", "the Ticket to reach staging");
+    expect((await ticket()).pr.state).toBe("MERGED");
+    await Bun.sleep(200); // more polls: still one todo
+    const todos = await openTodos();
+    expect(todos).toHaveLength(1);
+    expect(todos[0]).toMatchObject({ source: "uat", type: "approve", where: { url: STAGING }, title: "ทดสอบบน staging · POS-1 งาน" });
+  });
+
+  test("ticking the review todo after the merge does the same", async () => {
+    const todo = await inReview("MERGED", { staging: STAGING });
+    expect((await tick(todo.id)).status).toBe(200);
+    expect(await ticket()).toMatchObject({ status: "on-staging", pr: { state: "MERGED" } });
+    expect(await uat()).toHaveLength(1);
+  });
+
+  test("the review todo says a pass goes to ทดสอบบน staging", async () => {
+    const todo = await inReview("OPEN", { staging: STAGING });
+    expect(todo.detail).toContain("ผ่าน = merge ใน GitHub แล้วบอร์ดย้าย POS-1 ไปทดสอบบน staging (ระบบที่ไม่มี staging ปิดเป็น done)");
   });
 });
