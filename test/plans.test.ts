@@ -414,12 +414,14 @@ describe("รอบที่ (round)", () => {
     await board.post(`/api/plans/${waiting.id}/send-back`, { comment: "แก้" });
 
     // Turn the file back into the schema before the round column, as an older board left it.
+    // Undo every later migration too, or the board would run it again on a column it has.
     await board.restart({
       down: async () => {
         const db = new Database(board.dbPath);
         const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
+        db.run("ALTER TABLE tickets DROP COLUMN pr_ci");
         db.run("ALTER TABLE plans DROP COLUMN round");
-        db.run(`PRAGMA user_version = ${user_version - 1}`);
+        db.run(`PRAGMA user_version = ${user_version - 2}`);
         db.close();
       },
     });
