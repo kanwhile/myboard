@@ -119,7 +119,7 @@ function renderKanban(p: Project, tickets: Ticket[], agents: Agent[], openRef: s
         return `
           <section class="lane" data-drop-status="${col.status}" aria-label="${col.label}">
             <h3>${col.label} <span class="lane-count">${list.length + (col.status === "queued" ? drafts.length : 0)}</span></h3>
-            <div class="lane-list">
+            <div class="lane-list" data-ticket-list>
               ${shown.map(card).join("")}
               ${col.status === "queued" ? drafts.map((t) => `<div class="draft-item">${card(t)}${draftApproveButton(t)}</div>`).join("") : ""}
               ${more > 0 ? `<wa-button size="s" appearance="plain" class="lane-more" data-show-done>+ อีก ${more} ใบ</wa-button>` : ""}
