@@ -381,7 +381,7 @@ export async function rawMachine(board: TestBoard, name: string) {
 export function faultyBoard(board: TestBoard) {
   type Fault = "503" | "lose-reply";
   let rule: ((path: string) => Fault | null) | null = null;
-  const hits: { path: string; fault: Fault | null }[] = [];
+  const hits: { path: string; fault: Fault | null; body: string }[] = [];
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -389,7 +389,8 @@ export function faultyBoard(board: TestBoard) {
     async fetch(req) {
       const url = new URL(req.url);
       const fault = rule?.(url.pathname) ?? null;
-      hits.push({ path: url.pathname, fault });
+      const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+      hits.push({ path: url.pathname, fault, body: body ? new TextDecoder().decode(body) : "" });
       const broken = (status: number) => Response.json({ error: { kind: "internal", message: "link down" } }, { status });
       if (fault === "503") return broken(503);
       const headers = new Headers(req.headers);
@@ -399,7 +400,7 @@ export function faultyBoard(board: TestBoard) {
         res = await fetch(board.url + url.pathname + url.search, {
           method: req.method,
           headers,
-          body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(),
+          body,
           signal: req.signal,
         });
       } catch {
@@ -420,6 +421,8 @@ export function faultyBoard(board: TestBoard) {
     },
     /** Requests that matched the rule so far. */
     faults: () => hits.filter((h) => h.fault !== null),
+    /** The bodies of every request whose path matches, as sent by the machine. */
+    sent: (match: RegExp) => hits.filter((h) => match.test(h.path)).map((h) => h.body),
     stop: () => server.stop(true),
   };
 }

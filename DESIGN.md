@@ -1,426 +1,165 @@
-# Notion — Style Reference
-> warm paper notebook under afternoon sun
+# Daily Brief — Style Reference
 
-**Theme:** light
+> warm paper, bigger type, and colour that says what kind of thing you are looking at
 
-Source measurements are normalized; roles and recommendations are interpreted. Font summary lists are independent, not paired by position. HTML examples are reconstructions, not source components.
+**Themes:** light and warm dark (`.wa-dark` on `<html>`, toggled by the header button)
+**Mockup:** `.scratch/redesign/c-daily-brief.html` (every page, sub-tab, dialog, the Ticket drawer, and dark mode)
+**Where the tokens live:** `public/theme.css`. Shared helpers live in `public/kit.ts` (ADR-0004).
 
-Notion reads like a well-loved paper notebook under afternoon light: a warm off-white canvas (#f6f5f4) that feels tactile rather than clinical, generous sans typography that gives editorial weight to product copy, and color used as sparse punctuation — peachy pills highlight verbs, a single blue anchors the primary action, and a rotating cast of accent hues (coral, amber, sky, midnight) paints the feature card backgrounds like sticky notes. Cards sit on the canvas with 1px hairline borders and 12px corners — no shadows, no chrome — like ruled sections in a Moleskine. Motion is playful and springy, with 200ms ease transitions and bouncy character-mark animations that make the interface feel alive without ever being decorative.
+The board reads like a morning brief on warm paper. Each page opens with a sentence that says what matters, and the important words in it sit on bands of colour. Cards are paper on a warm canvas, separated by hairlines, not shadows. Colour is never decoration: coral, sun, mint, lilac, and sky each mean one thing, on every page. One blue marks the primary action. Ink-dark buttons mark the one strong action in the header.
 
-## Tokens — Colors
+## Colours
 
-| Name | Value | Token | Role |
-|------|-------|-------|------|
-| Notion Blue | `#0075de` | `--color-notion-blue` | Primary CTA fill, active nav accent, filled action buttons — the single chromatic commitment in a near-monochrome system, saturated enough to read as a switch |
-| Paper Warmth | `#f6f5f4` | `--color-paper-warmth` | Page canvas, hero background, section backgrounds — warm off-white gives the system its tactile analog feel |
-| Pure White | `#ffffff` | `--color-pure-white` | Card surfaces, elevated panels, logo-wall background, contrast text on dark cards |
-| Ink Black | `#000000` | `--color-ink-black` | Primary text, nav links, headings — deployed at varying alpha (100%, 95%, 90%, 60%, 40%, 20%) to build hierarchy without adding new colors |
-| Charcoal | `#111111` | `--color-charcoal` | Dark text variant for specific UI moments where pure black would feel too harsh |
-| Stone | `#757575` | `--color-stone` | Secondary nav text, muted helper text, deactivated button labels — the 60% alpha of ink |
-| Graphite | `#615d59` | `--color-graphite` | Body text with warm cast — the brown-tinted gray that harmonizes with the warm canvas |
-| Slate | `#696969` | `--color-slate` | Card body text, secondary content within cards — slightly lighter than Stone |
-| Sky Tint | `#e6f3fe` | `--color-sky-tint` | Ghost CTA background, soft blue wash for secondary actions, tinted hover states |
-| Marigold | `#ffb110` | `--color-marigold` | Hero pill highlights, Agent feature card background, warm accent for callouts — the first color the eye finds |
-| Coral | `#f64932` | `--color-coral` | Decorative card backgrounds, hero pill alternates, warm-to-hot accent in the rotating cast |
-| Saffron | `#e89d01` | `--color-saffron` | Body-section accent panels, secondary warm yellow for background washes |
-| Vermillion | `#e32d14` | `--color-vermillion` | Deep coral for saturated body-section backgrounds, signal-warm accent |
-| Mocha | `#b18164` | `--color-mocha` | Warm brown accent for body-section panels — the earthy member of the accent cast |
-| Signal Blue | `#097fe8` | `--color-signal-blue` | Decorative card backgrounds, hero decorative highlights, secondary blue for visual variety |
-| Sky Wash | `#62aef0` | `--color-sky-wash` | Lightest blue in the cast — decorative backgrounds, heading accent highlights, airy washes |
-| Midnight Ink | `#02093a` | `--color-midnight-ink` | Violet wash for highlight backgrounds, decorative bands, and soft emphasis behind content. |
+Light values come first and dark values second. Both themes define the same token names, and everything else in `theme.css` (kit tokens and the older `app.css` tokens) derives from these.
 
-## Tokens — Typography
+### Paper and ink
 
-### NotionInter — Primary sans-serif — geometric humanist with slight quirks, deployed at 400 for body, 500 for nav/UI, 600-700 for display headings. The type-scale uses aggressive negative letter-spacing at large sizes (-4.6px at 96px, -2px at 72px) that tightens the headline to feel confident and compact rather than airy. · `--font-notioninter`
-- **Substitute:** Inter
-- **Weights:** 400, 500, 600, 700
-- **Sizes:** 12px, 14px, 16px, 20px, 22px, 24px, 40px, 42px, 48px, 54px, 72px, 96px
-- **Line height:** 0.83, 1.00, 1.04, 1.14, 1.21, 1.27, 1.33, 1.40, 1.43, 1.50
-- **Letter spacing:** -0.048em at 96px, -0.036em at 42px, -0.035em at 54px, -0.028em at 72px, -0.011em at 22px, +0.01em at 12px, normal at body sizes
-- **OpenType features:** `"lnum", "locl" 0`
-- **Role:** Primary sans-serif — geometric humanist with slight quirks, deployed at 400 for body, 500 for nav/UI, 600-700 for display headings. The type-scale uses aggressive negative letter-spacing at large sizes (-4.6px at 96px, -2px at 72px) that tightens the headline to feel confident and compact rather than airy.
+| Token | Light | Dark | Role |
+|---|---|---|---|
+| `--canvas` | `#f4f1ec` | `#191714` | Page background, answer areas, inputs on paper |
+| `--paper` | `#fffdf9` | `#221f1b` | Cards, dialogs, the drawer, the lit menu item |
+| `--sunk` | `#efeae2` | `#2a2622` | Menu track, Pipeline columns, quiet pills, progress tracks |
+| `--line` | `#e7e1d7` | `#35302a` | Card borders, dividers |
+| `--line-2` | `#efeae2` | `#2d2924` | Row separators inside a card |
+| `--ink` | `#1f1b16` | `#f1ebe2` | Primary text, ink buttons |
+| `--ink-2` | `#6b6258` | `#b3a99c` | Secondary text, serif ledes |
+| `--ink-3` | `#a39a8e` | `#7d7468` | Captions, eyebrows, timestamps, placeholders |
+| `--on-ink` | `#fffdf9` | `#191714` | Text on an ink fill |
 
-### Lyon Text — Editorial serif reserved for specific body-text moments and section intros — used sparingly (4 instances) to give voice a literary weight, like a pull-quote in a magazine layout. Functions as a system accent, not a parallel hierarchy. · `--font-lyon-text`
-- **Substitute:** Source Serif Pro
-- **Weights:** 400
-- **Sizes:** 18px, 32px
-- **Line height:** 1.25, 1.56
-- **Role:** Editorial serif reserved for specific body-text moments and section intros — used sparingly (4 instances) to give voice a literary weight, like a pull-quote in a magazine layout. Functions as a system accent, not a parallel hierarchy.
+### Primary
 
-### Type Scale
+| Token | Light | Dark | Role |
+|---|---|---|---|
+| `--blue` | `#2f6fde` | `#6c9cff` | The one primary action per area (`variant="brand"`), links, focus ring |
+| `--blue-soft` | `#e4edfc` | `#22304a` | Soft blue fill (quiet brand buttons, brand pills) |
 
-| Role | Family | Weight | Size | Line Height | Letter Spacing | Token |
-|------|--------|--------|------|-------------|----------------|-------|
-| caption | — | — | 12px | 1.33 | 0.12px | `--text-caption` |
-| body-sm | — | — | 14px | 1.43 | — | `--text-body-sm` |
-| body | — | — | 16px | 1.5 | — | `--text-body` |
-| subheading | — | — | 20px | 1 | — | `--text-subheading` |
-| heading-sm | — | — | 22px | 1.27 | -0.242px | `--text-heading-sm` |
-| heading | — | — | 40px | 1.5 | — | `--text-heading` |
-| heading-lg | — | — | 48px | 1.5 | — | `--text-heading-lg` |
-| display-sm | — | — | 54px | 1.04 | -1.89px | `--text-display-sm` |
-| display | — | — | 72px | 1.21 | -2.016px | `--text-display` |
-| display-lg | — | — | 96px | 1.04 | -4.608px | `--text-display-lg` |
+### Accents
 
-## Tokens — Spacing & Shapes
+Each accent has a loud fill, a soft fill, and an ink for text on the soft fill.
 
-**Base unit:** 4px
+| Accent | Loud | Soft | Ink | Dark loud · soft · ink |
+|---|---|---|---|---|
+| coral | `#ff7a59` | `#ffe6de` | `#b8431f` | `#f2795b` · `#3d2620` · `#ff9d82` |
+| sun | `#ffc94d` | `#fff3d1` | `#8a5a00` | `#f2bb3f` · `#3a3020` · `#f2c866` |
+| mint | `#43b38a` | `#ddf3ea` | `#1f7a57` | `#4fc49a` · `#1f3a30` · `#7fdcb8` |
+| lilac | `#8f7cf0` | `#ebe7fd` | `#5a46c9` | `#a493ff` · `#2d2944` · `#c2b6ff` |
+| sky | `#5b9be0` | `#e1eefb` | `#2a5f9e` | `#6aa8ea` · `#1f2e40` · `#8cbcf0` |
 
-**Density:** comfortable
+Tokens follow the pattern `--coral`, `--coral-soft`, and `--coral-ink`. Text on a loud accent fill (a coral card, the sun band of a ระบบ page) uses `--on-accent` (`#1f1b16`) in both themes.
 
-### Spacing Scale
+### What each colour means
 
-| Name | Value | Token |
-|------|-------|-------|
-| 4 | 4px | `--spacing-4` |
-| 8 | 8px | `--spacing-8` |
-| 12 | 12px | `--spacing-12` |
-| 16 | 16px | `--spacing-16` |
-| 20 | 20px | `--spacing-20` |
-| 24 | 24px | `--spacing-24` |
-| 28 | 28px | `--spacing-28` |
-| 32 | 32px | `--spacing-32` |
-| 36 | 36px | `--spacing-36` |
-| 64 | 64px | `--spacing-64` |
-| 80 | 80px | `--spacing-80` |
+The meaning is a rule. Use the same colour for the same meaning everywhere, and never use an accent only because it looks nice.
 
-### Border Radius
+| Colour | Means | Examples |
+|---|---|---|
+| coral | An Agent waits on you, or something is blocked | The รอคุณ count, a blocking todo card, Blocked health, a Blocker line, a stopped step |
+| sun | At risk, the current step, the ระบบ named in a heading, or an idea | At Risk health, the current pick-task step, the ระบบ band, idea notes |
+| mint | On track, done, working, or a lesson | On Track health, done steps, an Agent at work, the live dot, lesson notes |
+| lilac | A plan, a draft, or a decision | Plans to review, draft Tickets, decision notes |
+| sky | A login or a reference | Login todos, reference notes |
+| blue | The primary action | "รัน", "อนุมัติทั้งหมดเข้าคิว", links |
+| ink | The strongest action in the header, or a command box | "ระบบใหม่", the `/run-task-queue` box |
 
-| Element | Value |
-|---------|-------|
-| cards | 12px |
-| pills | 9999px |
-| small | 4px |
-| buttons | 8px |
+The kit variants carry the same meaning: `success` is mint, `warning` is sun, `danger` is coral, `brand` is blue, and `neutral` is ink on sunk paper. `pill()` adds `draft` (lilac), `sky`, and `ink`. To pick a pill by meaning instead of by tone, use `meaningPill("waiting", …)` from `kit.ts`. The maps live in `public/meaning.ts`: `MEANING` for every meaning, `NOTE_KIND_MEANING` for note kinds, `HEALTH_MEANING` with `healthHue()` for สุขภาพงาน, and `CI_MEANING` for the CI of a PR (pass mint, fail coral, pending sun, none plain). Use them instead of a ternary of your own.
 
-### Layout
+## Typography
 
-- **Page max-width:** 1440px
-- **Section gap:** 80px
-- **Card padding:** 24px
-- **Element gap:** 8px
+| Family | Token | Use |
+|---|---|---|
+| Sans: Inter + IBM Plex Sans Thai (bundled in `public/fonts`) | `--font-sans` | All UI: menus, labels, titles, buttons |
+| Serif: system stack `"Iowan Old Style", "Source Serif Pro", Charter, Georgia`, then IBM Plex Sans Thai for Thai | `--font-serif` | Reading text: the lede under a heading, Next Focus, Ticket details, note bodies, plan descriptions |
+| Mono: `ui-monospace, "SF Mono", Menlo` | `--font-mono` | Refs, codes, branches, commands |
+
+The serif is a system font stack. Do not bundle a new font, and never load one from a CDN (ADR-0002). Thai text has no system serif here, so it falls back to IBM Plex Sans Thai.
+
+| Role | Size | Weight | Notes |
+|---|---|---|---|
+| Page title (brief) | 42px | 600 | Line height 1.22, letter spacing -0.03em |
+| Page title (list pages) | 32px | 600 | `pageHead({ size: "m" })` |
+| Lede | 18px | 400 serif | `--ink-2`, max width 700px |
+| Section heading | 21px | 600 | Letter spacing -0.015em |
+| Card title | 17–20px | 600 | |
+| Body | 14px | 400 | Line height 1.55 |
+| Eyebrow | 12.5px | 400 | Upper case, letter spacing 0.05em, `--ink-3` |
+| Caption | 12px | 400 | |
+
+## Sentence heading
+
+Every page starts with the same three lines. `pageHead()` in `kit.ts` draws them:
+
+1. **Eyebrow**: a small upper-case line with the page name, a count, or the date.
+2. **Title**: one sentence built from live data. Wrap the important words with `hl(hue, text)` to put them on a pill-shaped band: coral for what waits on you, mint for what Agents are doing, and sun for a ระบบ name.
+3. **Lede**: one serif sentence that says what to do first.
+
+```ts
+pageHead({
+	eyebrow: "พฤหัสบดี 17 ธันวาคม",
+	title: `มี ${hl("coral", "3 เรื่อง")} รอคุณ ส่วน Agent กำลัง ${hl("mint", "ทำ 2 Ticket")}`,
+	lede: "Claude Code หยุดรอ token อยู่ 12 นาที เคลียร์เรื่องนี้ก่อน",
+});
+```
+
+When there is nothing to report, the sentence says so ("ไม่มีอะไรรอคุณ — Agent ทำงานต่อได้หมด"). Never leave a heading empty, and never make one up.
+
+## Shapes
+
+| Shape | Radius | Token |
+|---|---|---|
+| Pills: buttons, tags, menu items, sub-tabs, highlight bands, counts | 9999px | `--radius-pills` |
+| Inputs and inner boxes (Next Focus, command boxes) | 10px | `--radius-inputs` |
+| Cards | 16px | `--radius-cards` |
+| Feature cards (todo cards, the ระบบ band, Agent cards) | 18–22px | `--radius-feature` (20px) |
+| Dialogs | 22px | `--radius-dialog` |
+| Small marks (kbd, code chips) | 6px | `--radius-small` |
+
+The old rule "no radius above 12px" no longer applies.
+
+## Shadows
+
+Use a shadow only on things that float above the page: the drawer, dialogs, toasts, and a selected card (`--shadow-float`, `--shadow-modal`). Regular cards sit on the canvas with a 1px `--line` border. The header does not use a shadow. It is see-through (`--canvas` at 86%) with a 12px backdrop blur and a hairline under it.
+
+## Icons, not emoji
+
+- Do not use emoji or emoji-like text symbols (📝, 🔑, ✅, ▶, ↗, ↩) as icons or decoration anywhere in the UI. That covers buttons, labels, pills, toasts, placeholders, and activity lines.
+- Use `<wa-icon name="…">` with an icon registered in `public/kit.ts`. The icons are inline SVG data URIs, so nothing leaves the machine. To add one, add its SVG path to `ICONS`.
+- Where an icon cannot render, use plain text.
+- Emoji inside content that a person or an Agent wrote is left as is.
+- `test/page.test.ts` fails if the bundle has an Extended_Pictographic character that the kit does not ship.
 
 ## Components
 
-### Primary CTA Button
-**Role:** Filled blue action button for the main conversion goal
+Web Awesome is the UI kit (ADR-0004). Use it for buttons, inputs, selects, dialogs, the drawer, toasts, badges, tab groups, and progress. Restyle it through tokens and `::part`. Write your own CSS only for layout and for what the kit lacks.
 
-Background #0075de, text #ffffff at 14px NotionInter weight 500, border-radius 8px, padding 6px 15px. The only chromatic filled button in the system — every other action defers to ghost or text styles.
-
-### Ghost CTA Button
-**Role:** Secondary action with a subtle blue tint
-
-Background #e6f3fe (sky tint), text #0075de at 14px weight 500, border-radius 8px, padding 6px 15px. Pairs beside the primary CTA as the lower-commitment alternative.
-
-### Ghost Text Button
-**Role:** Minimal action button with no fill or border
-
-Background transparent, text #000000 at 95% alpha, border-radius 8px, padding 6px 15px. The default for tertiary actions in the hero and feature cards.
-
-### Outlined Text Button
-**Role:** Bordered button with no fill for mid-priority actions
-
-Background transparent, text #000000 at 90% alpha, 1px border at same color, border-radius 4px, padding 5px 10px. Used for compact inline actions like view-all links.
-
-### Muted Nav Link
-**Role:** Low-emphasis navigation item
-
-Background transparent, text #000000 at 54% alpha, border-radius 8px, padding 12px 16px. The default nav-item state — text darkens to full alpha on hover, never gets an underline.
-
-### Pill Tag
-**Role:** Category label or status indicator
-
-Background colored fill (varies), text #000000 or #ffffff, border-radius 9999px, padding 4px 12px. Used for status labels like 'In progress', 'To do', 'Complete' in product mockups.
-
-### White Feature Card
-**Role:** Standard content card on warm canvas
-
-Background #ffffff, border-radius 12px, padding 24px, 1px solid border at rgba(0,0,0,0.08), no shadow. The default card — sits on the warm canvas like a sticky note.
-
-### Accent Feature Card
-**Role:** Full-bleed colored card for feature blocks
-
-Background one of the accent hues (#ffb110, #f64932, #62aef0, #e6f3fe, etc.), border-radius 12px, padding 24px, no border. Functions as a colored panel that paints the canvas — text inside uses #000000 or #ffffff depending on contrast.
-
-### Dark Feature Card
-**Role:** Inverted card for dark-on-light contrast moments
-
-Background #02093a (midnight), text #ffffff, border-radius 12px, padding 24px. The system uses this sparingly as a 'dark mode island' on the light page — not as a full dark theme.
-
-### Hero Highlight Pill
-**Role:** Colored pill placed behind a verb in hero copy
-
-Background accent color (peach #f6d5b8, yellow #ffb110, or coral #f64932), text #000000, border-radius 9999px, padding 8px 24px. The signature typographic device — wraps a single word in a sentence to draw the eye and give it weight.
-
-### Avatar Character Mark
-**Role:** Decorative illustrated character in a circle
-
-40-48px circle with 2px colored border (blue, red, yellow), flat illustration inside, white background. Used in hero arrangements and scattered as decorative marks with squiggle/sparkle companions.
-
-### Kanban Task Card
-**Role:** Product UI task item in the embedded product mockup
-
-Background #ffffff, border-radius 8px, padding 8px 12px, 1px border at rgba(0,0,0,0.08), small status text, no emoji. Replicates the real Notion task card aesthetic inside the marketing screenshot.
-
-### Section Header
-**Role:** Large heading that opens a new content section
-
-NotionInter weight 500-700, 48-54px, line-height 1.04-1.5, letter-spacing -1.89 to -2.016px. Color #000000. Followed by an optional Lyon Text subhead at 18px for editorial voice.
-
-### Logo Wall Item
-**Role:** Greyscale partner/client logo
-
-SVG logo at native proportions, color desaturated to near-black (#000000 at 60% alpha), no individual borders or backgrounds. Centered grid layout with generous spacing — logos are treated as typography, not imagery.
-
-## Do's and Don'ts
-
-### Do
-- Use #f6f5f4 as the page canvas and #ffffff for card surfaces — never invert this hierarchy by putting a warm card on a white page
-- Reserve #0075de for the single primary action per screen; all secondary actions should use ghost (#e6f3fe bg) or text styles
-- Apply negative letter-spacing to all display sizes: -4.6px at 96px, -2px at 72px, -1.9px at 54px — body text stays at normal tracking
-- Use 1px solid borders at rgba(0,0,0,0.08) instead of shadows to separate cards from the canvas
-- Use 12px border-radius for cards and 8px for buttons; reserve 9999px for pills and hero highlight pills only
-- Paint feature-block backgrounds with accent hues (#ffb110, #f64932, #62aef0, #02093a) rather than adding borders or shadows to create visual variety
-- Keep motion at 200ms with ease timing for hovers and transitions; reserve spring/bounce animations for character marks and hero elements
-
-### Don't
-- Do not use pure #ffffff as the page background — the warm #f6f5f4 canvas is the system's signature warmth
-- Do not add shadows to content cards — the system uses hairline borders only, shadows appear only on the product UI mockup and nav bar
-- Do not use multiple chromatic button colors in the same view — #0075de is the only filled button; color variety belongs in card backgrounds
-- Do not use #000000 at 100% for all text — build hierarchy through alpha (100%, 95%, 60%, 40%) on the same color
-- Do not use Lyon Text for UI labels or navigation — it is reserved for editorial body copy moments at 18px
-- Do not apply border-radius larger than 12px to rectangular content — pills (9999px) and cards (12px) are the two shapes
-- Do not use emoji or emoji-like text symbols (📝, 🙋, ✅, ⛽, ▶, ✓) as icons or decoration anywhere in the UI — buttons, labels, pills, toasts, placeholders, activity lines. Use `<wa-icon>` with an icon registered in `public/kit.ts`, or plain text where an icon cannot render; emoji inside user- or Agent-written content is left as is
-- Do not use gradients — the system is strictly flat fills; visual depth comes from the warm-to-white surface contrast and accent card backgrounds
-
-## Surfaces
-
-| Level | Name | Value | Purpose |
-|-------|------|-------|---------|
-| 0 | Page Canvas | `#f6f5f4` | Warm off-white base for the entire page — the analog-paper feel starts here |
-| 1 | Card Surface | `#ffffff` | White cards on warm canvas — pure white is reserved for surfaces that need to read as 'on top of the page' |
-| 2 | Accent Card Surface | `#ffb110` | Colored card backgrounds (yellow, coral, blue, midnight) — feature blocks paint the canvas with single-hue fills |
-| 3 | Dark Card Surface | `#02093a` | Deep navy panels for dark-mode-style feature blocks — inverting the surface stack with white text on midnight |
-
-## Elevation
-
-- **Nav (sticky):** `0px 0.7px 1.462px 0px rgb(0% 0% 0%/0.015), 0px 3px 9px 0px rgb(0% 0% 0%/0.03)`
-- **Product UI Mockup:** `0px 4px 12px rgba(0, 0, 0, 0.1)`
-
-## Imagery
-
-Illustration-first, photography-free. The visual language is built from flat illustrated character marks (round faces in 2px colored circles), abstract decorative elements (hand-drawn squiggles, sparkles, arrows, flower shapes), and product UI mockups. Character marks appear in the hero as a horizontal row of 7 avatars and scatter across the page as playful punctuation. Product screenshots are the only 'real' visuals — they show the actual Notion interface (kanban boards, document views, AI agent panels) with full chrome and real data. The product mockup in the hero is large, centered, and casts a single drop-shadow to separate it from the canvas. There are no lifestyle photos, no stock imagery, no abstract 3D renders.
+| Piece | Where | Notes |
+|---|---|---|
+| Header | `public/index.html`, `app.css` `.topbar` | Brand, the seven-item menu, the live status, the theme toggle, จดโน้ต (N), and ระบบใหม่ (ink button). Sticky, see-through, and blurred. |
+| Menu and sub-tabs | `public/nav.ts`, `app.css` `.menu-seg`, `.subnav` | Kit tab groups restyled as a segmented pill and as pill sub-tabs. |
+| Status pill | `pill()`, `meaningPill()` | Soft fill with its ink, 12px, no border. |
+| Count | `countBadge()` | `<wa-badge>`, a live region. The รอคุณ count is loud coral, and the others are quiet. |
+| Sentence heading | `pageHead()`, `hl()` | See "Sentence heading". |
+| pick-task steps | `stepBar()` | Seven segments: done is mint, current is sun, stopped is coral. Use `{ compact: true }` on Agent cards. |
+| Avatar | `avatar()` | Initials on the kind's colour. Text is dark in both themes. |
+| Ink button | `<wa-button class="ink">` | One per area, at most. |
 
 ## Layout
 
-Centered, max-width contained at ~1440px. The hero is a centered stack: character-mark row → large two-line headline with an embedded colored pill → subhead → two-button CTA row → large product UI mockup. Below the hero, sections alternate between white-card grids and full-bleed colored accent panels. The logo wall is a centered single-row grid of greyscale partner logos. Feature blocks use a 2-column layout (text left, colored panel right) that alternates left-right between sections. The 'Ask your on-demand assistants' section uses a 2×2 card grid where the top card is full-width and the bottom row splits into two equal columns. Section gaps are generous (~80px) creating a calm vertical rhythm. Navigation is a fixed top bar at 64px height with centered nav items and right-aligned action buttons.
+- The content is at most 1440px wide with 24px gutters (`.container`).
+- Three-column grids drop to two columns at about 1100px. The header stays on one line at 1100px: the brand name and the จดโน้ต label hide first.
+- Below about 900px, the menu wraps to its own row. Narrower screens are out of scope.
+- Space between page sections is 28–36px, and the gap inside a card is 10–16px.
 
-## Agent Prompt Guide
+## Motion
 
-## Quick Color Reference
-- text: #000000 (build hierarchy through alpha: 100% / 95% / 60% / 40%)
-- background: #f6f5f4 (warm off-white canvas)
-- card surface: #ffffff
-- border: rgba(0, 0, 0, 0.08)
-- primary action: #0075de (filled action)
-- accent: #ffb110, #f64932, #62aef0, #02093a (rotate through these for card backgrounds)
+Hover and state changes take 200ms with ease timing. Cards may lift 2px on hover. Larger motion (a sheet flying off the รอคุณ pile, the drawer sliding in) uses `cubic-bezier(.2, .8, .2, 1)` at about 300–450ms.
 
-## Example Component Prompts
+## Do and don't
 
-1. **Hero headline with highlight pill**: Render a centered hero on #f6f5f4. Headline: 'Where teams and agents Create together.' at 72px NotionInter weight 500, #000000, line-height 1.21, letter-spacing -2.016px. Wrap the word 'Create' in a pill: background #f6d5b8, text #000000, border-radius 9999px, padding 8px 24px, inline within the sentence. Subhead below at 18px Lyon Text weight 400, #615d59, line-height 1.56.
-
-2. **White feature card**: Create a card on the warm canvas. Background #ffffff, border-radius 12px, padding 24px, 1px solid border rgba(0,0,0,0.08). No shadow. Title at 22px NotionInter weight 700, #000000, letter-spacing -0.242px. Body at 16px weight 400, #615d59, line-height 1.5.
-
-3. **Accent feature block**: Create a full-bleed colored panel. Background #ffb110, border-radius 12px, padding 24px. Title at 40px NotionInter weight 400, #000000, line-height 1.5. A product UI screenshot sits inside with a drop-shadow at 0px 4px 12px rgba(0,0,0,0.1) to create depth against the colored background.
-
-4. Create a Primary Action Button: #0075de background, #ffffff text, 9999px radius, compact pill padding. Use this filled treatment for the main CTA.
-
-5. **Kanban task card (product mockup)**: Create a task card inside a product screenshot. Background #ffffff, border-radius 8px, padding 8px 12px, 1px solid border rgba(0,0,0,0.08). Task text at 14px NotionInter weight 500, #000000. Optional status pill above: background colored fill, text #ffffff, border-radius 9999px, padding 2px 8px, font 12px.
-
-## Decorative Marks System
-
-Character marks (round illustrated faces in 2px colored circles) and abstract decorative elements (squiggles, sparkles, arrows, flower shapes) are deployed as visual punctuation, not as illustrations with content. They cluster around hero copy, scatter near feature cards, and animate on scroll. Colors for the circle borders rotate through the accent palette: #097fe8 (blue), #f64932 (coral), #ffb110 (yellow), #62aef0 (sky). The marks are 40-48px circles with flat color illustrations inside, always on white fills. They never carry information or link to content — they exist purely to make the interface feel alive and handcrafted.
-
-## Similar Brands
-
-- **Linear** — Same monochrome-light approach with a single accent color, hairline-border cards, generous display typography with negative tracking, and zero shadows on content surfaces
-- **Stripe** — Same editorial use of serif+sans pairing, large display headlines with tight letter-spacing, and color reserved for functional emphasis rather than decoration
-- **Figma** — Same playful illustrated character marks as decorative punctuation, warm light canvas, and rotating accent hues for section variety
-- **Craft Docs** — Same paper-warm aesthetic with off-white canvas, restrained color palette, and a focus on the document-as-surface metaphor
-
-## Quick Start
-
-### CSS Custom Properties
-
-```css
-:root {
-  /* Colors */
-  --color-notion-blue: #0075de;
-  --color-paper-warmth: #f6f5f4;
-  --color-pure-white: #ffffff;
-  --color-ink-black: #000000;
-  --color-charcoal: #111111;
-  --color-stone: #757575;
-  --color-graphite: #615d59;
-  --color-slate: #696969;
-  --color-sky-tint: #e6f3fe;
-  --color-marigold: #ffb110;
-  --color-coral: #f64932;
-  --color-saffron: #e89d01;
-  --color-vermillion: #e32d14;
-  --color-mocha: #b18164;
-  --color-signal-blue: #097fe8;
-  --color-sky-wash: #62aef0;
-  --color-midnight-ink: #02093a;
-
-  /* Typography — Font Families */
-  --font-notioninter: 'NotionInter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyon-text: 'Lyon Text', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-  /* Typography — Scale */
-  --text-caption: 12px;
-  --leading-caption: 1.33;
-  --tracking-caption: 0.12px;
-  --text-body-sm: 14px;
-  --leading-body-sm: 1.43;
-  --text-body: 16px;
-  --leading-body: 1.5;
-  --text-subheading: 20px;
-  --leading-subheading: 1;
-  --text-heading-sm: 22px;
-  --leading-heading-sm: 1.27;
-  --tracking-heading-sm: -0.242px;
-  --text-heading: 40px;
-  --leading-heading: 1.5;
-  --text-heading-lg: 48px;
-  --leading-heading-lg: 1.5;
-  --text-display-sm: 54px;
-  --leading-display-sm: 1.04;
-  --tracking-display-sm: -1.89px;
-  --text-display: 72px;
-  --leading-display: 1.21;
-  --tracking-display: -2.016px;
-  --text-display-lg: 96px;
-  --leading-display-lg: 1.04;
-  --tracking-display-lg: -4.608px;
-
-  /* Typography — Weights */
-  --font-weight-regular: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
-
-  /* Spacing */
-  --spacing-unit: 4px;
-  --spacing-4: 4px;
-  --spacing-8: 8px;
-  --spacing-12: 12px;
-  --spacing-16: 16px;
-  --spacing-20: 20px;
-  --spacing-24: 24px;
-  --spacing-28: 28px;
-  --spacing-32: 32px;
-  --spacing-36: 36px;
-  --spacing-64: 64px;
-  --spacing-80: 80px;
-
-  /* Layout */
-  --page-max-width: 1440px;
-  --section-gap: 80px;
-  --card-padding: 24px;
-  --element-gap: 8px;
-
-  /* Border Radius */
-  --radius-md: 4px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-full: 9999px;
-
-  /* Named Radii */
-  --radius-cards: 12px;
-  --radius-pills: 9999px;
-  --radius-small: 4px;
-  --radius-buttons: 8px;
-
-  /* Surfaces */
-  --surface-page-canvas: #f6f5f4;
-  --surface-card-surface: #ffffff;
-  --surface-accent-card-surface: #ffb110;
-  --surface-dark-card-surface: #02093a;
-}
-```
-
-### Tailwind v4
-
-```css
-@theme {
-  /* Colors */
-  --color-notion-blue: #0075de;
-  --color-paper-warmth: #f6f5f4;
-  --color-pure-white: #ffffff;
-  --color-ink-black: #000000;
-  --color-charcoal: #111111;
-  --color-stone: #757575;
-  --color-graphite: #615d59;
-  --color-slate: #696969;
-  --color-sky-tint: #e6f3fe;
-  --color-marigold: #ffb110;
-  --color-coral: #f64932;
-  --color-saffron: #e89d01;
-  --color-vermillion: #e32d14;
-  --color-mocha: #b18164;
-  --color-signal-blue: #097fe8;
-  --color-sky-wash: #62aef0;
-  --color-midnight-ink: #02093a;
-
-  /* Typography */
-  --font-notioninter: 'NotionInter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-lyon-text: 'Lyon Text', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-  /* Typography — Scale */
-  --text-caption: 12px;
-  --leading-caption: 1.33;
-  --tracking-caption: 0.12px;
-  --text-body-sm: 14px;
-  --leading-body-sm: 1.43;
-  --text-body: 16px;
-  --leading-body: 1.5;
-  --text-subheading: 20px;
-  --leading-subheading: 1;
-  --text-heading-sm: 22px;
-  --leading-heading-sm: 1.27;
-  --tracking-heading-sm: -0.242px;
-  --text-heading: 40px;
-  --leading-heading: 1.5;
-  --text-heading-lg: 48px;
-  --leading-heading-lg: 1.5;
-  --text-display-sm: 54px;
-  --leading-display-sm: 1.04;
-  --tracking-display-sm: -1.89px;
-  --text-display: 72px;
-  --leading-display: 1.21;
-  --tracking-display: -2.016px;
-  --text-display-lg: 96px;
-  --leading-display-lg: 1.04;
-  --tracking-display-lg: -4.608px;
-
-  /* Spacing */
-  --spacing-4: 4px;
-  --spacing-8: 8px;
-  --spacing-12: 12px;
-  --spacing-16: 16px;
-  --spacing-20: 20px;
-  --spacing-24: 24px;
-  --spacing-28: 28px;
-  --spacing-32: 32px;
-  --spacing-36: 36px;
-  --spacing-64: 64px;
-  --spacing-80: 80px;
-
-  /* Border Radius */
-  --radius-md: 4px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-full: 9999px;
-}
-```
+- Do start every page with the sentence heading.
+- Do pick colours by meaning, using `meaningPill` or `MEANING`.
+- Do use serif only for reading text, never for labels, menus, or buttons.
+- Do keep one primary (blue) action per area.
+- Don't add shadows to regular cards.
+- Don't hard-code colours in page CSS. Use the tokens, so the dark theme keeps working.
+- Don't put light text on a loud accent fill. Use `--on-accent`.
+- Don't use gradients for decoration. Fills are flat.

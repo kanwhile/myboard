@@ -1,10 +1,10 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import { SERVER_MACHINE, type Machine, type RunTarget } from "../src/core/machine-domain.ts";
-import { ask, pill } from "./kit.ts";
-import { ago, api, esc, snippet } from "./format.ts";
+import { ask, meaningPill, pill } from "./kit.ts";
+import { ago, api, errorText, esc, snippet } from "./format.ts";
 
 /**
- * เครื่อง (ADR-0007): the section of the Agents page that lists the other
+ * เครื่อง (ADR-0007): the sub-tab of the Agents menu that lists the other
  * machines registered to take runs and whether each one is connected.
  * Talks only to the REST adapter; changes arrive live (onMachineChange).
  */
@@ -19,15 +19,15 @@ export type MachinesContext = {
 const state = { machines: [] as Machine[], error: "" };
 let ctx: MachinesContext;
 
-/** The Agents page lists the machines; a ระบบ page says which of them can run it. */
-const shown = () => ctx.currentViewId() === "agents" || ctx.currentViewId() === "project";
+/** The เครื่อง sub-tab of Agents lists the machines; a ระบบ page says which of them can run it. */
+const shown = () => ctx.currentViewId() === "agents/machines" || ctx.currentViewId() === "project";
 
 async function load(live = false) {
   try {
     state.machines = (await api<{ machines: Machine[] }>("/api/machines")).machines;
     state.error = "";
   } catch (err) {
-    state.error = err instanceof Error ? err.message : String(err);
+    state.error = errorText(err);
   }
   if (!shown()) return;
   if (live) ctx.liveRender();
@@ -98,39 +98,53 @@ export function renderRunTargets(project: { code: string; repoPath: string }): s
 
 /* ===== Render ===== */
 
+/** How many machines are registered and how many are connected now (the sub-tab's heading). */
+export function machineCounts(): { total: number; connected: number } {
+  return { total: state.machines.length, connected: state.machines.filter((m) => m.connected).length };
+}
+
+/** Sub-tab เครื่อง of Agents: one card per machine, like the Agent cards. */
 export function renderMachines(): string {
-  const rows = state.machines.map(renderMachine).join("");
+  // The add tile is a raw <button>: a dashed card in the grid (icon, title, hint); wa-button is a pill.
   return `
-    <section class="panel section">
-      <div class="section-head">
-        <h2 class="section-title">เครื่อง</h2>
-        <wa-button size="s" appearance="outlined" data-machine-add>
-          <wa-icon slot="start" name="plus"></wa-icon>เพิ่มเครื่อง
-        </wa-button>
-      </div>
-      <p class="muted small">เครื่องอื่นที่รัน <code>devboard runner</code> ต่อเข้ามาที่บอร์ดนี้เพื่อรับการรัน · เครื่อง server (เครื่องที่รันบอร์ดนี้) รันได้เองโดยไม่ต้องเพิ่ม</p>
-      ${state.error ? `<wa-callout variant="danger" size="s">${esc(state.error)}</wa-callout>` : ""}
-      <div class="machine-list">
-        ${rows || '<div class="empty-sm muted">ยังไม่มีเครื่องอื่น</div>'}
-      </div>
-    </section>`;
+    ${state.error ? `<wa-callout variant="danger" size="s">${esc(state.error)}</wa-callout>` : ""}
+    <div class="agent-grid">
+      ${state.machines.map(renderMachine).join("")}
+      <button type="button" class="connect-tile" data-machine-add>
+        <wa-icon name="plus"></wa-icon>
+        <b>เพิ่มเครื่อง</b>
+        <span class="hint">ออก token ให้เครื่องที่รัน <code class="mono">devboard runner</code></span>
+      </button>
+    </div>`;
 }
 
 function renderMachine(m: Machine): string {
-  const status = m.connected ? pill("success", "ต่ออยู่", { dot: true }) : pill("neutral", "ไม่ได้ต่อ", { dot: true });
+  const status = m.connected ? meaningPill("working", "ต่ออยู่", { dot: true }) : meaningPill("idle", "ไม่ได้ต่อ", { dot: true });
   const seen = m.lastSeenAt
     ? `เห็นล่าสุด <span title="${esc(new Date(m.lastSeenAt).toLocaleString("th-TH"))}">${ago(m.lastSeenAt)}</span>`
     : "ยังไม่เคยต่อ";
   return `
-    <div class="feed-item machine-row">
-      <span class="av av-plain"><wa-icon name="desktop"></wa-icon></span>
-      <div class="feed-body">
-        <div><b>${esc(m.name)}</b> ${status}</div>
-        <div class="muted small">${seen}${m.runnerVersion ? ` · ตัวรัน ${esc(m.runnerVersion)}` : ""}</div>
-        <div class="muted small">${m.projects.length ? `รันระบบ ${m.projects.map((p) => `<b>${esc(p.code)}</b>`).join(", ")} ได้` : "ยังไม่ได้ตั้ง repo ของระบบใด — รัน <code>devboard runner repo add &lt;รหัสระบบ&gt; &lt;path&gt;</code> ที่เครื่องนั้น"}</div>
+    <article class="agent-card machine-card${m.connected ? " is-working" : " is-offline"}">
+      <div class="agent-head">
+        <span class="machine-icon" aria-hidden="true"><wa-icon name="desktop"></wa-icon></span>
+        <div class="agent-name">
+          <h3>${esc(m.name)}</h3>
+          <div class="hint">${seen}${m.runnerVersion ? ` · ตัวรัน ${esc(m.runnerVersion)}` : ""}</div>
+        </div>
+        ${status}
       </div>
-      <wa-button size="s" appearance="outlined" variant="danger" class="push-end" data-machine-remove="${esc(m.name)}">ถอดเครื่อง</wa-button>
-    </div>`;
+      <div class="agent-now">
+        <span class="hint">ระบบที่รันได้</span>
+        ${
+          m.projects.length
+            ? `<div class="row">${m.projects.map((p) => `<span class="mono code-chip">${esc(p.code)}</span>`).join("")}</div>`
+            : '<span class="muted">ยังไม่ได้ตั้ง repo ของระบบใด — รัน <code class="mono">devboard runner repo add &lt;รหัสระบบ&gt; &lt;path&gt;</code> ที่เครื่องนั้น</span>'
+        }
+      </div>
+      <div class="agent-actions">
+        <wa-button size="s" appearance="plain" variant="danger" class="push-end" data-machine-remove="${esc(m.name)}">ถอดเครื่อง</wa-button>
+      </div>
+    </article>`;
 }
 
 /* ===== Add / remove ===== */
@@ -159,7 +173,7 @@ async function add() {
       </div>`;
     tokenDialog().open = true;
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
 }
 
@@ -176,7 +190,7 @@ async function remove(name: string) {
     await api(`/api/machines/${encodeURIComponent(name)}`, { method: "DELETE" });
     ctx.toast(`ถอดเครื่อง ${name} แล้ว`);
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err));
+    ctx.toast(errorText(err));
   }
 }
 

@@ -95,6 +95,22 @@ describe("เก็บ todo ตัดสินใจเป็นโน้ต", (
     expect(note.body).toContain("เลือก: ก) ตอบผลเดิม");
   });
 
+  test("a picked option reaches the Agent as the choice, and its reason stays in the note", async () => {
+    await freshBoard();
+    const id = await askDecision();
+
+    // What the รอคุณ pile sends (public/decision.ts): `option`, then the reason onto the lifted note.
+    const resolved = await json(board.post(`/api/requests/${id}/resolve`, { option: 1 }));
+    const { note } = await json(board.post(`/api/notes/from-request/${id}`, {}));
+    const patched = await board.patch(`/api/notes/${note.id}`, { body: `${note.body}\n\n**เหตุผล:** ธนาคารไม่ส่งซ้ำบ่อย` });
+
+    expect(resolved.request.answer).toBe("เลือก: ข) ตอบ 409");
+    expect(patched.status).toBe(200);
+    const saved = (await json(board.get(`/api/notes/${note.id}`))).note;
+    expect(saved.body).toContain("เลือก: ข) ตอบ 409");
+    expect(saved.body).toContain("**เหตุผล:** ธนาคารไม่ส่งซ้ำบ่อย");
+  });
+
   test("lifting the same todo again returns the first note instead of a copy", async () => {
     await freshBoard();
     const id = await askDecision();

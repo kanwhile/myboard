@@ -27,3 +27,8 @@
 - `runs/*.log` มีทุกอย่างที่ Agent อ่านและรัน อาจมีข้อมูลอ่อนไหว จึงอ่านได้เฉพาะเจ้าของเครื่อง (0600); ยังไม่มีการลบ log เก่าอัตโนมัติ
 - worktree ของ Ticket ที่ PR merge แล้วถูกลบเอง (ticket 20, `src/core/cleanup.ts`): ลบเฉพาะ worktree ที่การรันใช้และอยู่ใต้ `.claude/worktrees/` เมื่อไม่มีไฟล์ที่ยังไม่ commit และ HEAD อยู่บน origin แล้ว (ไม่ใช้ `--force`) พร้อม branch ในเครื่องที่ปลายอยู่บน origin · ไม่ลบเมื่อไหร่ Activity บอกเหตุผลและ path ให้ลบเอง · ไฟล์ที่ git ignore (เช่น `.env`, `node_modules`) ใน worktree หายไปด้วย
 - systemd unit ตั้ง `KillMode=process` เพื่อไม่ฆ่า Agent ตอน restart — เครื่อง Linux ที่ติดตั้งไว้แล้วต้องรัน `devboard setup` ใหม่
+
+## หมายเหตุ 2026-12-18 (redesign 12)
+
+- เจ้าของหยุดการรันได้ (`POST /api/tickets/:ref/run/stop`): บอร์ดส่ง SIGTERM ให้ process group ของ OpenCode (ตรวจ pid กับ session id ก่อน เหมือนตอนตามดู) แล้วบันทึกว่าจบ หมายเหตุ "เจ้าของหยุดการรัน" Ticket ยัง `in-progress` รันต่อได้ใน session เดิม
+- หน้าเว็บอ่าน log ได้ผ่าน `GET /api/tickets/:ref/run/log` (ท้าย log 32 KB แปลงเป็นบรรทัดที่อ่านได้) ไฟล์ log ยังเป็น 0600 เหมือนเดิม

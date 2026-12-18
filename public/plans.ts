@@ -2,8 +2,8 @@ import type { PublishedChange } from "../src/core/changes.ts";
 import { PRIORITIES, type Ticket } from "../src/core/domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
 import { createRenderGuard } from "./live.ts";
-import { ask, fromOptionValue, optionValue, pill, toast } from "./kit.ts";
-import { api, esc } from "./format.ts";
+import { ask, avatar, fromOptionValue, optionValue, pill, toast } from "./kit.ts";
+import { api, errorText, esc, latestOnly } from "./format.ts";
 
 /**
  * แผนจาก OpenBot: the marigold "ส่งแผน" bar on the Command Center and on a
@@ -22,6 +22,8 @@ const state = {
   /** Drafts ticked in the review dialog; new drafts start ticked. */
   selected: new Set<string>(),
   seen: new Set<string>(),
+  /** Drafts whose title / AC / priority / Blocked by are open for editing (the ✎ button). */
+  editing: new Set<string>(),
 };
 
 let ctx: PlansContext;
@@ -30,10 +32,24 @@ let renderDialogLive: () => void;
 
 /* ===== Data ===== */
 
+/** Plans waiting for the owner's review: each is a sheet in the รอคุณ pile (pile.ts). */
+export const pendingPlans = () => state.plans.filter((p) => p.status === "pending");
+
+/** Run after every refetch (the pile checks whether its front sheet was closed elsewhere). */
+const refreshed: (() => void)[] = [];
+export function onPlansRefreshed(fn: () => void) {
+  refreshed.push(fn);
+}
+
+
+const beginRefresh = latestOnly();
 
 async function refresh() {
+  const newest = beginRefresh();
   try {
-    state.plans = (await api<{ plans: Plan[] }>("/api/plans")).plans;
+    const { plans } = await api<{ plans: Plan[] }>("/api/plans");
+    if (!newest()) return;
+    state.plans = plans;
   } catch {
     return; // keep what is shown; the next change or resync tries again
   }
@@ -41,6 +57,7 @@ async function refresh() {
     if (!state.seen.has(d.ref)) state.selected.add(d.ref);
     state.seen.add(d.ref);
   }
+  for (const fn of refreshed) fn();
   ctx.liveRender();
   if (state.openId !== null) {
     if (!openPlan()) {
@@ -66,13 +83,17 @@ export function initPlans(context: PlansContext) {
   dialog = document.createElement("wa-dialog") as typeof dialog;
   dialog.id = "planDialog";
   dialog.setAttribute("label", "ตรวจแผน");
-  dialog.style.setProperty("--width", "760px");
+  dialog.style.setProperty("--width", "820px");
   document.body.append(dialog);
   renderDialogLive = createRenderGuard(() => dialog, () => dialog.open && renderDialog());
   dialog.addEventListener("wa-after-hide", (e) => {
     if (e.target === dialog) state.openId = null;
   });
   dialog.addEventListener("change", onDialogChange);
+  // The dialog belongs to the page it was opened on: leaving that page (back, a link, a typed URL) closes it.
+  window.addEventListener("hashchange", () => {
+    if (dialog.open && location.hash !== openedOn) dialog.open = false;
+  });
   document.addEventListener("click", onClick);
   refresh();
 }
@@ -88,6 +109,11 @@ export function renderPlanBars(code?: string): string {
   const plans = state.plans.filter((p) => !code || p.project === code);
   if (!plans.length) return "";
   return `<div class="plan-bars">${plans.map(planBar).join("")}</div>`;
+}
+
+/** Open plans of one ระบบ (the ระบบ page's "รอคุณในระบบนี้" box). */
+export function projectPlans(code: string): Plan[] {
+  return state.plans.filter((p) => p.project === code);
 }
 
 function planBar(plan: Plan): string {
@@ -117,8 +143,12 @@ export function draftApproveButton(t: Ticket): string {
 
 /* ===== Review dialog ===== */
 
+/** The hash of the page the dialog was opened on. */
+let openedOn = "";
+
 function openReview(id: number) {
   state.openId = id;
+  openedOn = location.hash;
   if (!openPlan()) return;
   renderDialog();
   dialog.open = true;
@@ -129,47 +159,88 @@ function renderDialog() {
   if (!plan) return;
   const list = drafts(plan);
   const chosen = list.filter((t) => state.selected.has(t.ref)).length;
-  dialog.setAttribute("label", `ตรวจแผนจาก ${agentName(plan)}`);
+  const who = agentName(plan);
+  const revising = plan.status === "revising";
+  // A re-render (✎, a ticked draft, a pushed change) keeps the comment being written.
+  const comment = dialog.querySelector<HTMLElement & { value: string }>("[data-plan-comment]")?.value ?? "";
+  dialog.setAttribute("label", "ตรวจแผน");
   dialog.innerHTML = `
-    <div slot="label" class="plan-head">
-      <span><wa-icon name="clipboard"></wa-icon> ตรวจแผนจาก ${esc(agentName(plan))}</span>
-      ${plan.status === "revising" ? pill("warning", "ส่งกลับให้แก้แล้ว") : pill("draft", `Draft ${list.length}`)}
+    <div class="plan-dialog">
+      <header class="plan-sheet-head">
+        <div class="row">
+          ${avatar(plan.agent?.kind ?? "custom", { name: who })}
+          <b>${esc(who)}</b>
+          <span class="muted small">ส่งแผน${plan.newProject ? "ระบบใหม่" : ""} · ${ago(plan.createdAt)}${plan.updatedAt !== plan.createdAt ? ` · แก้ล่าสุด ${ago(plan.updatedAt)}` : ""} · ${roundLabel(plan)}</span>
+          <span class="grow"></span>
+          ${pill("neutral", `${plan.project}${plan.newProject ? " · ระบบใหม่ เฟส Idea" : ""}`)}
+        </div>
+        <h2>${esc(plan.title)}</h2>
+        ${plan.note ? `<p class="plan-sheet-note">${esc(plan.note)}</p>` : ""}
+        ${
+          plan.feedback
+            ? `<div class="plan-sheet-feedback"><span class="muted">ความเห็นล่าสุดของคุณ:</span> <span class="serif">"${esc(plan.feedback)}"</span>
+                ${revising ? pill("warning", `รอ ${who} แก้`) : pill("success", "แก้แล้ว")}</div>`
+            : ""
+        }
+      </header>
+      <div class="plan-list" role="list" aria-label="Draft ${list.length} ใบ">
+        ${list.map((t, i) => draftRow(plan, t, i, list.length)).join("") || '<p class="muted plan-empty">ไม่มี draft เหลือ</p>'}
+      </div>
     </div>
-    <div class="form">
-      <p class="muted small">${esc(plan.title)} · <b class="mono">${esc(plan.project)}</b>${plan.newProject ? " (ระบบใหม่ เฟส Idea)" : ""} · แก้ชื่อ / AC / priority / Blocked by / ลำดับได้ก่อนอนุมัติ</p>
-      ${plan.note ? `<wa-callout size="s" variant="neutral">${esc(plan.note)}</wa-callout>` : ""}
-      ${plan.feedback ? `<wa-callout size="s" variant="warning"><b>ความเห็นล่าสุดของคุณ:</b> ${esc(plan.feedback)}</wa-callout>` : ""}
-      <div class="plan-list">${list.map((t, i) => draftRow(plan, t, i, list.length)).join("") || '<p class="muted">ไม่มี draft เหลือ</p>'}</div>
-      <wa-textarea name="comment" data-plan-comment label="ความเห็นถึง ${esc(agentName(plan))} (ถ้าจะส่งกลับให้แก้)" rows="2" resize="auto"
-        placeholder="เช่น แยกงานตรวจลายเซ็นออกเป็นอีกใบ"></wa-textarea>
-    </div>
-    <wa-button slot="footer" appearance="outlined" data-plan-send-back>↩ ส่งกลับให้ ${esc(agentName(plan))} แก้</wa-button>
-    <wa-button slot="footer" appearance="outlined" data-plan-approve="selected" ${chosen ? "" : "disabled"}>อนุมัติที่เลือก (${chosen})</wa-button>
-    <wa-button slot="footer" variant="brand" data-plan-approve="all" ${list.length ? "" : "disabled"}>อนุมัติทั้งหมดเข้าคิว</wa-button>`;
+    <div slot="footer" class="plan-sticky">
+      <wa-textarea name="comment" data-plan-comment class="grow sr-label" label="ความเห็นถึง ${esc(who)}" rows="1" resize="auto" value="${esc(comment)}"
+        placeholder="ขอแก้อะไร (ถ้ามี) — ${esc(who)} จะได้รับและแก้แผนส่งมาใหม่"></wa-textarea>
+      <wa-button appearance="outlined" data-plan-send-back>ขอแก้แทนการอนุมัติ</wa-button>
+      ${
+        chosen && chosen < list.length
+          ? `<wa-button appearance="outlined" data-plan-approve="selected">อนุมัติที่เลือก (${chosen})</wa-button>`
+          : ""
+      }
+      <wa-button variant="brand" data-plan-approve="all" ${list.length ? "" : "disabled"}><wa-icon slot="start" name="check"></wa-icon>อนุมัติทั้งหมดเข้าคิว</wa-button>
+    </div>`;
 }
 
 function draftRow(plan: Plan, t: Ticket, i: number, n: number): string {
   const r = esc(t.ref);
+  const editing = state.editing.has(t.ref);
+  const meta = [
+    `<span class="mono">${r}</span>`,
+    pill("neutral", t.priority),
+    t.ac.length ? `<span>AC ${t.ac.length} ข้อ</span>` : "",
+    t.blockedBy.length ? `<span>รอ <span class="mono">${esc(t.blockedBy.join(", "))}</span></span>` : "",
+  ].filter(Boolean);
   return `
-    <section class="plan-draft" data-draft="${r}" aria-label="${r} ${esc(t.title)}">
-      <div class="plan-draft-top">
-        <wa-checkbox data-plan-select="${r}" ${state.selected.has(t.ref) ? "checked" : ""}><span class="sr-only">เลือก ${r}</span></wa-checkbox>
-        <span class="mono"><b>${r}</b></span>
-        <wa-input size="s" class="grow sr-label" label="ชื่อ ${r}" data-plan-field="title" value="${esc(t.title)}"></wa-input>
-        <wa-select size="s" class="plan-priority sr-label" label="Priority ${r}" data-plan-field="priority" value="${optionValue(t.priority)}">
-          ${PRIORITIES.map((p) => `<wa-option value="${optionValue(p)}">${p}</wa-option>`).join("")}
-        </wa-select>
+    <section class="plan-draft" role="listitem" data-draft="${r}" aria-label="${r} ${esc(t.title)}">
+      <wa-checkbox class="plan-draft-pick" data-plan-select="${r}" ${state.selected.has(t.ref) ? "checked" : ""}><span class="sr-only">เลือก ${r}</span></wa-checkbox>
+      <span class="plan-draft-num" aria-hidden="true">${i + 1}</span>
+      <div class="plan-draft-main">
+        ${
+          editing
+            ? `<div class="plan-draft-edit">
+                <div class="plan-draft-top">
+                  <wa-input size="s" class="grow" label="ชื่อ" data-plan-field="title" value="${esc(t.title)}"></wa-input>
+                  <wa-select size="s" class="plan-priority" label="Priority" data-plan-field="priority" value="${optionValue(t.priority)}">
+                    ${PRIORITIES.map((p) => `<wa-option value="${optionValue(p)}">${p}</wa-option>`).join("")}
+                  </wa-select>
+                </div>
+                <div class="plan-draft-grid">
+                  <wa-textarea size="s" rows="2" resize="auto" label="Acceptance criteria (บรรทัดละข้อ)" data-plan-field="ac"
+                    value="${esc(t.ac.map((a) => a.text).join("\n"))}"></wa-textarea>
+                  <wa-input size="s" class="code-input" label="Blocked by" data-plan-field="blockedBy"
+                    value="${esc(t.blockedBy.join(", "))}" placeholder="เช่น ${esc(plan.project)}-1"></wa-input>
+                </div>
+              </div>`
+            : `<h4>${esc(t.title)}</h4>`
+        }
+        ${t.detail ? `<p class="plan-draft-detail">${esc(t.detail)}</p>` : ""}
+        <div class="plan-draft-meta muted small">${meta.join("")}</div>
+      </div>
+      <div class="plan-draft-tools">
         <wa-button size="s" appearance="plain" title="เลื่อน ${r} ขึ้น" data-plan-move="-1" ${i === 0 ? "disabled" : ""}><wa-icon name="arrow-up" label="เลื่อน ${r} ขึ้น"></wa-icon></wa-button>
         <wa-button size="s" appearance="plain" title="เลื่อน ${r} ลง" data-plan-move="1" ${i === n - 1 ? "disabled" : ""}><wa-icon name="arrow-down" label="เลื่อน ${r} ลง"></wa-icon></wa-button>
+        <wa-button size="s" appearance="${editing ? "filled" : "plain"}" title="${editing ? "เสร็จการแก้" : "แก้"} ${r}" data-plan-edit aria-pressed="${editing}"><wa-icon name="${editing ? "check" : "pen"}" label="${editing ? "เสร็จการแก้" : "แก้"} ${r}"></wa-icon></wa-button>
         <wa-button size="s" appearance="plain" variant="danger" title="ลบ ${r}" data-plan-remove><wa-icon name="xmark" label="ลบ ${r}"></wa-icon></wa-button>
       </div>
-      <div class="plan-draft-grid">
-        <wa-textarea size="s" rows="2" resize="auto" label="Acceptance criteria (บรรทัดละข้อ)" data-plan-field="ac"
-          value="${esc(t.ac.map((a) => a.text).join("\n"))}"></wa-textarea>
-        <wa-input size="s" class="code-input" label="Blocked by" data-plan-field="blockedBy"
-          value="${esc(t.blockedBy.join(", "))}" placeholder="เช่น ${esc(plan.project)}-1"></wa-input>
-      </div>
-      ${t.detail ? `<div class="muted small">${esc(t.detail)}</div>` : ""}
     </section>`;
 }
 
@@ -178,7 +249,7 @@ async function act(fn: () => Promise<unknown>, done?: string) {
     await fn();
     if (done) toast(done, "success");
   } catch (err) {
-    toast(err instanceof Error ? err.message : String(err), "danger");
+    toast(errorText(err), "danger");
   }
   await refresh();
 }
@@ -211,7 +282,7 @@ function onDialogChange(e: Event) {
 
 function onClick(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement & { disabled?: boolean }>(
-    "[data-open-plan],[data-approve-draft],[data-plan-move],[data-plan-remove],[data-plan-approve],[data-plan-send-back]",
+    "[data-open-plan],[data-approve-draft],[data-plan-move],[data-plan-edit],[data-plan-remove],[data-plan-approve],[data-plan-send-back]",
   );
   if (!el || el.disabled) return;
   const d = el.dataset;
@@ -227,6 +298,11 @@ function onClick(e: MouseEvent) {
     if (j < 0 || j >= order.length) return;
     [order[i], order[j]] = [order[j]!, order[i]!];
     return void act(() => api(`/api/plans/${plan.id}/order`, { body: { refs: order } }));
+  }
+  if (d.planEdit !== undefined && ref) {
+    if (state.editing.has(ref)) state.editing.delete(ref);
+    else state.editing.add(ref);
+    return renderDialog();
   }
   if (d.planRemove !== undefined && ref) {
     return void ask(`ลบ ${ref} ออกจากแผน? (ลบถาวร)`, { confirmLabel: "ลบ", danger: true }).then((ok) => {
@@ -261,6 +337,11 @@ function approveDraft(ref: string, planId: number | null) {
 }
 
 /* ===== Helpers ===== */
+
+/** "รอบที่ N": 1 for the first send, +1 each time the Agent answers a send-back. */
+export function roundLabel(plan: Plan): string {
+  return `รอบที่ ${plan.round}`;
+}
 
 function ago(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));

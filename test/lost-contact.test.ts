@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
 import {
   eventually,
   fakeCalls,
@@ -407,10 +407,7 @@ describe("`devboard machine remove`", () => {
 
 test("the page bundle shows a lost run and warns about unpushed work when a machine is removed", async () => {
   await setup();
-  const html = await (await board.get("/")).text();
-  const bundle = (
-    await Promise.all([...html.matchAll(/src="([^"]+\.js)"/g)].map(async (m) => (await board.get(m[1]!)).text()))
-  ).join("\n");
+  const { bundle } = await pageBundle(board);
   for (const text of ["ขาดการติดต่อกับ", "lostSince", "งานที่ยังไม่ push บนเครื่องนั้นจะไม่ตามมา"]) expect(bundle).toContain(text);
 });
 

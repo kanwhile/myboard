@@ -247,6 +247,32 @@ const MIGRATIONS: string[] = [
   // Ticket 20: what became of the run's worktree once its PR was merged —
   // '' not yet decided · 'removed' · 'kept' (left for the owner; Activity says why) · 'none' (nothing there).
   `ALTER TABLE ticket_runs ADD COLUMN cleanup TEXT NOT NULL DEFAULT ''`,
+  // รอบที่ of a แผน: 1 on create_plan, +1 for each revise_plan that answers a send-back.
+  // Older plans never counted: one the Agent already revised (pending with feedback) is round 2.
+  `ALTER TABLE plans ADD COLUMN round INTEGER NOT NULL DEFAULT 1;
+   UPDATE plans SET round = 2 WHERE status = 'pending' AND feedback <> ''`,
+  // CI of the Ticket's PR as pr-sync last read it from GitHub (redesign 13).
+  `ALTER TABLE tickets ADD COLUMN pr_ci TEXT`,
+  // ข้อความถึง Agent (redesign 14): the owner's note on a todo or a Ticket; agent_id NULL = nobody to wake yet.
+  `CREATE TABLE messages (
+     id           INTEGER PRIMARY KEY,
+     agent_id     TEXT REFERENCES agents(id),
+     project_code TEXT,
+     ticket_ref   TEXT,
+     request_id   INTEGER,
+     text         TEXT NOT NULL,
+     created_at   TEXT NOT NULL
+   );
+   CREATE INDEX messages_by_agent ON messages (agent_id, id);
+   CREATE INDEX messages_by_ticket ON messages (ticket_ref, id)`,
+  // The owner stops a run (redesign 12): `stop_requested_at` is set when they ask; a run on
+  // another เครื่อง learns it on its runner's next poll. `log_tail`: the end of OpenCode's log
+  // that a เครื่อง sends with its report that the run ended (the board has no log of its own there).
+  `ALTER TABLE ticket_runs ADD COLUMN stop_requested_at TEXT;
+   ALTER TABLE ticket_runs ADD COLUMN log_tail TEXT`,
+  // The Agent that holds a Ticket: the last one that wrote on it through the tracker. A message
+  // on the Ticket goes to it — not to whoever shares the name in the free-text ผู้ทำ (\`assignee\`).
+  `ALTER TABLE tickets ADD COLUMN agent_id TEXT`,
 ];
 
 export function openDatabase(path: string): Database {

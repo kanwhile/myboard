@@ -35,6 +35,12 @@ export type RunPlacement = {
   targets: RunTarget[];
   /** The run request must name one of `targets` — ask the owner. */
   choose: boolean;
+  /**
+   * Why รัน would be refused now (another run of the ระบบ, blocked, the machine it
+   * must go back to is not connected …), in the words the run request answers
+   * with; null = it may run. A page shows it as it is, without rules of its own.
+   */
+  cannotRun: string | null;
 };
 
 /** Names that mean the server machine itself (it needs no runner). */

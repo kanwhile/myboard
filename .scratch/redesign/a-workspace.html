@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>แบบ A — Workspace</title>
+<link rel="stylesheet" href="../../public/fonts/fonts.css" />
+<style>
+/* แบบ A — Workspace: sidebar ซ้าย, เทาเย็น, น้ำเงินอินดิโกเป็นสีเดียว, หนาแน่นแบบ Linear */
+:root {
+  --bg: #f7f7f8; --surface: #fff; --sunken: #f0f0f2; --line: #e4e4e8; --line-2: #ececef;
+  --ink: #18181b; --ink-2: #52525b; --ink-3: #a1a1aa;
+  --accent: #4f46e5; --accent-soft: #eef0ff;
+  --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --draft: #7c3aed;
+  --r: 8px; --font: "Inter", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: 232px 1fr; }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; cursor: pointer; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--ink-2); } .faint { color: var(--ink-3); }
+
+/* Sidebar */
+aside { border-right: 1px solid var(--line); background: var(--bg); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; height: 100vh; position: sticky; top: 0; overflow: auto; }
+.ws { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-weight: 600; }
+.ws .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+.search { margin: 6px 0 10px; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink-3); }
+.search kbd { margin-left: auto; font: 11px var(--font); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.nav-group { margin-top: 10px; padding: 4px 8px; font-size: 11px; color: var(--ink-3); font-weight: 500; }
+.nav { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; color: var(--ink-2); border: 0; background: none; text-align: left; width: 100%; }
+.nav:hover { background: var(--sunken); color: var(--ink); }
+.nav.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); font-weight: 500; }
+.nav .ic { width: 16px; text-align: center; opacity: .8; }
+.nav .n { margin-left: auto; font-size: 11px; color: var(--ink-3); }
+.nav .n.hot { color: #fff; background: var(--bad); border-radius: 99px; padding: 0 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.side-foot { margin-top: auto; padding: 8px; display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12px; border-top: 1px solid var(--line); }
+
+/* Main */
+main { min-width: 0; display: flex; flex-direction: column; }
+.top { height: 48px; border-bottom: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; gap: 12px; padding: 0 20px; position: sticky; top: 0; z-index: 5; }
+.crumb { display: flex; gap: 6px; align-items: center; color: var(--ink-2); }
+.crumb b { color: var(--ink); font-weight: 600; }
+.top .sp { flex: 1; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 10px; color: var(--ink); display: inline-flex; gap: 6px; align-items: center; }
+.btn:hover { background: var(--sunken); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { border-color: transparent; background: none; color: var(--ink-2); }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ok); }
+.live .dot { background: var(--ok); box-shadow: 0 0 0 3px #16a34a22; }
+.page { padding: 20px 24px 48px; display: none; flex-direction: column; gap: 20px; }
+.page.on { display: flex; }
+.h { display: flex; align-items: flex-end; gap: 12px; }
+.h h1 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.h .sp { flex: 1; }
+
+/* KPI */
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.kpi { padding: 14px 16px; border-left: 1px solid var(--line-2); }
+.kpi:first-child { border-left: 0; }
+.kpi .l { font-size: 12px; color: var(--ink-2); }
+.kpi .v { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.kpi .v small { font-size: 12px; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
+
+/* Card / list */
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.box-h { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line-2); font-weight: 600; }
+.box-h .sp { flex: 1; } .box-h .muted { font-weight: 400; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line-2); }
+td { padding: 10px 14px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #fafafb; cursor: pointer; }
+.name { font-weight: 500; white-space: nowrap; }
+td { white-space: nowrap; } td:last-child { white-space: normal; min-width: 140px; } .code { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+.chip.ok { color: var(--ok); border-color: #16a34a33; background: #16a34a0d; }
+.chip.warn { color: var(--warn); border-color: #d9770633; background: #d977060d; }
+.chip.bad { color: var(--bad); border-color: #dc262633; background: #dc26260d; }
+.chip.draft { color: var(--draft); border-color: #7c3aed33; background: #7c3aed0d; }
+.bar { height: 4px; background: var(--sunken); border-radius: 99px; overflow: hidden; width: 90px; display: inline-block; vertical-align: middle; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
+.row:last-child { border-bottom: 0; }
+.row .t { font-weight: 500; }
+.row .s { font-size: 12px; color: var(--ink-2); }
+.av { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; flex: none; }
+.feed .row { padding: 8px 14px; }
+
+/* Inbox */
+.inbox { display: grid; grid-template-columns: 360px 1fr; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-height: 540px; overflow: hidden; }
+.inbox .list { border-right: 1px solid var(--line); }
+.inbox .item { padding: 12px 14px; border-bottom: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.inbox .item.on { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.inbox .detail { padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+.inbox .detail h2 { font-size: 18px; font-weight: 600; }
+.field { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; background: var(--surface); color: var(--ink-3); }
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; font-size: 12px; }
+.kv dt { color: var(--ink-3); } .kv dd { margin: 0; }
+
+/* Project / Kanban */
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.ptabs button { border: 0; background: none; padding: 8px 12px; color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ptabs button.on { color: var(--ink); border-color: var(--ink); font-weight: 500; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.col { background: var(--sunken); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 380px; }
+.col-h { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; font-weight: 500; font-size: 12px; }
+.col-h .n { color: var(--ink-3); }
+.tk { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.tk:hover { border-color: #c7c7cf; }
+.tk.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.tk .meta { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--ink-3); }
+.steps { display: flex; gap: 2px; } .steps i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); } .steps i.d { background: var(--accent); } .steps i.c { background: #a5b4fc; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 68px; }
+.panel h2 { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.hist { display: flex; flex-direction: column; gap: 8px; font-size: 12px; border-left: 1px solid var(--line); padding-left: 12px; }
+
+/* Notes */
+.notes { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; }
+.filters { display: flex; flex-direction: column; gap: 2px; }
+.note { padding: 12px 14px; border-bottom: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 4px; }
+.note .t { font-weight: 500; }
+.note p { color: var(--ink-2); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bigsearch { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<aside>
+  <div class="ws"><span class="logo">DC</span> Dev Command Center</div>
+  <div class="search">⌕ ค้นหา ระบบ, Ticket, โน้ต <kbd>⌘K</kbd></div>
+  <button class="nav on" data-go="overview"><span class="ic">◧</span>ภาพรวม</button>
+  <button class="nav" data-go="inbox"><span class="ic">◎</span>รอคุณ<span class="n hot">3</span></button>
+  <button class="nav"><span class="ic">⚑</span>ต้องโฟกัส<span class="n">2</span></button>
+  <button class="nav"><span class="ic">☰</span>คิว<span class="n">7</span></button>
+  <div class="nav-group">มุมมองระบบ</div>
+  <button class="nav"><span class="ic">▥</span>Phase Pipeline</button>
+  <button class="nav"><span class="ic">▤</span>Roadmap</button>
+  <div class="nav-group">ระบบ</div>
+  <button class="nav" data-go="project"><span class="dot" style="background:var(--ok)"></span>INV-POS<span class="n">62%</span></button>
+  <button class="nav"><span class="dot" style="background:var(--warn)"></span>FIX-APP<span class="n">81%</span></button>
+  <button class="nav"><span class="dot" style="background:var(--bad)"></span>HR-LEAVE<span class="n">20%</span></button>
+  <button class="nav"><span class="dot" style="background:var(--ink-3)"></span>CRM-LITE<span class="n">—</span></button>
+  <div class="nav-group">Agent และความรู้</div>
+  <button class="nav"><span class="ic">◉</span>Agents<span class="n">2 ทำงาน</span></button>
+  <button class="nav"><span class="ic">↻</span>ความเคลื่อนไหว</button>
+  <button class="nav" data-go="notes"><span class="ic">✎</span>คลังโน้ต<span class="n">4 ใหม่</span></button>
+  <div class="side-foot"><span class="live"><span class="dot"></span>เชื่อมต่อแล้ว</span><span style="margin-left:auto">◐</span></div>
+</aside>
+
+<main>
+  <div class="top">
+    <div class="crumb" id="crumb"><b>ภาพรวม</b></div>
+    <div class="sp"></div>
+    <button class="btn ghost">✎ จดโน้ต <span class="faint">N</span></button>
+    <button class="btn primary">＋ เพิ่มระบบ</button>
+  </div>
+
+  <!-- ภาพรวม -->
+  <section class="page on" id="overview">
+    <div class="h"><h1>สวัสดีตอนเช้า</h1><span class="muted">พฤหัส 17 ธ.ค.</span><span class="sp"></span><button class="btn">การ์ด</button><button class="btn" style="background:var(--sunken)">ตาราง</button></div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">ระบบทั้งหมด</div><div class="v">5</div></div>
+      <div class="kpi"><div class="l">รอคุณ</div><div class="v" style="color:var(--bad)">3<small>1 block Agent</small></div></div>
+      <div class="kpi"><div class="l">ต้องโฟกัส</div><div class="v" style="color:var(--warn)">2</div></div>
+      <div class="kpi"><div class="l">Ticket ในคิว</div><div class="v">7<small>2 กำลังทำ</small></div></div>
+      <div class="kpi"><div class="l">Agent ออนไลน์</div><div class="v">2<small>/ 3</small></div></div>
+    </div>
+    <div class="grid2">
+      <div class="box">
+        <div class="box-h">ระบบ <span class="muted">5</span><span class="sp"></span><span class="chip">เฟส: ทั้งหมด ▾</span><span class="chip">สุขภาพ: ทั้งหมด ▾</span></div>
+        <table>
+          <thead><tr><th>ระบบ</th><th>เฟส</th><th>สุขภาพ</th><th>ความคืบหน้า</th><th>Next focus</th></tr></thead>
+          <tbody>
+            <tr data-go="project"><td><div class="name">ระบบขายหน้าร้าน</div><div class="code">INV-POS</div></td><td>In Development</td><td><span class="chip ok">● On Track</span></td><td><span class="bar"><i style="width:62%"></i></span> <span class="faint">62%</span></td><td class="muted">ตัดสต็อกตอนชำระเงิน</td></tr>
+            <tr><td><div class="name">แจ้งซ่อมออนไลน์</div><div class="code">FIX-APP</div></td><td>Testing/UAT</td><td><span class="chip warn">● At Risk</span></td><td><span class="bar"><i style="width:81%"></i></span> <span class="faint">81%</span></td><td class="muted">UAT รอบ 2 กับฝ่ายอาคาร</td></tr>
+            <tr><td><div class="name">ระบบลางาน</div><div class="code">HR-LEAVE</div></td><td>Design/Architecture</td><td><span class="chip bad">● Blocked</span></td><td><span class="bar"><i style="width:20%"></i></span> <span class="faint">20%</span></td><td class="muted">รอ API จาก HRIS</td></tr>
+            <tr><td><div class="name">CRM ขนาดเล็ก</div><div class="code">CRM-LITE</div></td><td>Idea/Scoping</td><td><span class="chip ok">● On Track</span></td><td><span class="bar"><i style="width:5%"></i></span> <span class="faint">5%</span></td><td class="muted">เขียน spec</td></tr>
+            <tr><td><div class="name">เซ็นเอกสารออนไลน์</div><div class="code">DOC-SIGN</div></td><td>Deployed/Live</td><td><span class="chip ok">● On Track</span></td><td><span class="bar"><i style="width:100%"></i></span> <span class="faint">100%</span></td><td class="muted">เฝ้าดู error rate</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="box">
+          <div class="box-h">รอคุณ <span class="muted">3</span><span class="sp"></span><a class="muted" data-go="inbox" style="cursor:pointer">ดูทั้งหมด →</a></div>
+          <div class="row"><span class="chip bad">secret</span><div><div class="t">ใส่ LINE Notify token</div><div class="s">FIX-APP · Claude Code รออยู่ · 12 นาที</div></div></div>
+          <div class="row"><span class="chip draft">approve</span><div><div class="t">ตรวจแผน "ตัดสต็อก" 4 Ticket</div><div class="s">INV-POS · OpenBot · 1 ชม.</div></div></div>
+          <div class="row"><span class="chip">decision</span><div><div class="t">เลือก SSO หรือ login เอง</div><div class="s">HR-LEAVE · 2 วัน</div></div></div>
+        </div>
+        <div class="box feed">
+          <div class="box-h">ความเคลื่อนไหว<span class="sp"></span><span class="live"><span class="dot"></span>สด</span></div>
+          <div class="row"><span class="av" style="background:#d97757">CC</span><div><div class="s"><b style="color:var(--ink)">Claude Code</b> ย้าย <span class="mono">INV-POS-14</span> ไป verify</div><div class="s faint">2 นาที</div></div></div>
+          <div class="row"><span class="av" style="background:#18181b">OC</span><div><div class="s"><b style="color:var(--ink)">OpenCode</b> เปิด PR #42 ของ <span class="mono">FIX-APP-9</span></div><div class="s faint">18 นาที</div></div></div>
+          <div class="row"><span class="av" style="background:#4f46e5">OB</span><div><div class="s"><b style="color:var(--ink)">OpenBot</b> ส่งแผน 4 Ticket ให้ INV-POS</div><div class="s faint">1 ชม.</div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- รอคุณ -->
+  <section class="page" id="inbox">
+    <div class="h"><h1>รอคุณ</h1><span class="muted">3 เรื่อง · 1 เรื่องทำให้ Agent ต้องรอ</span><span class="sp"></span><button class="btn">＋ จด todo เอง</button></div>
+    <div class="inbox">
+      <div class="list">
+        <div class="item on"><div style="display:flex;gap:6px"><span class="chip bad">secret</span><span class="chip bad">blocking</span></div><div class="t" style="font-weight:500">ใส่ LINE Notify token</div><div class="s muted" style="font-size:12px">FIX-APP · Claude Code · 12 นาที</div></div>
+        <div class="item"><div><span class="chip draft">approve</span></div><div style="font-weight:500">ตรวจแผน "ตัดสต็อก" 4 Ticket</div><div class="muted" style="font-size:12px">INV-POS · OpenBot · 1 ชม.</div></div>
+        <div class="item"><div><span class="chip">decision</span></div><div style="font-weight:500">เลือก SSO หรือ login เอง</div><div class="muted" style="font-size:12px">HR-LEAVE · OpenBot · 2 วัน</div></div>
+      </div>
+      <div class="detail">
+        <div style="display:flex;gap:6px"><span class="chip bad">secret</span><span class="chip bad">Claude Code รออยู่</span></div>
+        <h2>ใส่ LINE Notify token</h2>
+        <p class="muted">ต้องใช้ token เพื่อส่งแจ้งเตือนเมื่อใบแจ้งซ่อมเปลี่ยนสถานะ ใส่ในไฟล์ <span class="mono">.env</span> ของ worktree แล้วกดเสร็จ — บอร์ดจะปลุก Claude Code ให้ทำต่อ</p>
+        <dl class="kv"><dt>ระบบ</dt><dd>FIX-APP · แจ้งซ่อมออนไลน์</dd><dt>Ticket</dt><dd class="mono">FIX-APP-11</dd><dt>ช่องทางปลุก</dt><dd>herdr tab ใหม่</dd></dl>
+        <div class="field">บันทึกถึง Agent (ไม่ต้องใส่ค่าลับที่นี่)</div>
+        <div style="display:flex;gap:8px"><button class="btn primary">เสร็จแล้ว · ปลุก Agent</button><button class="btn">เลื่อนไว้ก่อน</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ระบบ -->
+  <section class="page" id="project">
+    <div class="h"><div><div class="code">INV-POS · Core Operations</div><h1 style="font-size:22px">ระบบขายหน้าร้าน</h1></div><span class="sp"></span><span class="chip">In Development ▾</span><span class="chip ok">● On Track ▾</span><span class="bar" style="width:120px"><i style="width:62%"></i></span><span class="faint">62%</span></div>
+    <div class="ptabs"><button class="on">Tickets 11</button><button>ไทม์ไลน์ 34</button><button>โน้ต 5</button><button>Agent 2</button></div>
+    <div class="split">
+      <div class="kanban">
+        <div class="col"><div class="col-h"><span class="dot" style="background:var(--ink-3)"></span>Todo <span class="n">3</span></div>
+          <div class="tk"><span class="code">INV-POS-16</span>ใบเสร็จแบบย่อสำหรับเครื่องพิมพ์ 58mm<div class="meta">ยังไม่มีคนหยิบ</div></div>
+          <div class="tk"><span class="code">INV-POS-17</span>รายงานยอดขายรายวัน<div class="meta">ยังไม่มีคนหยิบ</div></div>
+          <div class="tk"><span class="code">INV-POS-18</span><span><span class="chip draft">draft</span> คืนสินค้าบางรายการ</span></div>
+        </div>
+        <div class="col"><div class="col-h"><span class="dot" style="background:var(--accent)"></span>กำลังทำ <span class="n">2</span></div>
+          <div class="tk on"><span class="code">INV-POS-14</span>ตัดสต็อกตอนชำระเงิน<div class="steps"><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i></i><i></i><i></i></div><div class="meta"><span class="av" style="background:#d97757;width:16px;height:16px;font-size:8px">CC</span>verify · 2 นาที</div></div>
+          <div class="tk"><span class="code">INV-POS-15</span>สแกนบาร์โค้ดด้วยกล้อง<div class="steps"><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i></div><div class="meta"><span class="av" style="background:#18181b;width:16px;height:16px;font-size:8px">OC</span>TDD · 9 นาที</div></div>
+        </div>
+        <div class="col"><div class="col-h"><span class="dot" style="background:var(--warn)"></span>รีวิว <span class="n">1</span></div>
+          <div class="tk"><span class="code">INV-POS-12</span>ส่วนลดตามโปรโมชัน<div class="meta">PR #39 · CI ผ่าน</div></div>
+        </div>
+        <div class="col"><div class="col-h"><span class="dot" style="background:var(--ok)"></span>Done <span class="n">5</span></div>
+          <div class="tk" style="opacity:.6"><span class="code">INV-POS-11</span>ตะกร้าสินค้า</div>
+          <div class="tk" style="opacity:.6"><span class="code">INV-POS-10</span>ค้นสินค้าด้วยชื่อ</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;gap:8px;align-items:center"><span class="code">INV-POS-14</span><span class="chip" style="color:var(--accent)">กำลังทำ</span><span class="sp" style="flex:1"></span><button class="btn ghost">✕</button></div>
+        <h2>ตัดสต็อกตอนชำระเงิน</h2>
+        <dl class="kv"><dt>Agent</dt><dd>Claude Code</dd><dt>ขั้นตอน</dt><dd>verify (4/7)</dd><dt>Branch</dt><dd class="mono">inv-pos-14-stock</dd></dl>
+        <p class="muted">เมื่อชำระเงินสำเร็จ ตัดจำนวนสินค้าในคลังแบบ transaction เดียว ถ้าสต็อกไม่พอให้ยกเลิกทั้งบิล</p>
+        <div class="hist"><div><b>verify</b> <span class="faint">· 2 นาที</span></div><div>แก้โค้ด <span class="faint">· 14 นาที</span></div><div>TDD — 6 test <span class="faint">· 31 นาที</span></div><div>worktree <span class="faint">· 40 นาที</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- คลังโน้ต -->
+  <section class="page" id="notes">
+    <div class="h"><h1>คลังโน้ต</h1><span class="muted">48 โน้ต · 4 ยังไม่ตรวจ</span><span class="sp"></span><button class="btn primary">＋ โน้ตใหม่</button></div>
+    <div class="bigsearch">⌕ ค้นในคลังโน้ต… เช่น "stock", "SSO"</div>
+    <div class="notes">
+      <div class="filters">
+        <button class="nav on">ทั้งหมด<span class="n">48</span></button>
+        <button class="nav">ยังไม่ตรวจ<span class="n hot">4</span></button>
+        <div class="nav-group">ชนิด</div>
+        <button class="nav">การตัดสินใจ<span class="n">12</span></button>
+        <button class="nav">บทเรียน<span class="n">15</span></button>
+        <button class="nav">ไอเดีย<span class="n">9</span></button>
+        <button class="nav">อ้างอิง<span class="n">8</span></button>
+        <button class="nav">ทั่วไป<span class="n">4</span></button>
+      </div>
+      <div class="box">
+        <div class="note"><div style="display:flex;gap:6px;align-items:center"><span class="chip">บทเรียน</span><span class="chip warn">ยังไม่ตรวจ</span><span class="code">INV-POS-14</span><span class="faint" style="margin-left:auto;font-size:12px">Claude Code · 20 นาที</span></div><div class="t">SQLite ต้องเปิด BEGIN IMMEDIATE ตอนตัดสต็อก</div><p>ถ้าใช้ BEGIN ธรรมดา สอง request พร้อมกันจะอ่านสต็อกเดียวกันแล้วตัดเกิน ต้อง lock ตั้งแต่ต้น transaction…</p></div>
+        <div class="note"><div style="display:flex;gap:6px;align-items:center"><span class="chip">การตัดสินใจ</span><span class="code">HR-LEAVE</span><span class="faint" style="margin-left:auto;font-size:12px">คุณ · 2 วัน</span></div><div class="t">ใช้ SSO ของบริษัทแทน login เอง</div><p>ลดภาระเก็บรหัสผ่าน และ HR ต้องการให้ปิดบัญชีพนักงานที่ลาออกได้จากที่เดียว</p></div>
+        <div class="note"><div style="display:flex;gap:6px;align-items:center"><span class="chip">ไอเดีย</span><span class="chip">owner-only</span><span class="faint" style="margin-left:auto;font-size:12px">คุณ · 5 วัน</span></div><div class="t">แอปเช็กอินห้องประชุม</div><p>ใช้ QR หน้าห้อง ปล่อยห้องอัตโนมัติถ้าไม่มีใครเช็กอินใน 10 นาที</p></div>
+        <div class="note"><div style="display:flex;gap:6px;align-items:center"><span class="chip">อ้างอิง</span><span class="faint" style="margin-left:auto;font-size:12px">OpenBot · 1 สัปดาห์</span></div><div class="t">ขนาดกระดาษเครื่องพิมพ์ใบเสร็จ 58mm vs 80mm</div><p>58mm พิมพ์ได้ 32 ตัวอักษรต่อบรรทัด ฟอนต์ไทยต้องเผื่อสระบนล่าง…</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const crumbs = { overview: "<b>ภาพรวม</b>", inbox: "<b>รอคุณ</b>", project: "ระบบ / <b>INV-POS</b> / Tickets", notes: "<b>คลังโน้ต</b>" };
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-go]"); if (!el) return;
+  const id = el.dataset.go;
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === id));
+  document.querySelectorAll("aside .nav").forEach((n) => n.classList.toggle("on", n.dataset.go === id));
+  document.getElementById("crumb").innerHTML = crumbs[id];
+  scrollTo(0, 0);
+});
+</script>
+</body>
+</html>

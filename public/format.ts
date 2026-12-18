@@ -1,4 +1,4 @@
-import type { Health, Phase } from "../src/core/domain.ts";
+import type { Phase, TicketStatus } from "../src/core/domain.ts";
 import type { Tone } from "./kit.ts";
 
 /** Small helpers shared by every view of the page: escaping, display formats, the API call. */
@@ -7,18 +7,10 @@ export function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export function healthTone(h: Health): Tone {
-  return h === "On Track" ? "success" : h === "At Risk" ? "warning" : "danger";
-}
-
 export function phaseTone(phase: Phase): Tone {
   if (phase === "Deployed / Live") return "success";
   if (phase === "In Development" || phase === "Testing / UAT") return "brand";
   return "neutral";
-}
-
-export function updatedLabel(days: number) {
-  return days === 0 ? "อัปเดตวันนี้" : `อัปเดต ${days} วันที่แล้ว`;
 }
 
 export const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -48,6 +40,17 @@ export function ticketHref(code: string, ref: string) {
   return `${projectHref(code)}/${encodeURIComponent(ref)}`;
 }
 
+/* ===== Ticket status (shared by the ระบบ page's Kanban and the Ticket drawer) ===== */
+
+export const STATUS_LABEL: Record<TicketStatus, string> = {
+  draft: "Draft",
+  queued: "ต้องทำ",
+  "in-progress": "กำลังทำ",
+  "in-review": "รอรีวิว PR",
+  unclear: "รอคุณตัดสิน",
+  done: "เสร็จ",
+};
+
 /* ===== API: the page only talks to the REST adapter ===== */
 
 export class ApiError extends Error {
@@ -76,11 +79,29 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
+/** What to tell the owner about something a `catch` caught. */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /** GET a file the board serves as text (an attached .md / .html). */
 export async function apiText(path: string): Promise<string> {
   const res = await fetch(path);
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return res.text();
+}
+
+/**
+ * Loads overlap (every pushed change refetches), so an older response can
+ * arrive after a newer one. Call the returned `begin()` when a load starts; the
+ * check it returns says whether that load is still the newest when it lands.
+ */
+export function latestOnly(): () => () => boolean {
+  let newest = 0;
+  return () => {
+    const mine = ++newest;
+    return () => mine === newest;
+  };
 }
 
 /** "5 นาทีที่แล้ว" for a moment in the past. */

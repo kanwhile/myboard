@@ -116,7 +116,7 @@ export function runnerRoutes(machines: Machines, runner: Runner, cleanup: Worktr
     "/api/runner/jobs/next": {
       POST: runnerRoute(machines, async (machine, req, server) => {
         server?.timeout(req, 0); // idle by design while it waits
-        return Response.json({ job: await runner.nextJob(machine, req.signal), machine });
+        return Response.json({ ...(await runner.nextJob(machine, req.signal)), machine });
       }),
     },
     "/api/runner/jobs/:id/started": report(runner.reportStarted),

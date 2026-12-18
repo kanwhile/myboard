@@ -9,6 +9,9 @@
 import "@awesome.me/webawesome/dist/styles/themes/default.css";
 import "./theme.css";
 import { esc } from "./format.ts";
+import { MEANING, type Meaning, type Tone } from "./meaning.ts";
+import { PICK_STEPS, PICK_STEP_LABELS, type PickStep } from "../src/core/domain.ts";
+import type { AgentKind } from "../src/core/agent-domain.ts";
 
 import { registerIconLibrary } from "@awesome.me/webawesome/dist/webawesome.js";
 import "@awesome.me/webawesome/dist/components/badge/badge.js";
@@ -95,6 +98,45 @@ const ICONS: Record<string, string> = {
   "git-pull-request": '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M18 16V9a2 2 0 0 0-2-2h-4M14 5l-2 2 2 2"/>',
   "align-left": '<path d="M4 6h16M4 12h10M4 18h14"/>',
   paperclip: '<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
+  // Daily Brief (DESIGN.md): brand, menus and sub-tabs
+  sparkle: '<path d="M12 3c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8z" fill="currentColor"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/>',
+  crosshairs: '<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  "grid-2": '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',
+  columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+  "bars-staggered": '<path d="M4 6h10M8 12h12M6 18h9"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  "list-ol": '<path d="M10 6h11M10 12h11M10 18h11M4 4h1v4M4 8h2M4 14h2l-2 4h2"/>',
+  "wave-pulse": '<path d="M2 12h4l3-7 4 14 3-7h6"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  // Todo kinds and actions
+  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-2.5-4.5a1.5 1.5 0 0 1 2.5-1.5L8 14"/>',
+  "thumbs-up": '<path d="M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 2 2v4h6a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7"/>',
+  "list-check": '<path d="M11 6h10M11 12h10M11 18h10M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  forward: '<path d="M5 5l8 7-8 7zM13 5l8 7-8 7z"/>',
+  "rotate-left": '<path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 17"/>',
+  "rotate-right": '<path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 17"/>',
+  "arrow-up-right": '<path d="M7 17 17 7M8 7h9v9"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "chevron-up": '<path d="m18 15-6-6-6 6"/>',
+  "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+  "triangle-exclamation": '<path d="M12 3 2 20h20zM12 10v4M12 17v.01"/>',
+  "circle-xmark": '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  "box-archive": '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  "message": '<path d="M4 5h16v11H9l-5 4z"/>',
+  "paper-plane": '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+  wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/>',
+  "wifi-slash": '<path d="M3 3l18 18M8.5 16a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 5-2.7M14.5 9.9A10 10 0 0 1 19 12.5M2 9a15 15 0 0 1 4.5-2.9M11 5a15 15 0 0 1 11 4M12 19.5h.01"/>',
+  "keyboard": '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
 };
 
 const svg = (body: string) =>
@@ -108,16 +150,20 @@ registerIconLibrary("default", {
 
 /* ===== Status pills: one colour set for statuses everywhere ===== */
 
-export type Tone = "success" | "warning" | "danger" | "brand" | "neutral" | "draft";
+/* Tones and what each colour means live in meaning.ts (no DOM, so tests can import them). */
+export { MEANING, NOTE_KIND_MEANING, type Meaning, type Tone } from "./meaning.ts";
+
+const OWN_TONES: Partial<Record<Tone, string>> = { draft: "tone-draft", sky: "tone-sky", ink: "tone-ink" };
 
 /**
  * A status pill (เฟส, สุขภาพงาน, สถานะ Ticket, PR, todo …) in the board's
- * colour set, as a kit `<wa-tag>`. `draft` is the board's own purple on
- * `neutral`. (`<wa-badge>` is a live region; keep it for counts that change.)
+ * colour set, as a kit `<wa-tag>`. (`<wa-badge>` is a live region; keep it
+ * for counts that change.)
  */
 export function pill(tone: Tone, label: string, opts: { dot?: boolean; icon?: string; title?: string } = {}): string {
-  const variant = tone === "draft" ? "neutral" : tone;
-  const cls = tone === "draft" ? "pill tone-draft" : "pill";
+  const own = OWN_TONES[tone];
+  const variant = own ? "neutral" : tone;
+  const cls = own ? `pill ${own}` : "pill";
   const title = opts.title ? ` title="${esc(opts.title)}"` : "";
   const dot = opts.dot ? '<span class="dot" aria-hidden="true"></span>' : "";
   const icon = opts.icon ? `<wa-icon name="${esc(opts.icon)}"></wa-icon>` : "";
@@ -125,8 +171,115 @@ export function pill(tone: Tone, label: string, opts: { dot?: boolean; icon?: st
 }
 
 /** A count that changes (tab badges): `<wa-badge>` announces updates politely. */
-export function countBadge(tone: Exclude<Tone, "draft">, count: number): string {
-  return `<wa-badge variant="${tone}" appearance="filled" pill>${count}</wa-badge>`;
+export function countBadge(tone: Exclude<Tone, "draft" | "sky" | "ink">, count: number, opts: { loud?: boolean } = {}): string {
+  return `<wa-badge variant="${tone}" appearance="${opts.loud ? "accent" : "filled"}" pill>${count}</wa-badge>`;
+}
+
+/** A pill coloured by what it means (`MEANING`), not by a hand-picked tone. */
+export function meaningPill(meaning: Meaning, label: string, opts: Parameters<typeof pill>[2] = {}): string {
+  return pill(MEANING[meaning], label, opts);
+}
+
+/* ===== Sentence headings (DESIGN.md "หัวหน้าแบบประโยค") ===== */
+
+/** Highlight colours for words inside a heading: coral = รอคุณ, mint = Agent ทำอยู่, sun = ชื่อระบบ. */
+export type Highlight = "coral" | "sun" | "mint" | "lilac" | "sky";
+
+/** One highlighted run inside a sentence heading: a pill-shaped band of colour. `text` is escaped. */
+export function hl(hue: Highlight, text: string): string {
+  return `<span class="hl hl-${hue}">${esc(text)}</span>`;
+}
+
+export type PageHeadOptions = {
+  /** Small upper-case line above the title: page name, a count, a date. Escaped. */
+  eyebrow: string;
+  /**
+   * The big sentence. HTML: escape your own words with `esc` and mark the
+   * important ones with `hl`, e.g. `` `มี ${hl("coral", "3 เรื่อง")} รอคุณ` ``.
+   */
+  title: string;
+  /** Serif sentence under the title (what to do first). Escaped. */
+  lede?: string;
+  /** Smaller title for pages that are lists rather than a brief. */
+  size?: "l" | "m";
+  /** Extra HTML at the end of the eyebrow line (e.g. a pill). */
+  aside?: string;
+};
+
+/** The head every page starts with: eyebrow → sentence title → serif lede. */
+export function pageHead(o: PageHeadOptions): string {
+  return `
+    <header class="page-head${o.size === "m" ? " page-head-m" : ""}">
+      <div class="eyebrow">${esc(o.eyebrow)}${o.aside ? ` ${o.aside}` : ""}</div>
+      <h1>${o.title}</h1>
+      ${o.lede ? `<p class="lede">${esc(o.lede)}</p>` : ""}
+    </header>`;
+}
+
+/* ===== pick-task step bar ===== */
+
+export type StepBarInput = {
+  /** pick-task step the Agent last reported; null before it starts */
+  step: PickStep | null;
+  /** Stopped at that step because the Agent ran out of quota */
+  quotaStop?: object | boolean | null;
+  /** Ticket ref, for the screen-reader label */
+  ref: string;
+};
+
+/**
+ * The seven pick-task steps as segments: done = mint, current = sun,
+ * stopped (quota) = coral, the rest a hairline. `compact` = one row of short
+ * segments with "step · n/7" beside it (Agent cards); otherwise the full-width
+ * bar with a caption under it.
+ */
+export function stepBar(t: StepBarInput, opts: { compact?: boolean } = {}): string {
+  const total = PICK_STEPS.length;
+  const current = t.step ? PICK_STEPS.indexOf(t.step) : -1;
+  const segments = PICK_STEPS.map((step, i) => {
+    const state = i < current ? "done" : i === current ? (t.quotaStop ? "stopped" : "current") : "pending";
+    const word = { done: "เสร็จแล้ว", current: "กำลังทำ", stopped: "หยุดเพราะโควตา", pending: "ยังไม่ถึง" }[state];
+    return `<li class="seg is-${state}" title="${esc(`${PICK_STEP_LABELS[step]} — ${word}`)}"${state === "current" || state === "stopped" ? ' aria-current="step"' : ""}><span class="sr-only">${esc(`${PICK_STEP_LABELS[step]}: ${word}`)}</span></li>`;
+  }).join("");
+  const label = `ขั้นตอน pick-task ของ ${esc(t.ref)}`;
+  if (opts.compact) {
+    const caption = t.step ? `${esc(PICK_STEP_LABELS[t.step])} · ${current + 1}/${total}` : "ยังไม่เริ่ม";
+    return `<div class="step-bar is-compact"><ol class="step-segs" aria-label="${label}">${segments}</ol><span class="step-caption">${caption}</span></div>`;
+  }
+  const caption = t.step
+    ? `${t.quotaStop ? '<wa-icon name="gauge"></wa-icon> หยุดเพราะโควตา ที่' : "ขั้นตอน"} ${current + 1}/${total}: <span class="fg">${esc(PICK_STEP_LABELS[t.step])}</span>`
+    : "ยังไม่มี Agent รายงานว่าเริ่มทำ";
+  return `<div class="step-bar">
+    <ol class="step-segs" aria-label="${label}">${segments}</ol>
+    <div class="muted small">${caption}</div>
+  </div>`;
+}
+
+/* ===== Avatars ===== */
+
+/** Who did something: an Agent kind, the owner ("me") or Git. */
+export type AvatarWho = AgentKind | "me" | "git";
+
+const AVATARS: Record<AvatarWho, { label: string; initials: string; hue: string }> = {
+  "claude-code": { label: "Claude Code", initials: "CC", hue: "#e0896a" },
+  opencode: { label: "OpenCode", initials: "OC", hue: "#d9d4cc" },
+  codex: { label: "Codex", initials: "CX", hue: "#9fd3bd" },
+  openbot: { label: "OpenBot", initials: "OB", hue: "#c9bcff" },
+  cursor: { label: "Cursor", initials: "CU", hue: "#b9c6d8" },
+  custom: { label: "REST / อื่น ๆ", initials: "AG", hue: "#e3d6b8" },
+  me: { label: "ฉัน", initials: "ฉัน", hue: "var(--sun)" },
+  git: { label: "Git", initials: "git", hue: "#9fd3bd" },
+};
+
+/**
+ * A round avatar: initials on the kind's colour (always dark text, both
+ * themes). `name` replaces the kind's label in the tooltip.
+ */
+export function avatar(who: AvatarWho, opts: { size?: "s" | "m" | "l"; name?: string } = {}): string {
+  const a = AVATARS[who] ?? AVATARS.custom;
+  const size = opts.size && opts.size !== "m" ? ` av-${opts.size}` : "";
+  const title = opts.name ? `${opts.name} · ${a.label}` : a.label;
+  return `<span class="avatar${size}" style="--av:${a.hue}" title="${esc(title)}" role="img" aria-label="${esc(title)}">${esc(a.initials)}</span>`;
 }
 
 /* ===== Select values ===== */
@@ -135,6 +288,24 @@ export function countBadge(tone: Exclude<Tone, "draft">, count: number): string 
 // but phases like "In Development" do. Encode on the way in, decode on the way out.
 export const optionValue = (value: string) => encodeURIComponent(value);
 export const fromOptionValue = (value: string) => decodeURIComponent(value);
+
+/* ===== Choice chips ===== */
+
+export type Choice = { value: string; label: string; icon?: string };
+
+/**
+ * The options of a `<wa-radio-group class="choice">`: one pill per option,
+ * the picked one in ink (DESIGN.md "ชิปเลือก"). The group keeps its usual
+ * `value` and `change` event, so forms read it like any other control.
+ */
+export function choiceChips(choices: Choice[]): string {
+  return choices
+    .map(
+      (c) =>
+        `<wa-radio appearance="button" value="${esc(c.value)}">${c.icon ? `<wa-icon name="${esc(c.icon)}"></wa-icon> ` : ""}${esc(c.label)}</wa-radio>`,
+    )
+    .join("");
+}
 
 /* ===== Toast ===== */
 

@@ -15,19 +15,35 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 4;
+export const RUNNER_PROTOCOL = 5;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
  *
  *   PUT  /api/runner/repos            { repos: [{ code, repo }] }   the machine's whole list (on connect)
  *   PUT  /api/runner/repos/:code      { repo }                      one ระบบ; DELETE takes it away
- *   POST /api/runner/jobs/next        long-poll → { job: RunnerJob | null }; a hanging poll keeps the เครื่อง connected
+ *   POST /api/runner/jobs/next        long-poll → { job: RunnerJob | null, stop: string[] }; a hanging poll keeps the เครื่อง connected
  *   POST /api/runner/jobs/:id/started { sessionId, worktree, branch }   OpenCode is up
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
- *   POST /api/runner/jobs/:id/ended   { failed, note }                  the run is over (note ≤ 1000 chars)
+ *   POST /api/runner/jobs/:id/ended   { failed, note, log?, stopped? }  the run is over (note ≤ 1000 chars;
+ *                                                                        log = the end of OpenCode's log as lines to read, since protocol 5)
+ *
+ * `log` is what `readableLog` makes of OpenCode's `--format json` log, one line
+ * each, at most MAX_LOG_TAIL UTF-8 bytes and cut at a line start (`lastLines`).
+ * The runner replaces its own repo and worktree paths and its HOME in `log` and
+ * `note` before it sends them (`<repo>`, `<worktree>`, `~`): the board never
+ * holds a path of another machine's repo.
  *
  * A report is accepted only from the เครื่อง the job went to.
+ *
+ * Stopping a run (protocol 5): `stop` lists the jobs of this machine whose run
+ * the owner asked to stop and that have not ended. The runner stops OpenCode of
+ * each one it is running and reports `ended` with `stopped: true`; the board
+ * records the run as stopped by the owner. A run whose OpenCode had ended on
+ * its own is reported without `stopped` and keeps how it really ended. A new stop is answered at once (a waiting poll is
+ * released); after that it comes with every answer until the run has ended, so
+ * the runner must take hearing it again as harmless. Runners before protocol 5 did not
+ * read `stop`: the board would wait for a stop that never happens.
  *
  * Answers to a report (protocol 3) — the runner keeps its record of the run
  * until the board has answered about that run:
@@ -97,6 +113,22 @@ export function isBranchName(value: unknown): value is string {
 /** An OpenCode session id either side will take from the other (it goes into a command line). */
 export function isSessionId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 200 && /^ses_[A-Za-z0-9]+$/.test(value);
+}
+
+/** How much of the end of OpenCode's log a runner sends with `ended`, and the board keeps, in UTF-8 bytes. */
+export const MAX_LOG_TAIL = 32 * 1024;
+
+/**
+ * The end of `text` that fits in `maxBytes` UTF-8 bytes, starting at a line
+ * start: no half line (or half character) is left at the top. Both sides cut
+ * a log with it: the runner before it sends, the board before it keeps.
+ */
+export function lastLines(text: string, maxBytes: number): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= maxBytes) return text;
+  const tail = new TextDecoder().decode(bytes.subarray(bytes.length - maxBytes));
+  const start = tail.indexOf("\n");
+  return start === -1 ? "" : tail.slice(start + 1);
 }
 
 /** How long the board holds a poll with no job. */

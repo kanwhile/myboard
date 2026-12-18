@@ -21,6 +21,10 @@ export type RunRow = {
   /** The id a machine's runner reports under; NULL for the server's own runs. */
   job_id: string | null;
   cleanup: RunCleanup;
+  /** When the owner asked to stop it; NULL = nobody did. */
+  stop_requested_at: string | null;
+  /** The end of OpenCode's log as lines to read (its paths hidden), sent by a เครื่อง's runner with the end of the run. NULL on the server (its log file is here). */
+  log_tail: string | null;
 };
 
 /**
@@ -69,5 +73,6 @@ export function latestRunOf(db: Database, ticketId: number, now: Date, offlineAf
     worktreeRemoved,
     command: worktreeRemoved ? "" : `cd '${row.worktree.replaceAll("'", `'\\''`)}' && opencode --session ${row.session_id}`,
     machine: machine?.name ?? SERVER_MACHINE,
+    stopRequestedAt: row.stop_requested_at,
   };
 }

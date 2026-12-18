@@ -5,6 +5,7 @@ import {
   PICK_STEP_LABELS,
   PICK_STEPS,
   PR_STATES,
+  prNeedsFix,
   SECTION,
   TICKET_STATUSES,
   type QueueView,
@@ -15,7 +16,6 @@ import {
 } from "./domain.ts";
 import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
-import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
 import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
@@ -48,7 +48,11 @@ export const REVIEW_PR = "review-pr";
 
 export type Tracker = ReturnType<typeof createTracker>;
 
-export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
+/**
+ * `cannotRun`: why "รัน" would be refused for a Ticket now — the runner's rule
+ * (runner.ts), handed in so the คิว shows the board's words.
+ */
+export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, cannotRun: (ref: string) => string | null = () => null) {
   /** `list_cards`: Tickets in one status. The queue leaves out Tickets still blocked. */
   function listCards(status: unknown, project?: unknown): Ticket[] {
     const s = oneOf(status, TICKET_STATUSES, "status");
@@ -127,11 +131,11 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
   }
 
   // The owner reviewed the PR: approve → done + MERGED; changes → CHANGES_REQUESTED, still in review.
-  inbox.onResolved((request) => {
+  inbox.onResolved((request, verdict) => {
     if (request.source !== REVIEW_PR || !request.ticket) return;
     const card = board.getTicket(request.ticket);
     if (card.status !== "in-review" || !card.pr) return;
-    if (request.answer === REQUEST_TYPE_LABELS.approve.done) {
+    if (verdict.approved) {
       closeMerged(card, card.pr);
     } else {
       board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "CHANGES_REQUESTED" } });
@@ -328,7 +332,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
   /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
   function getCardPr(ref: unknown) {
     const card = board.getTicket(requireRef(ref));
-    return { ref: card.ref, status: card.status, pr: card.pr };
+    return { ref: card.ref, status: card.status, pr: card.pr, ci: card.ci };
   }
 
   /**
@@ -351,7 +355,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
 
   /** The คิว tab: running sessions, the queue (blocked ones last) and PRs waiting for review. */
   function queue(): QueueView {
-    const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t) }));
+    const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t), cannotRun: cannotRun(t.ref) }));
     const working = [...board.listTicketsByStatus("in-progress"), ...board.listTicketsByStatus("in-review")];
     return {
       running: board.listTicketsByStatus("in-progress").filter((t) => !t.quotaStop),
@@ -359,7 +363,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       review: board
         .listTicketsByStatus("in-review")
         .filter((t) => !t.quotaStop)
-        .map((t) => ({ ...t, next: reviewNext(t) })),
+        .map((t) => ({ ...t, next: reviewNext(t), cannotRun: prNeedsFix(t) ? cannotRun(t.ref) : null })),
       quotaStopped: working.filter((t) => t.quotaStop),
     };
   }
@@ -378,18 +382,30 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return taskQueueConfig({ code: project.code, repoLink: project.links.repo });
   }
 
+  /**
+   * An Agent's write on a Ticket that went through: from now on the board knows
+   * that Agent holds the Ticket (a message on the Ticket goes to it).
+   */
+  function holding<A extends unknown[], R>(write: (agentId: string, ref: unknown, ...rest: A) => R) {
+    return (agentId: string, ref: unknown, ...rest: A): R => {
+      const result = write(agentId, ref, ...rest);
+      board.setTicketAgent(requireRef(ref), agentId);
+      return result;
+    };
+  }
+
   return {
     sampleConfig,
     listCards,
     getCard,
-    setCardStatus,
-    reportCard,
-    setCardPr,
-    appendCardSection,
+    setCardStatus: holding(setCardStatus),
+    reportCard: holding(reportCard),
+    setCardPr: holding(setCardPr),
+    appendCardSection: holding(appendCardSection),
     getCardPr,
     prMerged,
     getCardAttachment,
-    attachCardFile,
+    attachCardFile: holding(attachCardFile),
     pick,
     requeue,
     queue,

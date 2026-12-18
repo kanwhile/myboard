@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 import {
   addMachine,
@@ -411,12 +411,12 @@ describe("choosing the machine", () => {
 });
 
 describe("where the next run of a Ticket goes", () => {
-  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[] };
+  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[]; cannotRun: string | null };
 
   test("the board says which machines can take it and whether the owner has to choose", async () => {
     await setup({ server: true });
     await addTicket();
-    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }] });
+    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }], cannotRun: null });
 
     const { token } = await addMachine(board, "asleep");
     await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
@@ -431,6 +431,7 @@ describe("where the next run of a Ticket goes", () => {
         { name: "asleep", connected: false },
         { name: "macbook", connected: true },
       ],
+      cannotRun: null,
     });
     expect((await board.get("/api/tickets/POS-99/run")).status).toBe(404);
   });
@@ -681,11 +682,7 @@ describe("after the PR is merged", () => {
 
 test("the page bundle lets the owner choose the machine and shows where a Ticket ran", async () => {
   await setup();
-  const html = await (await board.get("/")).text();
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
-  const bundle = (
-    await Promise.all(scripts.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
-  ).join("\n");
+  const { bundle } = await pageBundle(board);
 
   for (const text of ["data-run-machine", "devboard-run-machine:", "รันได้ที่", "session อยู่ที่เครื่องนั้น"]) expect(bundle).toContain(text);
   // Whether to ask is the board's answer (GET /api/tickets/:ref/run), not a rule the page repeats.

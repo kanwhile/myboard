@@ -14,48 +14,45 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner container">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">DC</div>
-        <div class="brand-text">
-          <h1>Dev Command Center</h1>
-          <p class="muted">ศูนย์รวมติดตามสถานะการพัฒนาระบบทั้งหมด</p>
-        </div>
-      </div>
+      <a class="brand" href="#/" title="Dev Command Center">
+        <span class="brand-mark" aria-hidden="true"><wa-icon name="sparkle"></wa-icon></span>
+        <span class="brand-name">Command Center</span>
+      </a>
+      <wa-tab-group id="menuTabs" class="menu-seg" aria-label="เมนู" without-scroll-controls></wa-tab-group>
       <div class="topbar-actions">
         <wa-badge id="liveStatus" class="live-status" variant="warning" appearance="filled" pill data-online="false" role="status" title="กำลังเชื่อมต่อ"><span class="dot" aria-hidden="true"></span><span>กำลังเชื่อมต่อ…</span></wa-badge>
-        <wa-button id="themeBtn" appearance="outlined" title="สลับธีมสว่าง / มืด">
+        <wa-button id="themeBtn" appearance="outlined" title="สลับธีมสว่าง / มืด" class="icon-btn">
           <wa-icon name="circle-half-stroke" label="สลับธีมสว่าง / มืด"></wa-icon>
         </wa-button>
         <wa-button id="noteBtn" appearance="outlined" title="จดโน้ตเร็ว (กด N จากหน้าไหนก็ได้)">
           <wa-icon slot="start" name="pen"></wa-icon>
-          จดโน้ต <kbd class="kbd-hint" slot="end">N</kbd>
+          <span class="label-long">จดโน้ต</span> <kbd class="kbd-hint" slot="end">N</kbd>
         </wa-button>
-        <wa-button id="openAddBtn" variant="brand">
+        <wa-button id="openAddBtn" class="ink">
           <wa-icon slot="start" name="plus"></wa-icon>
-          เพิ่มระบบใหม่
+          ระบบใหม่
         </wa-button>
       </div>
     </div>
   </header>
 
   <main class="container main">
-    <wa-tab-group id="viewTabs" class="panel view-tabs" aria-label="มุมมอง" without-scroll-controls></wa-tab-group>
+    <wa-tab-group id="subTabs" class="subnav" aria-label="มุมมองย่อย" without-scroll-controls hidden></wa-tab-group>
     <section id="mainView" aria-live="polite"></section>
   </main>
 
   <wa-drawer id="ticketDrawer" placement="end" without-header light-dismiss class="ticket-drawer"></wa-drawer>
 
-  <wa-dialog id="addDialog" label="เพิ่มระบบใหม่เข้าบอร์ด" style="--width: 560px">
+  <wa-dialog id="addDialog" class="brief-dialog" label="เพิ่มระบบเข้าบอร์ด" style="--width: 580px">
+    <div slot="label" class="dlg-title"><span class="dlg-hint">ระบบใหม่</span>เพิ่มระบบเข้าบอร์ด</div>
     <form id="addForm" class="form" novalidate>
       <div class="grid-3">
         <wa-input class="span-2" name="name" label="ชื่อระบบ" autofocus required placeholder="เช่น ระบบแจ้งซ่อมออนไลน์"></wa-input>
         <wa-input name="code" label="รหัสระบบ" required maxlength="16" placeholder="FIX-APP" class="code-input" pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"></wa-input>
       </div>
       <wa-input name="category" label="หมวด" placeholder="เช่น Core Operations"></wa-input>
-      <div class="grid-2">
-        <wa-select name="phase" id="phaseSelect" label="เฟส"></wa-select>
-        <wa-select name="health" id="healthSelect" label="สุขภาพงาน"></wa-select>
-      </div>
+      <wa-radio-group name="phase" id="phaseChoice" class="choice" label="เฟส" orientation="horizontal"></wa-radio-group>
+      <wa-radio-group name="health" id="healthChoice" class="choice" label="สุขภาพงาน" orientation="horizontal"></wa-radio-group>
       <wa-input name="nextFocus" label="Next Focus" placeholder="เช่น ออกแบบ Database Schema และ API Spec"></wa-input>
       <div class="grid-2">
         <wa-input name="stack" label="Stack (คั่นด้วยจุลภาค)" placeholder="Next.js, PostgreSQL"></wa-input>
