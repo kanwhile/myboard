@@ -16,7 +16,6 @@ import {
 } from "./domain.ts";
 import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
-import { isApproval } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
 import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
@@ -132,11 +131,11 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
   }
 
   // The owner reviewed the PR: approve → done + MERGED; changes → CHANGES_REQUESTED, still in review.
-  inbox.onResolved((request) => {
+  inbox.onResolved((request, verdict) => {
     if (request.source !== REVIEW_PR || !request.ticket) return;
     const card = board.getTicket(request.ticket);
     if (card.status !== "in-review" || !card.pr) return;
-    if (isApproval(request.answer)) {
+    if (verdict.approved) {
       closeMerged(card, card.pr);
     } else {
       board.recordTicketWork(card.ref, { pr: { ...card.pr, state: "CHANGES_REQUESTED" } });

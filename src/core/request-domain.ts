@@ -77,8 +77,9 @@ export function approvedAnswer(comment: string | null): string {
   return comment ? `${REQUEST_TYPE_LABELS.approve.done}${COMMENT}${comment}` : REQUEST_TYPE_LABELS.approve.done;
 }
 
-/** The owner approved (with or without a comment), as opposed to asking for changes. */
-export function isApproval(answer: string | null): boolean {
-  const done = REQUEST_TYPE_LABELS.approve.done;
-  return answer === done || !!answer?.startsWith(done + COMMENT);
-}
+/**
+ * What the owner decided when closing a todo, next to the answer text.
+ * `approved`: an approve todo was approved (with or without a comment), not
+ * sent back with changes; false for every other kind of close.
+ */
+export type Verdict = { approved: boolean };

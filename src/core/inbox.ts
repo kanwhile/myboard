@@ -5,6 +5,7 @@ import type { Agent, AgentKind } from "./agent-domain.ts";
 import { optionalText, requireText } from "./domain.ts";
 import {
   approvedAnswer,
+  type Verdict,
   REQUEST_STATUSES,
   REQUEST_TYPE_LABELS,
   REQUEST_TYPES,
@@ -132,6 +133,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
   function resolve(id: unknown, body: Record<string, unknown>): Resolution {
     const request = requireOpen(id);
     let answer: string;
+    let verdict: Verdict = { approved: false };
     switch (request.type) {
       case "decision": {
         rejectUnknownKeys(body, ["option", "answer"], "คำตอบ");
@@ -153,6 +155,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
         const comment = body.comment === undefined || body.comment === "" ? null : requireText(body.comment, "comment", MAX_TEXT);
         if (changes && comment) throw new BoardError("invalid", "อนุมัติพร้อมความเห็น (comment) หรือขอแก้ (changes) อย่างใดอย่างหนึ่ง");
         answer = changes ? `ขอแก้: ${changes}` : approvedAnswer(comment);
+        verdict = { approved: !changes };
         break;
       }
       default:
@@ -162,7 +165,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     if (request.type === "manual" && request.checklist.length) {
       setChecklist(request.id, request.checklist.map((c) => ({ ...c, done: true })));
     }
-    return close(request, answer);
+    return close(request, answer, "done", verdict);
   }
 
   /** Tick one checklist item of a ทำแทน todo; ticking the last one closes it. */
@@ -214,7 +217,12 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
   }
 
   /** Close with the answer, log it, and hand the Agent back its work if nothing else blocks it. */
-  function close(request: InboxRequest, answer: string, status: "done" | "cancelled" = "done"): Resolution {
+  function close(
+    request: InboxRequest,
+    answer: string,
+    status: "done" | "cancelled" = "done",
+    verdict: Verdict = { approved: false },
+  ): Resolution {
     db.query("UPDATE requests SET status = ?, answer = ?, resolved_at = ? WHERE id = ?").run(
       status,
       answer,
@@ -228,7 +236,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       board.changes.publish({ type: "todo.cancelled", project: closed.project, data: closed });
     } else {
       board.changes.publish({ type: "todo.resolved", project: closed.project, data: closed });
-      for (const listener of resolvedListeners) listener(closed);
+      for (const listener of resolvedListeners) listener(closed, verdict);
     }
 
     let agent: Agent | null = null;
@@ -248,9 +256,13 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     return !!db.query("SELECT 1 FROM requests WHERE agent_id = ? AND status = 'open' AND blocking = 1 LIMIT 1").get(agentId);
   }
 
-  /** Other Board Core rules react to a closed todo here (e.g. the tracker's owner confirmation). */
-  const resolvedListeners: ((request: InboxRequest) => void)[] = [];
-  function onResolved(listener: (request: InboxRequest) => void) {
+  /**
+   * Other Board Core rules react to a closed todo here (e.g. the tracker's owner
+   * confirmation). `verdict` says what the owner decided, so no rule reads it
+   * back out of the answer text, which is for people.
+   */
+  const resolvedListeners: ((request: InboxRequest, verdict: Verdict) => void)[] = [];
+  function onResolved(listener: (request: InboxRequest, verdict: Verdict) => void) {
     resolvedListeners.push(listener);
   }
 
