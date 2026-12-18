@@ -714,10 +714,10 @@ function prSection(t: Ticket): string {
   return section(
     "Pull request",
     `<div class="dw-link is-pr">
-      <wa-icon name="code-pull-request" aria-hidden="true"></wa-icon>
+      <wa-icon name="git-pull-request" aria-hidden="true"></wa-icon>
       <span class="dw-link-text"><b>#${pr.number}</b> ${esc(t.title)}</span>
       ${prPill(pr)}${ciPill(t.ci)}
-      ${pr.url ? `<wa-button size="s" appearance="outlined" href="${esc(pr.url)}" target="_blank" rel="noreferrer">เปิดใน GitHub<wa-icon slot="end" name="arrow-up-right-from-square"></wa-icon></wa-button>` : ""}
+      ${pr.url ? `<wa-button size="s" appearance="outlined" href="${esc(pr.url)}" target="_blank" rel="noreferrer">เปิดใน GitHub<wa-icon slot="end" name="arrow-up-right"></wa-icon></wa-button>` : ""}
     </div>`,
   );
 }

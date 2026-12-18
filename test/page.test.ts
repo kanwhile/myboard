@@ -41,6 +41,26 @@ test("the page bundle includes the Web Awesome components and theme", async () =
   expect(theme.filter((token) => !bundle.toLowerCase().includes(token))).toEqual([]);
 });
 
+test("every icon the board's own markup names is in the bundled icon set", async () => {
+  board = await startTestBoard();
+
+  const { bundle } = await pageBundle(board);
+
+  // The default icon library is the board's own SVG map (kit.ts): `name: '<path …'`.
+  const registered = new Set(
+    [...bundle.matchAll(/[{,]\s*(?:"([a-z0-9-]+)"|([a-z0-9]+))\s*:\s*'<(?:path|circle|rect|line|polyline|polygon|ellipse|g)\b/g)].map((m) => m[1] ?? m[2]),
+  );
+  expect(registered.has("circle-half-stroke")).toBe(true);
+  // A literal name with no `library=` goes to that map; an unknown name renders as blank space.
+  const named = [...bundle.matchAll(/<wa-icon\b([^>]*)>/g)]
+    .map((m) => m[1]!)
+    .filter((attrs) => !/\blibrary=/.test(attrs))
+    .map((attrs) => /\bname=\\?"([a-z0-9-]+)\\?"/.exec(attrs)?.[1])
+    .filter((name): name is string => !!name);
+  expect(named.length).toBeGreaterThan(10);
+  expect([...new Set(named.filter((name) => !registered.has(name)))].sort()).toEqual([]);
+});
+
 /** Every Extended_Pictographic character in the files of an installed package. */
 function pictographsIn(dir: string): Set<string> {
   const found = new Set<string>();

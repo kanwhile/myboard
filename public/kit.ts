@@ -108,6 +108,7 @@ const ICONS: Record<string, string> = {
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',
   columns: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
   "bars-staggered": '<path d="M4 6h10M8 12h12M6 18h9"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   "list-ol": '<path d="M10 6h11M10 12h11M10 18h11M4 4h1v4M4 8h2M4 14h2l-2 4h2"/>',
   "wave-pulse": '<path d="M2 12h4l3-7 4 14 3-7h6"/>',
   server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
