@@ -6,7 +6,7 @@
 
 **Blocked by:** —
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Board Core + REST: ยกเลิก todo (Agent ที่รออยู่ถูกปลุกและรู้ว่าถูกยกเลิก), ลบ todo manual ของเจ้าของ, approve พร้อมความเห็น
 - [x] ข้อความถึง Agent: ผูกกับ Ticket หรือ todo, ปลุก Agent ผ่าน waker, Agent อ่านผ่าน MCP (tool เดิมหรือ tool ใหม่ — ตัดสินใจและบอกใน Comments) และแสดงใน Activity
@@ -23,3 +23,5 @@
 - หน้าเว็บ: secret มีช่อง "ฝากถึง <Agent>" ที่มีปุ่ม "ฝาก" ของตัวเอง (ส่งทันที todo ยังเปิด — ไม่ส่งพร้อม "ส่ง" เพราะจะปลุก Agent สองครั้งติดกัน) และ "ยกเลิก todo" (ไม่มีช่องเหตุผลในหน้าเว็บ ถ้าอยากบอกเหตุผลให้ฝากข้อความก่อน) · manual ของเจ้าของมี "ลบ" · approve ช่องเดียวเป็นความเห็นตอนอนุมัติ และเป็นสิ่งที่ขอแก้ตอนกดขอแก้ · drawer ใช้ route ใหม่
 - ข้อจำกัด: Ticket ที่ `by` ไม่ตรงกับชื่อ Agent ที่เชื่อมบอร์ด (เช่น seed `opencode` หรือการรันจากปุ่ม "รัน" ที่ไม่มี Agent เชื่อม) → ข้อความรออยู่ที่ Ticket ไม่มีการปลุก
 - ตรวจด้วยมือ (seed ใน HOME ชั่วคราว, port 4714): ฝากถึง Agent บนแผ่น secret → toast + Activity, ยกเลิก todo → แผ่นปลิว status cancelled, approve พร้อมความเห็น → answer มีความเห็น, ลบ todo manual → หายจากกอง, drawer INV-POS-3 ฝาก → Activity + toast "ฝากไว้ที่ Ticket", ช่องฝาก + ปุ่มในธีมมืด · ไม่ได้ตรวจการปลุกจริงด้วย openbot-cli (มีใน test ด้วย fake)
+
+- 2026-12-18: Merged into redesign/daily-brief (6133a83, merge 8573386). Closed by the coordinator. Not checked: a real wake through openbot-cli (the tests use a fake). A Ticket message reaches nobody if no Agent name matches the Ticket's `by`.
