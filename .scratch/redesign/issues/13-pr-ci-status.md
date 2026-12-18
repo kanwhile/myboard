@@ -6,7 +6,7 @@
 
 **Blocked by:** —
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Board Core: เก็บสถานะ CI คู่กับข้อมูล PR ของ Ticket อัปเดตตอน sync PR (ใช้ `gh` แบบเดียวกับที่ pr-sync ใช้อยู่) และตอนที่ Agent รายงานขั้น `ci` ถ้าเหมาะ
 - [x] REST และ MCP (`get_card`) ส่งสถานะ CI ออกไป
@@ -21,3 +21,5 @@
 - `get_card` ส่ง `card.ci` · `get_card_pr` เพิ่ม `ci` (test เดิม 3 ตัวที่เทียบผลตรงตัวเพิ่ม `ci: null`)
 - หน้าเว็บ: `ciPill(ci)` ใน `public/queue.ts` (สีจาก `CI_MEANING` / ป้ายจาก `CI_LABEL` ใน `public/meaning.ts`) ใช้ใน drawer (แถว PR + กล่อง Pull request), การ์ด Kanban (ไม่แสดงบนการ์ดเสร็จ), แถว PR ค้าง และการ์ดกำลังรันในหน้าคิว
 - ตรวจด้วยมือ (seed ใน HOME ชั่วคราว ตั้ง `pr_ci` ใน DB เอง, ธีมสว่าง 1194px): คิว (กำลังรัน "CI กำลังรัน", PR ค้าง "CI ไม่ผ่าน"), Kanban INV-POS, drawer INV-POS-2 — ยังไม่ได้ดูธีมมืด และไม่ได้ลองกับ GitHub จริง
+
+- 2026-12-18: Merged into redesign/daily-brief (851bc0f). Closed by the coordinator. Not checked by hand: the dark theme, and a run against real GitHub.
