@@ -842,7 +842,7 @@ kbd {
 .sys-focus-cell .sys-next { font-size: 14px; }
 
 /* Phase Pipeline: one sunk column per เฟส, compact paper cards */
-.phase-board { display: grid; grid-template-columns: repeat(6, minmax(170px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.phase-board { display: grid; grid-template-columns: repeat(6, minmax(160px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
 .phase-col {
   background: var(--sunk); border-radius: var(--radius-cards); padding: 10px; min-height: 360px;
   display: flex; flex-direction: column; gap: 8px; border: 1px dashed transparent; transition: border-color 200ms, background 200ms;
