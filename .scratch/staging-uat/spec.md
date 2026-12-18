@@ -1,6 +1,6 @@
 # ทดสอบบน staging (UAT)
 
-Status: ready-for-agent
+Status: done
 
 คำศัพท์: `GLOSSARY.md` · การตัดสินใจ: ADR-0008 (เขียนใน ticket 01)
 
