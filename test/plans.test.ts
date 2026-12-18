@@ -418,8 +418,10 @@ describe("รอบที่ (round)", () => {
       down: async () => {
         const db = new Database(board.dbPath);
         const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
+        // Undo the migrations from the round column on: the round column, then the messages table (redesign 14).
+        db.run("DROP TABLE messages");
         db.run("ALTER TABLE plans DROP COLUMN round");
-        db.run(`PRAGMA user_version = ${user_version - 1}`);
+        db.run(`PRAGMA user_version = ${user_version - 2}`);
         db.close();
       },
     });
