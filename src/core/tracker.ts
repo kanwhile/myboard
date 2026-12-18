@@ -5,6 +5,7 @@ import {
   PICK_STEP_LABELS,
   PICK_STEPS,
   PR_STATES,
+  prNeedsFix,
   SECTION,
   TICKET_STATUSES,
   type QueueView,
@@ -48,7 +49,11 @@ export const REVIEW_PR = "review-pr";
 
 export type Tracker = ReturnType<typeof createTracker>;
 
-export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
+/**
+ * `cannotRun`: why "รัน" would be refused for a Ticket now — the runner's rule
+ * (runner.ts), handed in so the คิว shows the board's words.
+ */
+export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, cannotRun: (ref: string) => string | null = () => null) {
   /** `list_cards`: Tickets in one status. The queue leaves out Tickets still blocked. */
   function listCards(status: unknown, project?: unknown): Ticket[] {
     const s = oneOf(status, TICKET_STATUSES, "status");
@@ -351,7 +356,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
 
   /** The คิว tab: running sessions, the queue (blocked ones last) and PRs waiting for review. */
   function queue(): QueueView {
-    const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t) }));
+    const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t), cannotRun: cannotRun(t.ref) }));
     const working = [...board.listTicketsByStatus("in-progress"), ...board.listTicketsByStatus("in-review")];
     return {
       running: board.listTicketsByStatus("in-progress").filter((t) => !t.quotaStop),
@@ -359,7 +364,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
       review: board
         .listTicketsByStatus("in-review")
         .filter((t) => !t.quotaStop)
-        .map((t) => ({ ...t, next: reviewNext(t) })),
+        .map((t) => ({ ...t, next: reviewNext(t), cannotRun: prNeedsFix(t) ? cannotRun(t.ref) : null })),
       quotaStopped: working.filter((t) => t.quotaStop),
     };
   }

@@ -132,30 +132,10 @@ export function createRunner(
   async function start(ref: string, input: { machine?: unknown } = {}): Promise<{ ticket: Ticket }> {
     const card = board.getTicket(ref);
     const project = board.getProject(card.project);
-    if (card.status !== "queued" && card.status !== "in-progress" && !(card.status === "in-review" && prNeedsFix(card))) {
-      throw new BoardError("conflict", `รัน ${card.ref} ไม่ได้ (สถานะ ${card.status}) — รันได้เฉพาะ Ticket ที่อยู่ในคิว กำลังทำ หรือมี PR ที่ต้องแก้`);
-    }
-    if (card.quotaStop) throw new BoardError("conflict", `${card.ref} หยุดเพราะโควตา — ใส่กลับเข้าคิวก่อน`);
-    if (card.blocked) {
-      const waiting = card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
-      throw new BoardError("conflict", `${card.ref} ยังถูกบล็อก — รอ ${waiting.join(", ")} เสร็จก่อน`);
-    }
+    const why = refusal(card, project.code);
+    if (why) throw new BoardError("conflict", why);
     const target = chooseMachine(card, project.code, project.repoPath, input.machine);
-    if (target && !target.connected) {
-      throw new BoardError("conflict", `เครื่อง ${target.name} ไม่ได้ต่ออยู่ — เปิด devboard runner ที่เครื่องนั้นก่อน`);
-    }
-    // One run per ระบบ, whichever machine it is on.
-    const live = liveRuns().find((r) => r.project === project.code);
-    if (live) {
-      const where = live.machine_id === null ? null : machines.machineById(live.machine_id)?.machine;
-      throw new BoardError(
-        "conflict",
-        where && !where.connected
-          ? `${live.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รันได้ทีละงานต่อระบบ รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
-          : `${live.ref} กำลังรันอยู่ — รันได้ทีละงานต่อระบบ`,
-      );
-    }
-    if (starting.has(project.code)) throw new BoardError("conflict", `ระบบ ${project.code} กำลังเริ่มรันอยู่`);
+    if (target && !target.connected) throw new BoardError("conflict", offline(target.name));
 
     starting.add(project.code);
     try {
@@ -164,6 +144,39 @@ export function createRunner(
       starting.delete(project.code);
     }
   }
+
+  /**
+   * Why the Ticket cannot run now, whichever machine is asked for, or null.
+   * `start` refuses with these words and `where` shows them before รัน is
+   * pressed: the rules live here only.
+   */
+  function refusal(card: Ticket, code: string): string | null {
+    if (card.status !== "queued" && card.status !== "in-progress" && !(card.status === "in-review" && prNeedsFix(card))) {
+      return `รัน ${card.ref} ไม่ได้ (สถานะ ${card.status}) — รันได้เฉพาะ Ticket ที่อยู่ในคิว กำลังทำ หรือมี PR ที่ต้องแก้`;
+    }
+    if (card.quotaStop) return `${card.ref} หยุดเพราะโควตา — ใส่กลับเข้าคิวก่อน`;
+    if (card.blocked) {
+      const waiting = card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
+      return `${card.ref} ยังถูกบล็อก — รอ ${waiting.join(", ")} เสร็จก่อน`;
+    }
+    // One run per ระบบ, whichever machine it is on.
+    const live = liveRuns().find((r) => r.project === code);
+    if (live) {
+      const where = live.machine_id === null ? null : machines.machineById(live.machine_id)?.machine;
+      if (live.ref === card.ref) {
+        return where && !where.connected
+          ? `${card.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
+          : `${card.ref} กำลังรันอยู่ — หยุดการรันก่อนถ้าจะเริ่มใหม่`;
+      }
+      return where && !where.connected
+        ? `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ — ${live.ref} รันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
+        : `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ`;
+    }
+    if (starting.has(code)) return `ระบบ ${code} กำลังเริ่มรันอยู่`;
+    return null;
+  }
+
+  const offline = (name: string) => `เครื่อง ${name} ไม่ได้ต่ออยู่ — เปิด devboard runner ที่เครื่องนั้นก่อน`;
 
   /**
    * Where the Ticket's next run may go (ADR-0007): the server when the ระบบ has a
@@ -194,7 +207,20 @@ export function createRunner(
     const card = board.getTicket(ref);
     const project = board.getProject(card.project);
     const { pinned, targets } = candidates(card, project.code, project.repoPath);
-    return { project: project.code, pinned, targets, choose: pinned === null && targets.length > 1 };
+    const choose = pinned === null && targets.length > 1;
+    let cannotRun = refusal(card, project.code);
+    // The machine it would go to without asking, if there is exactly one; with none
+    // yet, รัน is how the owner gets to set the repo's path.
+    if (!cannotRun && (pinned !== null || targets.length === 1)) {
+      try {
+        const target = chooseMachine(card, project.code, project.repoPath, undefined);
+        if (target && !target.connected) cannotRun = offline(target.name);
+      } catch (err) {
+        if (!(err instanceof BoardError) || err.kind !== "conflict") throw err;
+        cannotRun = err.message;
+      }
+    }
+    return { project: project.code, pinned, targets, choose, cannotRun };
   }
 
   /** Which machine runs it: null = the server, else a เครื่อง. Pinned work stays; otherwise where the owner says, or the only machine there is. */
