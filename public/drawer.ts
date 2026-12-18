@@ -297,6 +297,9 @@ function body(t: Ticket): string {
       ${notesSection(t)}
       ${t.sections.length ? section("ที่ Agent เขียนกลับ", renderSections(t), String(t.sections.length)) : ""}
       ${section("ประวัติ", historyList(t))}
+      <div class="dw-delete">
+        <wa-button size="s" appearance="plain" variant="danger" data-dw-delete><wa-icon slot="start" name="trash"></wa-icon>ลบ Ticket</wa-button>
+      </div>
     </div>`;
 }
 
@@ -1022,6 +1025,24 @@ function onDrawerClick(e: MouseEvent) {
   const unplug = target.closest<HTMLElement>("[data-dw-unplug]");
   if (unplug) return void unplugMachine(unplug.dataset.dwUnplug!);
   if (target.closest("[data-dw-note]")) return openNew({ project: t.project, ticket: t.ref });
+  if (target.closest("[data-dw-delete]")) return void deleteTicket(t);
+}
+
+/** Delete the Ticket for good; the board refuses while a run holds it, and says why. */
+async function deleteTicket(t: Ticket) {
+  const ok = await ask(
+    `ลบ ${t.ref} "${t.title}" ถาวร? ประวัติ ไฟล์แนบ และบันทึกการรันของ Ticket นี้หายไปด้วย กู้คืนไม่ได้ — worktree และ branch ในเครื่องยังอยู่`,
+    { confirmLabel: "ลบ Ticket", danger: true },
+  );
+  if (ok === null) return;
+  try {
+    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(t.ref)}`, { method: "DELETE" });
+    toast(`ลบ ${ticket.ref} แล้ว`, "success");
+    closeTicket();
+    ctx.changed(ticket);
+  } catch (err) {
+    toast(errorText(err), "danger");
+  }
 }
 
 async function removeAttachment(t: Ticket, button: HTMLElement) {

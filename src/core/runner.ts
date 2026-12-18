@@ -77,8 +77,8 @@ export function createRunner(
   const graceMs = options.graceMs ?? START_GRACE_MS;
   const startTimeoutMs = options.startTimeoutMs ?? START_TIMEOUT_MS;
   const holdMs = options.holdMs ?? POLL_HOLD_MS;
-  /** ระบบ with a run being set up, before there is a row for it. */
-  const starting = new Set<string>();
+  /** ระบบ with a run being set up, before there is a row for it → the Ticket it is for. */
+  const starting = new Map<string, string>();
   const pending = new Map<string, Pending>();
   const waiters = new Map<number, Waiter>();
   /** Jobs whose stop a runner has been sent at least once (this board process). */
@@ -166,7 +166,7 @@ export function createRunner(
     const target = chooseMachine(card, project.code, project.repoPath, input.machine);
     if (target && !target.connected) throw new BoardError("conflict", offline(target.name));
 
-    starting.add(project.code);
+    starting.set(project.code, card.ref);
     try {
       return await (target ? dispatch(card, target) : run(card, project.repoPath));
     } finally {
@@ -200,6 +200,22 @@ export function createRunner(
     }
     if (starting.has(code)) return `ระบบ ${code} กำลังเริ่มรันอยู่`;
     return null;
+  }
+
+  /**
+   * The owner deletes a Ticket, in any status — not while a run holds it: one
+   * starting, or one that has not ended (also on a เครื่อง out of touch, whose
+   * run the owner can stop, which closes it). What it leaves on disk stays.
+   */
+  function deleteTicket(ref: string): { ticket: Ticket } {
+    const card = board.getTicket(ref);
+    if (starting.get(card.project) === card.ref) {
+      throw new BoardError("conflict", `${card.ref} กำลังเริ่มรันอยู่ — รอให้เริ่มเสร็จ หยุดการรัน แล้วจึงลบ`);
+    }
+    if (liveRuns().some((r) => r.ref === card.ref)) {
+      throw new BoardError("conflict", `${card.ref} ยังรันอยู่ — หยุดการรันก่อน แล้วจึงลบ`);
+    }
+    return { ticket: board.deleteTicket(card.ref) };
   }
 
   const offline = (name: string) => `เครื่อง ${name} ไม่ได้ต่ออยู่ — เปิด devboard runner ที่เครื่องนั้นก่อน`;
@@ -704,7 +720,7 @@ export function createRunner(
     for (const entry of [...pending.values()]) callOff(entry, "บอร์ดกำลังปิด");
   }
 
-  return { start, where, halt, runLog, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
+  return { start, where, halt, deleteTicket, runLog, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
 }
 
 function text(value: unknown, field: string, max: number): string {

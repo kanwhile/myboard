@@ -376,12 +376,30 @@ export function createTicketRules(
 
   /**
    * Remove a draft for good (the owner trims a plan, or a revision replaces it).
-   * Only drafts: anything that reached the queue has history worth keeping.
-   * Its ref is never reused, and other Tickets stop waiting on it.
+   * Only drafts: anything that reached the queue goes through `deleteTicket`.
    */
   function deleteDraft(ref: string, actor: Actor = "owner"): Ticket {
     const ticket = toTicket(requireRow(ref));
     if (ticket.status !== "draft") throw new BoardError("conflict", `${ticket.ref} ไม่ใช่ draft — ลบได้เฉพาะ draft`);
+    return erase(ticket, actor === "owner" ? `ลบ Draft ${ticket.ref} "${clip(ticket.title)}"` : null);
+  }
+
+  /**
+   * The owner removes a Ticket in any status for good. Whether a run still
+   * holds it is the runner's to say (`runner.deleteTicket`), not this.
+   * Its worktree and branch stay where they are: Activity names the worktree.
+   */
+  function deleteTicket(ref: string): Ticket {
+    const ticket = toTicket(requireRow(ref));
+    const kept = ticket.worktree ? ` — worktree ${ticket.worktree} ไม่ได้ลบ` : "";
+    return erase(ticket, `ลบ Ticket ${ticket.ref} "${clip(ticket.title)}" (${ticket.status})${kept}`);
+  }
+
+  /**
+   * The Ticket and everything kept under it go; its ref is never reused, and
+   * other Tickets stop waiting on it. Notes and todos that name it keep the ref.
+   */
+  function erase(ticket: Ticket, activity: string | null): Ticket {
     db.transaction(() => {
       const waiting = db
         .query(`SELECT id, blocked_by FROM tickets WHERE blocked_by LIKE ?`)
@@ -390,7 +408,7 @@ export function createTicketRules(
         const rest = (JSON.parse(w.blocked_by) as string[]).filter((r) => r !== ticket.ref);
         db.query("UPDATE tickets SET blocked_by = ? WHERE id = ?").run(JSON.stringify(rest), w.id);
       }
-      const row = requireRow(ref);
+      const row = requireRow(ticket.ref);
       db.query("DELETE FROM ticket_events WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_sections WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_attachments WHERE ticket_id = ?").run(row.id);
@@ -398,7 +416,7 @@ export function createTicketRules(
       db.query("DELETE FROM tickets WHERE id = ?").run(row.id);
       const project = projectRow(ticket.project);
       touchProject(project.id, now().toISOString());
-      if (actor === "owner") recordActivity({ project: ticket.project, text: `ลบ Draft ${ticket.ref} "${clip(ticket.title)}"` });
+      if (activity) recordActivity({ project: ticket.project, text: activity });
     })();
     return ticket;
   }
@@ -428,6 +446,7 @@ export function createTicketRules(
     setAgent,
     agentOf,
     deleteDraft,
+    deleteTicket,
     summarize,
   };
 }

@@ -303,6 +303,9 @@ export function createBoard(
     ticketAgent: tickets.agentOf,
     deleteDraftTicket: (...args: Parameters<typeof tickets.deleteDraft>) =>
       ticketChanged("ticket.deleted", tickets.deleteDraft(...args)),
+    /** Any status; only through `runner.deleteTicket`, which knows whether a run holds it. */
+    deleteTicket: (...args: Parameters<typeof tickets.deleteTicket>) =>
+      ticketChanged("ticket.deleted", tickets.deleteTicket(...args)),
     addTicketAttachment: (...args: Parameters<typeof attachments.add>) => attachmentChanged(attachments.add(...args)),
     removeTicketAttachment: (...args: Parameters<typeof attachments.remove>) =>
       attachmentChanged(attachments.remove(...args)),

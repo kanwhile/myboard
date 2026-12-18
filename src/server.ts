@@ -84,7 +84,7 @@ export function startServer(options: ServerOptions): RunningServer {
       "/": indexPage,
       // Every API route answers only this machine's pages and tools.
       ...guardRoutes({
-        ...restRoutes(board),
+        ...restRoutes(board, runner),
         ...attachmentRoutes(board),
         ...agentRoutes(desk),
         ...inboxRoutes(inbox, attention, prSync, messages),
