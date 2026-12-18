@@ -6,9 +6,13 @@
 
 **Blocked by:** —
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Board Core: นับรอบของแผน (แผนเดิมในฐานข้อมูลได้ค่าที่สมเหตุสมผลตอน migrate) REST และ MCP ส่ง field นี้ออกไป
-- [ ] หน้าเว็บ: "รอบที่ N" ในหัว dialog ตรวจแผนและบนแผ่นแผนในกอง
-- [ ] test ผ่าน HTTP
-- [ ] `bun test`, `bun run typecheck`, `bun run build` ผ่าน
+- [x] Board Core: นับรอบของแผน (แผนเดิมในฐานข้อมูลได้ค่าที่สมเหตุสมผลตอน migrate) REST และ MCP ส่ง field นี้ออกไป
+- [x] หน้าเว็บ: "รอบที่ N" ในหัว dialog ตรวจแผนและบนแผ่นแผนในกอง
+- [x] test ผ่าน HTTP
+- [x] `bun test`, `bun run typecheck`, `bun run build` ผ่าน
+
+## Comments
+
+- 2026-12-18: Merged into redesign/daily-brief (7a31b34). Closed by the coordinator. Not checked by hand: the dark theme and 1100px.

@@ -5,6 +5,8 @@ import { startServer, type RunningServer, type ServerOptions } from "../src/serv
 
 export type TestBoard = {
   url: string;
+  /** The board's SQLite file; touch it only inside `restart({ down })`, while nothing is listening. */
+  dbPath: string;
   get(path: string): Promise<Response>;
   post(path: string, body: unknown): Promise<Response>;
   patch(path: string, body: unknown): Promise<Response>;
@@ -71,6 +73,7 @@ export async function startTestBoard(options: TestBoardOptions = {}): Promise<Te
     get url() {
       return server.url;
     },
+    dbPath,
     get: (path) => send("GET", path),
     post: (path, body) => send("POST", path, body),
     patch: (path, body) => send("PATCH", path, body),
