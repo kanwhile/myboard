@@ -16,3 +16,4 @@
 ## Comments
 
 - 2026-12-18: Merged into redesign/daily-brief (7a31b34). Closed by the coordinator. Not checked by hand: the dark theme and 1100px.
+- 2026-12-18 (review): The round of a plan saved before the `round` column is a lower bound. The migration sets round 2 only for a pending plan with feedback, and round 1 for every other plan, so an older plan sent back more than once, or approved after a revision, shows fewer rounds than it had.
