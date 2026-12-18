@@ -50,3 +50,24 @@ test("the page bundle includes the Web Awesome components and theme", async () =
   const theme = ["--wa-color-brand-fill-loud", "#0075de", "#f6f5f4"];
   expect(theme.filter((token) => !bundle.toLowerCase().includes(token))).toEqual([]);
 });
+
+test("the page shows ทดสอบบน staging: its column, status colour, staging link, คิว section and UAT todo", async () => {
+  board = await startTestBoard();
+
+  const html = await (await board.get("/")).text();
+  const bundle = (
+    await Promise.all(assetUrls(html).map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
+  ).join("\n");
+
+  // Columns in order: …รอรีวิว PR, ทดสอบบน staging, เสร็จ (one label for the column, pill and status picker).
+  const columns = [...bundle.matchAll(/\{status:"([a-z-]+)",shows:\[/g)].map((m) => m[1]);
+  expect(columns).toEqual(["queued", "in-progress", "in-review", "on-staging", "done"]);
+  const wanted = [
+    '"on-staging":"ทดสอบบน staging"',
+    ".status-on-staging", // the column's dot
+    "เปิด staging", // a card on staging links to the ระบบ's staging (next to its PR)
+    "รอทดสอบบน staging", // the คิว tab's section
+    "ไม่ผ่าน — ขอแก้", // the UAT todo in รอคุณ: tick = ผ่าน, this = ขอแก้
+  ];
+  expect(wanted.filter((s) => !bundle.includes(s))).toEqual([]);
+});

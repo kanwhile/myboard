@@ -1,6 +1,6 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
-import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
+import { REQUEST_TYPE_LABELS, UAT, type InboxRequest, type RequestWhere } from "../src/core/request-domain.ts";
 import { ask, pill } from "./kit.ts";
 import { api, esc } from "./format.ts";
 import { liftButton } from "./notes.ts";
@@ -158,26 +158,31 @@ function todoRow(r: InboxRequest): string {
   const tick =
     r.type === "decision"
       ? `<span class="tbox dim" title="เลือกคำตอบด้านล่าง">?</span>`
-      : `<wa-checkbox class="tbox" title="ติ๊กเมื่อทำเสร็จ" data-inbox-resolve="${r.id}"><span class="sr-only">ทำแล้ว: ${esc(r.title)}</span></wa-checkbox>`;
+      : `<wa-checkbox class="tbox" title="${r.source === UAT ? "ติ๊กเมื่อทดสอบบน staging ผ่าน" : "ติ๊กเมื่อทำเสร็จ"}" data-inbox-resolve="${r.id}"><span class="sr-only">ทำแล้ว: ${esc(r.title)}</span></wa-checkbox>`;
   return `
     <div class="todo ${r.blocking ? "blocking" : ""}">
       ${tick}
       <div class="todo-body">
         <div class="todo-title">${esc(r.title)}</div>
-        ${r.detail ? `<div class="muted">${esc(r.detail)}</div>` : ""}
+        ${r.detail ? `<div class="muted todo-detail">${esc(r.detail)}</div>` : ""}
         ${whereHint(r.where)}
         ${extra(r)}
         <div class="todo-meta muted">
           <span><wa-icon name="${t.icon}"></wa-icon> ${t.label}</span>·
-          <span>${r.agent ? esc(r.agent.name) : "คุณเพิ่มเอง"}</span>
+          <span>${filedBy(r, "คุณเพิ่มเอง")}</span>
           ${r.project ? `· <wa-tag size="xs" class="code-tag">${esc(r.project)}</wa-tag>` : ""}
           ${r.ticket ? `· <span class="mono">${esc(r.ticket)}</span>` : ""}
           · <span>${ago(r.createdAt)}</span>
-          ${r.source ? `· <span class="mono">pick-task ${esc(r.source)}</span>` : ""}
+          ${r.source && r.agent ? `· <span class="mono">pick-task ${esc(r.source)}</span>` : ""}
           ${r.blocking ? pill("warning", "Agent รออยู่", { icon: "pause" }) : ""}
         </div>
       </div>
     </div>`;
+}
+
+/** Who filed a todo: an Agent, the board itself (no Agent but a source, e.g. the UAT todo), or the owner. */
+function filedBy(r: InboxRequest, owner: string): string {
+  return r.agent ? esc(r.agent.name) : r.source ? "บอร์ด" : owner;
 }
 
 function extra(r: InboxRequest): string {
@@ -197,7 +202,8 @@ function extra(r: InboxRequest): string {
       </form>`;
   }
   if (r.type === "approve") {
-    return `<div class="todo-actions"><wa-button size="s" appearance="outlined" data-inbox-changes="${r.id}">ขอแก้แทนการอนุมัติ</wa-button></div>`;
+    const changes = r.source === UAT ? "ไม่ผ่าน — ขอแก้" : "ขอแก้แทนการอนุมัติ";
+    return `<div class="todo-actions"><wa-button size="s" appearance="outlined" data-inbox-changes="${r.id}">${changes}</wa-button></div>`;
   }
   if (r.type === "manual" && r.checklist.length) {
     return `<div class="checklist">${r.checklist
@@ -242,7 +248,7 @@ function doneRow(r: InboxRequest): string {
       <span class="success-text"><wa-icon name="check" label="เสร็จแล้ว"></wa-icon></span>
       <div class="todo-body">
         <div><span class="todo-title strike">${esc(r.title)}</span> <span class="muted">→ ${esc(r.answer ?? "")}</span></div>
-        <div class="todo-meta muted">${r.agent ? esc(r.agent.name) : "คุณ"}${r.project ? " · " + esc(r.project) : ""} · ${r.resolvedAt ? ago(r.resolvedAt) : ""}</div>
+        <div class="todo-meta muted">${filedBy(r, "คุณ")}${r.project ? " · " + esc(r.project) : ""} · ${r.resolvedAt ? ago(r.resolvedAt) : ""}</div>
       </div>
       ${r.type === "decision" ? liftButton("request", r.id) : ""}
     </div>`;

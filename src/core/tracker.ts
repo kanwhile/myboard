@@ -15,7 +15,7 @@ import {
 } from "./domain.ts";
 import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
-import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
+import { REQUEST_TYPE_LABELS, UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
 import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
@@ -43,8 +43,6 @@ export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
 /** `source` of the "รีวิวและ merge PR" todo filed for a Ticket in review. */
 export const REVIEW_PR = "review-pr";
 
-/** `source` of the "ทดสอบบน staging" todo the board files when a PR merges (ADR-0008). */
-export const UAT = "uat";
 
 /** The UAT todo's detail when the Agent wrote no `## วิธีทดสอบบน staging`. */
 const NO_UAT_STEPS = "ไม่มีวิธีทดสอบ — ทดสอบตาม acceptance criteria";
@@ -414,7 +412,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     return { ticket, command };
   }
 
-  /** The คิว tab: running sessions, the queue (blocked ones last) and PRs waiting for review. */
+  /** The คิว tab: running sessions, the queue (blocked ones last), PRs waiting for review and Tickets on staging. */
   function queue(): QueueView {
     const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t) }));
     const working = [...board.listTicketsByStatus("in-progress"), ...board.listTicketsByStatus("in-review")];
@@ -425,6 +423,9 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
         .listTicketsByStatus("in-review")
         .filter((t) => !t.quotaStop)
         .map((t) => ({ ...t, next: reviewNext(t) })),
+      staging: board
+        .listTicketsByStatus("on-staging")
+        .map((t) => ({ ...t, staging: board.getProject(t.project).links.staging })),
       quotaStopped: working.filter((t) => t.quotaStop),
     };
   }

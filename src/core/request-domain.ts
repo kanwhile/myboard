@@ -61,6 +61,9 @@ export type InboxRequest = {
   resolvedAt: string | null;
 };
 
+/** `source` of the "ทดสอบบน staging" todo the board files when a PR merges (ADR-0008); `agent` is null. */
+export const UAT = "uat";
+
 export const REQUEST_TYPE_LABELS: Record<RequestType, { label: string; icon: string; done: string }> = {
   secret: { label: "ใส่ key", icon: "key", done: "กรอกแล้ว (ค่าไม่ผ่านบอร์ด)" },
   login: { label: "ล็อกอิน / OTP", icon: "lock", done: "ทำแล้ว" },

@@ -320,6 +320,15 @@ export function prPill(pr: TicketPr | null): string {
   return pr.url ? `<a class="badge-link" href="${esc(pr.url)}" target="_blank" rel="noreferrer">${tag}</a>` : tag;
 }
 
+/** "เปิด staging" for a Ticket waiting for the owner's UAT (ADR-0008); a link only when it is a URL. */
+export function stagingLink(staging: string | undefined): string {
+  if (!staging) return "";
+  const tag = pill("brand", "เปิด staging", { icon: "arrow-right" });
+  return /^https?:\/\//i.test(staging)
+    ? `<a class="badge-link" href="${esc(staging)}" target="_blank" rel="noreferrer" title="${esc(staging)}">${tag}</a>`
+    : `<span title="staging: ${esc(staging)}">${tag}</span>`;
+}
+
 const NEXT_LABEL: Record<ReviewNext, string> = {
   "fix-conflict": "รอแก้ conflict",
   "address-review": "รอแก้ตามรีวิว",
@@ -333,7 +342,7 @@ const NEXT_LABEL: Record<ReviewNext, string> = {
 function renderQueue(): string {
   if (state.error) return `<div class="panel empty"><h2>โหลดคิวไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
   if (!state.view) return `<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลดคิว…</p></div>`;
-  const { running, queued, review, quotaStopped } = state.view;
+  const { running, queued, review, staging, quotaStopped } = state.view;
   return `
     <div class="stack queue">
       <div class="feed-bar">
@@ -372,6 +381,15 @@ function renderQueue(): string {
           ${review.map(reviewRow).join("") || `<div class="empty-sm muted">ไม่มี PR ค้าง</div>`}
         </div>
       </section>
+
+      ${
+        staging.length
+          ? `<section class="stack-sm" aria-label="รอทดสอบบน staging">
+        <h3 class="group-title muted">รอทดสอบบน staging · ${staging.length}</h3>
+        <div class="panel queue-list">${staging.map(stagingRow).join("")}</div>
+      </section>`
+          : ""
+      }
     </div>`;
 }
 
@@ -437,6 +455,18 @@ async function requeueTicket(ref: string) {
   } catch (err) {
     toast(err instanceof Error ? err.message : String(err), "danger");
   }
+}
+
+/** Merged and waiting for the owner to try it on staging: ผ่าน / ขอแก้ is the UAT todo in รอคุณ. */
+function stagingRow(t: QueueView["staging"][number]): string {
+  return `
+    <div class="queue-row">
+      ${refLink(t)}
+      <span class="queue-title">${esc(t.title)}</span>
+      ${prPill(t.pr)}
+      ${stagingLink(t.staging)}
+      <span class="small waiting-text">รอคุณทดสอบ — ผ่าน / ขอแก้ ที่ todo ในรอคุณ</span>
+    </div>`;
 }
 
 function reviewRow(t: QueueView["review"][number]): string {

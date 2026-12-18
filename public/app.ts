@@ -32,7 +32,7 @@ import { initOverview, overviewViews } from "./overview.ts";
 import { draftApproveButton, initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, countBadge, pill, fromOptionValue, optionValue, toast, toggleTheme, type Tone } from "./kit.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
-import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, runButton, runCommand, runStatus, stepBar } from "./queue.ts";
+import { initQueue, onQueueChange, pickTicket, prPill, queueViews, requeueButton, resyncQueue, runButton, runCommand, runStatus, stagingLink, stepBar } from "./queue.ts";
 import { api, apiText, codeTag, esc, healthTone, phaseTone, projectHref, shortDate, updatedLabel } from "./format.ts";
 
 
@@ -220,6 +220,7 @@ const COLUMNS: { status: TicketStatus; shows: TicketStatus[] }[] = [
   { status: "queued", shows: ["queued"] },
   { status: "in-progress", shows: ["in-progress", "unclear"] },
   { status: "in-review", shows: ["in-review"] },
+  { status: "on-staging", shows: ["on-staging"] },
   { status: "done", shows: ["done"] },
 ];
 
@@ -361,7 +362,7 @@ function renderTicketCard(t: Ticket) {
         <span class="spacer"></span>
         ${t.by ? `<span class="muted">${esc(t.by)}</span>` : ""}
       </div>
-      ${t.pr ? `<div class="ticket-meta">${prPill(t.pr)}</div>` : ""}
+      ${t.pr || t.status === "on-staging" ? `<div class="ticket-meta">${prPill(t.pr)}${t.status === "on-staging" ? stagingLink(state.page?.project?.links.staging) : ""}</div>` : ""}
       ${t.status === "in-progress" ? stepBar(t) : ""}
       ${t.run && (t.status === "in-progress" || t.status === "queued") ? runStatus({ ...t, run: { ...t.run, note: "" } }) : ""}
     </article>`;
@@ -470,7 +471,8 @@ mainView.addEventListener("click", (e) => {
     return;
   }
   const ticket = target.closest<HTMLElement>(".ticket-card");
-  if (ticket) return openTicket(ticket.dataset.ref!);
+  // A PR or staging link on the card opens in its own tab, not the Ticket.
+  if (ticket && !target.closest("a")) return openTicket(ticket.dataset.ref!);
   const phase = target.closest<HTMLElement>("[data-set-phase]");
   if (phase) return void patchProject({ phase: phase.dataset.setPhase as Phase }, `เปลี่ยนเฟสเป็น ${phase.dataset.setPhase}`);
   if (target.closest("[data-clear-blocker]")) {
@@ -983,7 +985,7 @@ function renderTicketWork(t: Ticket): string {
       ${t.status === "in-progress" ? stepBar(t) : ""}
       ${rows.length ? `<dl class="git">${rows.map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}</dl>` : ""}
       ${runCommand(t)}
-      ${t.pr ? `<div>${prPill(t.pr)}</div>` : ""}
+      ${t.pr || t.status === "on-staging" ? `<div>${prPill(t.pr)} ${t.status === "on-staging" ? stagingLink(state.page?.project?.links.staging) : ""}</div>` : ""}
       ${sections}
     </div>`;
 }
