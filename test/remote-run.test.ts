@@ -432,6 +432,38 @@ describe("choosing the machine", () => {
     expect(again).toMatchObject({ branch: "task/pos-1-uat1", run: { machine: "mini", worktree, sessionId: t.run.sessionId } });
   }, 20_000);
 
+  test("a fix round whose new PR is linked goes on on its branch, worktree and session when run again", async () => {
+    await setup();
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    const b = await machine("mini", { fake: { hold: true } });
+    git(dir, "clone", "-q", "--bare", b.repo, join(dir, "origin.git"));
+    git(b.repo, "remote", "add", "origin", join(dir, "origin.git"));
+    const { token } = await connectAgent(board);
+    await addTicket();
+    await run("POS-1");
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    const todo = async (source: string) =>
+      (await (await board.get("/api/requests?status=open")).json()).requests.find((r: any) => r.source === source);
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    await board.post(`/api/requests/${(await todo("review-pr")).id}/resolve`, {});
+    await board.post(`/api/requests/${(await todo("uat")).id}/resolve`, { changes: "ยังไม่ตัดสต็อก" });
+
+    const fix = (await (await run("POS-1")).json()).ticket;
+    const worktree = join(b.repo, ".claude/worktrees/pos-1-uat1");
+    expect(fix).toMatchObject({ branch: "task/pos-1-uat1", run: { worktree } });
+    // The Agent opened PR #8 but the run ended before it asked for review.
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 8, state: "OPEN" });
+    release();
+    await ended("POS-1");
+
+    const again = (await (await run("POS-1")).json()).ticket;
+    expect(again).toMatchObject({ branch: "task/pos-1-uat1", run: { machine: "mini", worktree, sessionId: fix.run.sessionId } });
+    expect(git(worktree, "branch", "--show-current")).toBe("task/pos-1-uat1");
+  }, 20_000);
+
   test("a Ticket in progress whose machine was removed may go on elsewhere", async () => {
     await setup({ server: true });
     const a = await rawMachine("macbook");
@@ -720,6 +752,36 @@ describe("after the PR is merged", () => {
     expect(await due()).toEqual(["POS-1"]);
     expect((await tell({ outcome: "removed", branch: "task/pos-1-uat1" })).status).toBe(200);
     expect(await said("ลบ worktree ของ POS-1 แล้ว บนเครื่อง macbook")).toContain(fix.worktree);
+  });
+
+  test("a fix round queued again after a question is still the fix round: not due, and its job is the round's", async () => {
+    await setup();
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    const a = await rawMachine("macbook");
+    const due = async () => (await (await a.send("/api/runner/cleanup", undefined, "GET")).json()).refs;
+    await addTicket();
+    const waiting = run("POS-1");
+    await a.report((await a.take(started)).id, "ended", { failed: false, note: "" });
+    expect((await waiting).status).toBe(200);
+    await merge("POS-1", "on-staging");
+    await uatChanges("ยังไม่ตัดสต็อก");
+    const fixing = run("POS-1");
+    const fix = { ...started, sessionId: "ses_devboardfix", worktree: "/somewhere/else/.claude/worktrees/pos-1-uat1", branch: "task/pos-1-uat1" };
+    await a.report((await a.take(fix)).id, "ended", { failed: false, note: "" });
+    expect((await fixing).status).toBe(200);
+
+    const { token } = await connectAgent(board);
+    await callTool(board, token, "append_card_section", { ref: "POS-1", heading: "## คำถาม", body: "ซ่อนหรือปิดปุ่ม?" });
+    const question = (await openTodos()).find((r: any) => r.source === "## คำถาม");
+    expect((await board.post(`/api/requests/${question.id}/resolve`, { answer: "ปิด" })).status).toBe(200);
+    expect((await ticket("POS-1")).status).toBe("queued");
+    expect(await due()).toEqual([]);
+
+    const next = run("POS-1");
+    const job = await eventually(a.poll);
+    expect(job).toMatchObject({ branch: "task/pos-1-uat1", pr: { number: 7, state: "MERGED" }, previousSessionId: "ses_devboardfix" });
+    await a.report(job.id, "failed", { reason: "test" });
+    expect((await next).status).toBe(409);
   });
 
   test("work that is not committed stays on the machine, and the board says why", async () => {

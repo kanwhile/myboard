@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDesk } from "./agents.ts";
 import type { Board } from "./board.ts";
-import { BoardError, clip, uatChangesOf, type Ticket } from "./domain.ts";
+import { BoardError, clip, outsideUatRound, type Ticket } from "./domain.ts";
 import type { Machine } from "./machine-domain.ts";
 import type { RunCleanup } from "./runs.ts";
 import { isBranchName, type CleanupReport } from "./runner-protocol.ts";
@@ -10,9 +10,9 @@ import { removeWorktree, type Cleanup } from "./worktree-cleanup.ts";
 /**
  * Board Core — a Ticket whose PR was merged gives up its worktrees (ticket 20).
  *
- * When a Ticket's PR is MERGED, whatever its status (`on-staging` included:
- * staging-uat 02), and none of its runs is still going, each worktree the
- * merged PR's runs used is removed by whoever holds it:
+ * When a Ticket's PR is MERGED and the Ticket is `on-staging` (staging-uat 02)
+ * or `done`, and none of its runs is still going, each worktree the merged
+ * PR's runs used is removed by whoever holds it:
  * the board itself for runs on the server machine (worktree-cleanup.ts), a
  * machine's runner for runs on that machine — it asks which Tickets are due
  * and reports back; the board sends it refs only, never a path (ADR-0007).
@@ -21,24 +21,21 @@ import { removeWorktree, type Cleanup } from "./worktree-cleanup.ts";
  * Activity, with the reason and the path when the worktree was left alone.
  * A worktree left alone is not tried again: the owner deals with it.
  *
- * After UAT on staging asked for changes the Ticket is back in progress with
- * that PR still MERGED; a run begun since is the fix round, on a new branch and
- * worktree for a new PR (ADR-0008) — not the merged PR's, so it stays until
- * that new PR is merged in turn.
+ * After UAT on staging asked for changes the Ticket has a fix round open
+ * (`uatBranch`, ADR-0008) with that PR still MERGED, whatever its status
+ * meanwhile (in progress, back in the queue after a question or a quota stop):
+ * the merged PR's worktrees still go, never a run's on the round's branch —
+ * those stay until the round's own PR is merged in turn. Any other status with
+ * a MERGED PR (reopened, moved back by hand) cleans nothing: a run there is new work.
  */
 
 export type WorktreeCleanup = ReturnType<typeof createCleanup>;
 
-const merged = (t: Ticket) => t.pr?.state === "MERGED";
+const merged = (t: Ticket) =>
+  t.pr?.state === "MERGED" && (t.status === "on-staging" || t.status === "done" || t.uatBranch !== null);
 
-/** When the open UAT fix round began: runs started then or later are its, not the merged PR's. Null = none open. */
-const fixRoundSince = (t: Ticket): string | null => uatChangesOf(t)?.at ?? null;
-
-/** A run that started at `startedAt` worked on the Ticket's merged PR. */
-const ofMergedPr = (t: Ticket, startedAt: string) => {
-  const since = fixRoundSince(t);
-  return since === null || startedAt < since;
-};
+/** A run that worked on `branch` was the merged PR's, not the open fix round's. */
+const ofMergedPr = (t: Ticket, branch: string) => outsideUatRound(t, branch);
 
 export function createCleanup(db: Database, board: Board, desk: AgentDesk) {
   let stopped = false;
@@ -70,13 +67,13 @@ export function createCleanup(db: Database, board: Board, desk: AgentDesk) {
       if (running(id)) return;
       const rows = (
         db
-          .query("SELECT id, worktree, started_at FROM ticket_runs WHERE ticket_id = ? AND machine_id IS NULL AND cleanup = ''")
-          .all(id) as { id: number; worktree: string; started_at: string }[]
-      ).filter((r) => ofMergedPr(card, r.started_at));
+          .query("SELECT id, worktree, branch FROM ticket_runs WHERE ticket_id = ? AND machine_id IS NULL AND cleanup = ''")
+          .all(id) as { id: number; worktree: string; branch: string }[]
+      ).filter((r) => ofMergedPr(card, r.branch));
       // A worktree the fix round uses again is its, whatever an earlier run did there.
       const fixing = new Set(
-        (db.query("SELECT worktree, started_at FROM ticket_runs WHERE ticket_id = ? AND machine_id IS NULL").all(id) as { worktree: string; started_at: string }[])
-          .filter((r) => !ofMergedPr(card, r.started_at))
+        (db.query("SELECT worktree, branch FROM ticket_runs WHERE ticket_id = ? AND machine_id IS NULL").all(id) as { worktree: string; branch: string }[])
+          .filter((r) => !ofMergedPr(card, r.branch))
           .map((r) => r.worktree),
       );
       const repo = board.getProject(card.project).repoPath;
@@ -114,14 +111,14 @@ export function createCleanup(db: Database, board: Board, desk: AgentDesk) {
       .filter((ref) => {
         const card = board.getTicket(ref);
         const latest = latestOn(ticketId(ref), machine.id);
-        return merged(card) && latest !== null && ofMergedPr(card, latest.started_at);
+        return merged(card) && latest !== null && ofMergedPr(card, latest.branch);
       });
   }
 
   const latestOn = (ticketId: number, machineId: number) =>
     db
-      .query("SELECT worktree, started_at FROM ticket_runs WHERE ticket_id = ? AND machine_id = ? ORDER BY id DESC LIMIT 1")
-      .get(ticketId, machineId) as { worktree: string; started_at: string } | null;
+      .query("SELECT worktree, branch FROM ticket_runs WHERE ticket_id = ? AND machine_id = ? ORDER BY id DESC LIMIT 1")
+      .get(ticketId, machineId) as { worktree: string; branch: string } | null;
 
   /** A run of the Ticket has not ended, on any machine: nothing of it is removed yet. */
   const running = (ticketId: number) => db.query("SELECT 1 FROM ticket_runs WHERE ticket_id = ? AND ended_at IS NULL").get(ticketId) !== null;
@@ -135,7 +132,7 @@ export function createCleanup(db: Database, board: Board, desk: AgentDesk) {
     if (!latest) throw new BoardError("not-found", `เครื่อง ${machine.name} ไม่เคยรัน ${card.ref}`);
     if (!merged(card)) throw new BoardError("conflict", `${card.ref} ยังไม่มี PR ที่ merge แล้ว — ยังไม่ต้องลบ worktree`);
     if (running(id)) throw new BoardError("conflict", `${card.ref} มีการรันที่ยังไม่จบ — ยังไม่ต้องลบ worktree`);
-    if (!ofMergedPr(card, latest.started_at)) {
+    if (!ofMergedPr(card, latest.branch)) {
       throw new BoardError("conflict", `worktree ของ ${card.ref} บนเครื่อง ${machine.name} เป็นของรอบแก้หลัง UAT — ยังไม่ต้องลบ`);
     }
     const changed = db

@@ -205,6 +205,11 @@ export type Ticket = {
   model: string;
   /** Current pick-task step, or null before the Agent reports one. */
   step: PickStep | null;
+  /**
+   * The branch of the fix round UAT on staging asked for (`<branch>-uat<n>`, ADR-0008), from
+   * the owner's ขอแก้ until that round's PR is merged or the Ticket is done; null = none open.
+   */
+  uatBranch: string | null;
   pr: TicketPr | null;
   /** CI of `pr` as the board last read it from GitHub; null until read, and again for a new PR. */
   ci: CiState | null;
@@ -260,15 +265,24 @@ export function prNeedsFix(t: { pr: TicketPr | null }): boolean {
 /** How the board starts the owner's words under `ขอแก้จากเจ้าของ` when UAT on staging asked for changes. */
 export const UAT_CHANGES = "UAT บน staging";
 
+const UAT_ROUND = /-uat(\d+)$/;
+
 /**
- * The owner tried the merged PR on staging and asked for changes (ADR-0008): the
- * Ticket is back in progress, its PR still MERGED, and the newest `ขอแก้จากเจ้าของ`
- * came from UAT. The section is returned: its time tells whether a fix run began since.
+ * The branch of the next fix round after UAT on staging, recorded on the Ticket when the
+ * owner asks for changes: `<branch>-uat<n>`, one after the merged branch's own round.
  */
-export function uatChangesOf(t: Pick<Ticket, "status" | "pr" | "sections">): TicketSection | null {
-  if (t.status !== "in-progress" || t.pr?.state !== "MERGED") return null;
-  const last = t.sections.filter((s) => s.heading === SECTION.changes).at(-1);
-  return last && last.body.startsWith(UAT_CHANGES) ? last : null;
+export function nextUatBranch(t: Pick<Ticket, "ref" | "branch">): string {
+  const merged = t.branch || `task/${t.ref.toLowerCase()}`;
+  const round = UAT_ROUND.exec(merged);
+  return round ? merged.replace(UAT_ROUND, `-uat${Number(round[1]) + 1}`) : `${merged}-uat1`;
+}
+
+/**
+ * A run on the Ticket that worked on `branch` was not the fix round now open, so it was the
+ * merged PR's (or an earlier one's): its worktree may go once the PR is merged.
+ */
+export function outsideUatRound(t: Pick<Ticket, "uatBranch">, branch: string): boolean {
+  return t.uatBranch === null || branch !== t.uatBranch;
 }
 
 /**

@@ -408,6 +408,55 @@ describe("UAT on staging asked for changes", () => {
     await until(() => !existsSync(fix.worktree), "the new round's worktree to go");
   });
 
+  test("the fix round outlives a question: answered and queued again, the next run goes on with it", async () => {
+    const { token } = await sentBackFromStaging();
+    const fix = (await (await run("POS-1")).json()).ticket;
+    await callTool(board, token, "append_card_section", { ref: "POS-1", heading: "## คำถาม", body: "ก) ซ่อนปุ่ม ข) ปิดปุ่ม" });
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    expect((await board.post(`/api/requests/${(await todo("## คำถาม")).id}/resolve`, { answer: "ซ่อนปุ่ม" })).status).toBe(200);
+    expect((await ticket("POS-1")).status).toBe("queued");
+    await Bun.sleep(300);
+    expect(existsSync(fix.worktree)).toBe(true); // not the merged PR's to clean up
+
+    const again = (await (await run("POS-1")).json()).ticket;
+    expect(again).toMatchObject({ branch: "task/pos-1-uat1", worktree: fix.worktree });
+    expect(again.run.sessionId).toBe(fix.run.sessionId);
+    const prompts = calls().filter((c) => c.cwd === fix.worktree).map((c) => c.argv.at(-1)!);
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toContain("PR #7 merge แล้ว");
+  });
+
+  test("a fix round that failed to start is tried again on the same branch, not the next one", async () => {
+    await sentBackFromStaging();
+    writeFake({ exit: 1, output: "boom" });
+    expect((await run("POS-1")).status).toBe(409);
+    writeFake({ hold: true });
+
+    const t = (await (await run("POS-1")).json()).ticket;
+    expect(t).toMatchObject({ branch: "task/pos-1-uat1", worktree: expect.stringContaining("pos-1-uat1"), step: "worktree" });
+  });
+
+  test("once the new PR is linked, a run cut short before review goes on on the round's branch", async () => {
+    const { token } = await sentBackFromStaging();
+    const fix = (await (await run("POS-1")).json()).ticket;
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 8, state: "OPEN" });
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    expect(await ticket("POS-1")).toMatchObject({ status: "in-progress", pr: { number: 8, state: "OPEN" } });
+
+    const again = (await (await run("POS-1")).json()).ticket;
+    expect(again).toMatchObject({ branch: "task/pos-1-uat1", worktree: fix.worktree });
+    expect(again.run.sessionId).toBe(fix.run.sessionId);
+    // PR #8 is the round's now: the prompt no longer asks for a new PR after a merged one.
+    const prompts = calls().filter((c) => c.cwd === fix.worktree).map((c) => c.argv.at(-1)!);
+    expect(prompts).toHaveLength(2);
+    expect(prompts.filter((p) => p.includes("merge แล้ว"))).toHaveLength(1);
+    expect(prompts.every((p) => p.includes("task/pos-1-uat1"))).toBe(true);
+  });
+
   test("the new PR merged goes to staging again, and a second ขอแก้ takes the next number", async () => {
     const { remote, token } = await sentBackFromStaging();
     await run("POS-1");
@@ -538,6 +587,37 @@ describe("after the PR is merged", () => {
     expect(await said("ไม่ได้ลบ worktree ของ POS-1")).toContain(".claude/worktrees");
     expect(existsSync(other)).toBe(true);
   });
+
+  for (const [what, back] of [
+    ["reopened after done", async () => {
+      await merge();
+      expect((await board.patch("/api/tickets/POS-1", { status: "queued" })).status).toBe(200);
+    }],
+    ["moved by hand from staging back to in progress", async () => {
+      await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+      await merge("POS-1", "on-staging");
+      expect((await board.patch("/api/tickets/POS-1", { status: "in-progress" })).status).toBe(200);
+    }],
+  ] as const) {
+    test(`a Ticket ${what} with its PR still merged keeps the worktree of its new run`, async () => {
+      const { worktree } = await pushedWork();
+      release();
+      await ended("POS-1");
+      await back();
+      await until(() => !existsSync(worktree), "the merged PR's worktree to go");
+      rmSync(join(dir, "release"));
+
+      const again = (await (await run("POS-1")).json()).ticket;
+      expect(again.run.state).toBe("running");
+      release();
+      await ended("POS-1");
+      await Bun.sleep(300);
+
+      // Clean and on origin's main: the board would remove it if it counted as the merged PR's.
+      expect(existsSync(again.worktree)).toBe(true);
+      expect((await ticket("POS-1")).run).toMatchObject({ worktreeRemoved: false });
+    });
+  }
 
   test("a Ticket closed without a merge keeps its worktree", async () => {
     const { worktree } = await pushedWork();

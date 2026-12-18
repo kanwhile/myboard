@@ -15,7 +15,7 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 6;
+export const RUNNER_PROTOCOL = 7;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
@@ -61,6 +61,13 @@ export const RUNNER_PROTOCOL = 6;
  * Protocol 6: a job's `pr` may be MERGED — UAT on staging asked for changes, and the
  * runner starts `<branch>-uat<n>` from origin's main (or goes on with the round its
  * previous session began). A runner before protocol 6 would have pushed to the merged PR.
+ *
+ * Protocol 7: the board names the fix round's branch (`<branch>-uat<n>`, recorded on the
+ * Ticket when the owner asks for changes) in `branch`, with `pr` MERGED before the round's
+ * PR is linked and with `pr` null after — the runner works on that branch either way, in the
+ * worktree that holds it or a new one (from the branch, else from origin's main). A protocol 6
+ * runner would number the round itself (a second `-uat` branch after a failed start) and,
+ * once the new PR was linked, go back to `task/<ref>`.
  */
 
 /**
@@ -98,7 +105,7 @@ export type RunnerJob = {
   project: string;
   ref: string;
   title: string;
-  /** The Ticket's recorded branch; only meaningful with `pr`. */
+  /** The branch to work on: the PR's to fix, or a fix round's after UAT (protocol 7); null = `task/<ref>`. */
   branch: string | null;
   /** The PR this run repairs, or null. MERGED = a new PR after UAT on staging asked for changes (protocol 6). */
   pr: { number: number; state: string; url: string } | null;

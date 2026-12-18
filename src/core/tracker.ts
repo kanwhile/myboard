@@ -5,6 +5,7 @@ import {
   PICK_STEP_LABELS,
   PICK_STEPS,
   PR_STATES,
+  nextUatBranch,
   prNeedsFix,
   SECTION,
   TICKET_STATUSES,
@@ -158,7 +159,8 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
    * one without → done (ADR-0008).
    */
   function closeMerged(card: Ticket, pr: TicketPr) {
-    board.recordTicketWork(card.ref, { pr: { ...pr, state: "MERGED" } });
+    // The fix round after UAT, if one was open, ends with its PR merged.
+    board.recordTicketWork(card.ref, { pr: { ...pr, state: "MERGED" }, uatBranch: "" });
     desk.recordActivity({ project: card.project, text: `${card.ref} PR #${pr.number} → MERGED` });
     const staging = board.getProject(card.project).links.staging;
     if (!staging) {
@@ -208,6 +210,8 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
       const words = (request.answer ?? "").replace(/^ขอแก้:\s*/, "");
       const pr = card.pr ? ` (PR #${card.pr.number})` : "";
       board.appendTicketSection(card.ref, SECTION.changes, `${UAT_CHANGES}${pr}: ${words}`, "owner");
+      // The fix round is the Ticket's from now on, whatever its status meanwhile (ADR-0008).
+      board.recordTicketWork(card.ref, { uatBranch: nextUatBranch(card) });
       board.updateTicket(card.ref, { status: "in-progress" }, "owner");
       desk.recordActivity({ project: card.project, text: `${card.ref} UAT ขอแก้` });
     }

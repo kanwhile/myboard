@@ -419,15 +419,18 @@ describe("รอบที่ (round)", () => {
       down: async () => {
         const db = new Database(board.dbPath);
         const { user_version } = db.query("PRAGMA user_version").get() as { user_version: number };
-        // Undo the migrations from the round column on, newest first: the Agent that holds a Ticket,
-        // run control (redesign 12), messages (redesign 14), pr_ci (redesign 13), then the round column.
+        // Undo the migrations from the round column on, newest first: the UAT fix round's branch
+        // (staging-uat), the Agent that holds a Ticket, run control (redesign 12), messages
+        // (redesign 14), pr_ci (redesign 13), then the round column.
+        db.run("ALTER TABLE ticket_runs DROP COLUMN branch");
+        db.run("ALTER TABLE tickets DROP COLUMN uat_branch");
         db.run("ALTER TABLE tickets DROP COLUMN agent_id");
         db.run("ALTER TABLE ticket_runs DROP COLUMN log_tail");
         db.run("ALTER TABLE ticket_runs DROP COLUMN stop_requested_at");
         db.run("DROP TABLE messages");
         db.run("ALTER TABLE tickets DROP COLUMN pr_ci");
         db.run("ALTER TABLE plans DROP COLUMN round");
-        db.run(`PRAGMA user_version = ${user_version - 5}`);
+        db.run(`PRAGMA user_version = ${user_version - 6}`);
         db.close();
       },
     });

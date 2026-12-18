@@ -47,6 +47,8 @@ export type WorkReport = {
   model?: string;
   step?: PickStep;
   pr?: TicketPr;
+  /** The board's alone (never from an Agent): the fix round's branch, "" = none. */
+  uatBranch?: string;
 };
 
 const DEFAULT_PRIORITY: Priority = "P2";
@@ -76,6 +78,7 @@ type TicketRow = {
   pr_url: string;
   pr_ci: CiState | null;
   quota_stop_at: string | null;
+  uat_branch: string;
 };
 
 type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
@@ -134,6 +137,7 @@ export function createTicketRules(
       tab: row.tab,
       model: row.model,
       step: row.step,
+      uatBranch: row.uat_branch || null,
       pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
       ci: row.pr_number === null ? null : row.pr_ci,
       sections,
@@ -278,6 +282,8 @@ export function createTicketRules(
         recordStatus(row.id, actor, row.status, status, stamp);
         // A quota stop belongs to one run; any move of the Ticket ends it.
         db.query("UPDATE tickets SET quota_stop_at = NULL WHERE id = ?").run(row.id);
+        // Done closes a fix round after UAT that was still open (ADR-0008).
+        if (status === "done") db.query("UPDATE tickets SET uat_branch = '' WHERE id = ?").run(row.id);
       }
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
@@ -303,6 +309,7 @@ export function createTicketRules(
     for (const key of ["branch", "worktree", "tab", "model", "step"] as const) {
       if (work[key] !== undefined) columns[key] = work[key]!;
     }
+    if (work.uatBranch !== undefined) columns.uat_branch = work.uatBranch;
     if (work.pr !== undefined) {
       columns.pr_number = work.pr.number;
       columns.pr_state = work.pr.state;
