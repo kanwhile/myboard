@@ -150,7 +150,7 @@ wa-progress-bar.tone-danger { --indicator-color: var(--error); }
 /* Kanban board (drag-and-drop) */
 .ticket-board { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
 @media (min-width: 640px) { .ticket-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1280px) { .ticket-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .ticket-board { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .ticket-col {
   min-width: 0; padding: 10px; border-radius: var(--radius-cards);
   border: 1px solid var(--border); background: var(--subtle); transition: border-color 200ms, background 200ms;
@@ -162,6 +162,7 @@ wa-progress-bar.tone-danger { --indicator-color: var(--error); }
 .status-queued { background: var(--muted-foreground); }
 .status-in-progress { background: var(--info); }
 .status-in-review { background: var(--warning); }
+.status-on-staging { background: var(--draft); }
 .status-done { background: var(--success); }
 .ticket-list { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
 .ticket-card {
@@ -349,6 +350,7 @@ wa-callout.side-error::part(message) { display: flex; flex-direction: column; ga
 .todo:first-child { border-top: 0; }
 .todo.blocking { background: linear-gradient(90deg, color-mix(in srgb, var(--warning) 8%, transparent), transparent 45%); }
 .todo-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.todo-detail { white-space: pre-line; overflow-wrap: anywhere; }
 .todo-title { font-size: 14px; font-weight: 600; }
 .todo-title.strike { text-decoration: line-through; color: var(--muted-foreground); font-weight: 500; font-size: 12px; }
 .todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

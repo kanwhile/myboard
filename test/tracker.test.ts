@@ -525,4 +525,16 @@ describe("ทดสอบบน staging (on-staging)", () => {
     expect((await tick(todo.id, { changes: "x" })).status).toBe(409);
     expect((await ticket()).status).toBe("in-progress");
   });
+
+  test("GET /api/queue lists Tickets on staging with the ระบบ's staging link and their PR", async () => {
+    await inReview();
+    await merge();
+    const queue = await (await board.get("/api/queue")).json();
+    expect(queue.review).toEqual([]);
+    expect(queue.staging.map((t: any) => [t.ref, t.staging, t.pr.number, t.pr.state])).toEqual([
+      ["POS-1", STAGING, 7, "MERGED"],
+    ]);
+    await tick((await uatTodo()).id);
+    expect((await (await board.get("/api/queue")).json()).staging).toEqual([]);
+  });
 });

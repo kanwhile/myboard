@@ -245,6 +245,8 @@ export type QueueView = {
   /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
   queued: (Ticket & { waitingOn: string[] })[];
   review: (Ticket & { next: ReviewNext })[];
+  /** on-staging Tickets waiting for the owner's UAT, with their ระบบ's staging link (ADR-0008). */
+  staging: (Ticket & { staging: string })[];
   /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */
   quotaStopped: Ticket[];
 };
