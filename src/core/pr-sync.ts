@@ -114,9 +114,12 @@ export function createPrSync(
     }
   }
 
-  /** Store what GitHub says of the CI of the Ticket's open PR; a failed lookup keeps the last answer. */
+  /**
+   * Store what GitHub says of the CI of the Ticket's open PR; a failed lookup keeps the last answer.
+   * Asks gh only of a PR whose state the poll would read: one of the ระบบ's own repo.
+   */
   async function readCi(card: Ticket) {
-    if (!card.pr || card.pr.state === "MERGED" || !slugOfPr(card.pr)) return;
+    if (!card.pr || card.pr.state === "MERGED" || !(await isOwnPr(card))) return;
     const ci = await lookupCi(card.pr.url);
     if (stopped || !ci) return;
     const now = board.getTicket(card.ref);
