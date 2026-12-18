@@ -21,6 +21,8 @@ export type Plan = {
   title: string;
   note: string;
   status: PlanStatus;
+  /** รอบที่: 1 for the first send, +1 each time the Agent revises the plan after the owner sent it back. */
+  round: number;
   /** The owner's latest "ส่งกลับให้แก้" comment; "" until they send one. */
   feedback: string;
   /** True when `create_plan` created the ระบบ (เฟส Idea). */
