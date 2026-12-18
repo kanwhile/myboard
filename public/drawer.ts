@@ -30,7 +30,7 @@ import { machineLabel } from "./machines.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
 import { openNew, projectNotes } from "./notes.ts";
 import { draftApproveButton } from "./plans.ts";
-import { canRun, pickTicket, prPill, requeueButton, runButton, runCommand, runLabel, runTicket } from "./queue.ts";
+import { canRun, ciPill, pickTicket, prPill, requeueButton, runButton, runCommand, runLabel, runTicket } from "./queue.ts";
 import { hashWithTicket, hashWithoutTicket, ticketInHash } from "./ticket-route.ts";
 
 /**
@@ -348,7 +348,7 @@ function props(t: Ticket): string {
       )}
       ${row("Branch", t.branch ? `<code>${esc(t.branch)}</code>` : none("ยังไม่รายงาน"))}
       ${work}
-      ${row("PR", t.pr ? prPill(t.pr) : none("ยังไม่เปิด"))}
+      ${row("PR", t.pr ? prPill(t.pr) + ciPill(t.ci) : none("ยังไม่เปิด"))}
       ${row("สร้างโดย", `${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}${t.planId ? ` <span class="muted">· แผน #${t.planId}</span>` : ""}`)}
       ${row("Priority", `<wa-select size="s" class="dw-control dw-narrow sr-label" label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>`)}
       ${row(
@@ -716,7 +716,7 @@ function prSection(t: Ticket): string {
     `<div class="dw-link is-pr">
       <wa-icon name="code-pull-request" aria-hidden="true"></wa-icon>
       <span class="dw-link-text"><b>#${pr.number}</b> ${esc(t.title)}</span>
-      ${prPill(pr)}
+      ${prPill(pr)}${ciPill(t.ci)}
       ${pr.url ? `<wa-button size="s" appearance="outlined" href="${esc(pr.url)}" target="_blank" rel="noreferrer">เปิดใน GitHub<wa-icon slot="end" name="arrow-up-right-from-square"></wa-icon></wa-button>` : ""}
     </div>`,
   );

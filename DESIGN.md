@@ -61,7 +61,7 @@ The meaning is a rule. Use the same colour for the same meaning everywhere, and 
 | blue | The primary action | "รัน", "อนุมัติทั้งหมดเข้าคิว", links |
 | ink | The strongest action in the header, or a command box | "ระบบใหม่", the `/run-task-queue` box |
 
-The kit variants carry the same meaning: `success` is mint, `warning` is sun, `danger` is coral, `brand` is blue, and `neutral` is ink on sunk paper. `pill()` adds `draft` (lilac), `sky`, and `ink`. To pick a pill by meaning instead of by tone, use `meaningPill("waiting", …)` from `kit.ts`. The maps live in `public/meaning.ts`: `MEANING` for every meaning, `NOTE_KIND_MEANING` for note kinds, and `HEALTH_MEANING` with `healthHue()` for สุขภาพงาน. Use them instead of a ternary of your own.
+The kit variants carry the same meaning: `success` is mint, `warning` is sun, `danger` is coral, `brand` is blue, and `neutral` is ink on sunk paper. `pill()` adds `draft` (lilac), `sky`, and `ink`. To pick a pill by meaning instead of by tone, use `meaningPill("waiting", …)` from `kit.ts`. The maps live in `public/meaning.ts`: `MEANING` for every meaning, `NOTE_KIND_MEANING` for note kinds, `HEALTH_MEANING` with `healthHue()` for สุขภาพงาน, and `CI_MEANING` for the CI of a PR (pass mint, fail coral, pending sun, none plain). Use them instead of a ternary of your own.
 
 ## Typography
 

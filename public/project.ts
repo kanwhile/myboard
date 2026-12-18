@@ -7,7 +7,7 @@ import { kindOf } from "./drawer.ts";
 import { openTodos } from "./inbox.ts";
 import { liftButton, projectNotes } from "./notes.ts";
 import { draftApproveButton, projectPlans } from "./plans.ts";
-import { prPill, runStatus } from "./queue.ts";
+import { ciPill, prPill, runStatus } from "./queue.ts";
 import { renderRunTargets } from "./machines.ts";
 import { NOTE_KIND_MEANING, avatar, meaningPill, optionValue, pill, stepBar, type Meaning } from "./kit.ts";
 import { healthHue, meaningHue } from "./meaning.ts";
@@ -151,6 +151,7 @@ function renderCard(t: Ticket, agents: Agent[], openRef: string | null): string 
     t.quotaStop ? pill("danger", "หยุดเพราะโควตา", { icon: "gauge" }) : "",
     t.priority === "P1" && t.status !== "done" ? pill("danger", "P1") : "",
     prPill(t.pr),
+    t.status === "done" ? "" : ciPill(t.ci),
   ].filter(Boolean).join("");
   return `
     <article class="${cls}" draggable="true" data-ref="${esc(t.ref)}" tabindex="0" role="button" aria-label="${esc(`${t.ref} ${t.title}`)}"${t.ref === openRef ? ' aria-current="true"' : ""}>

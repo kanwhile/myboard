@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 
 /** Redesign 13 — the CI of a Ticket's PR, read from GitHub. Never the real gh: a fake prints files. */
@@ -133,4 +133,11 @@ describe("the CI of a Ticket's PR", () => {
     const queue = await (await board.get("/api/queue")).json();
     expect(queue.review[0]).toMatchObject({ ref: "POS-1", ci: "fail" });
   });
+});
+
+test("the page carries the CI pill's words", async () => {
+  board = await startTestBoard();
+  const { bundle: js } = await pageBundle(board);
+  const words = ["CI ผ่าน", "CI ไม่ผ่าน", "CI กำลังรัน", "ไม่มี CI"];
+  expect(words.filter((w) => !js.includes(w))).toEqual([]);
 });

@@ -1,6 +1,7 @@
 import type { PublishedChange } from "../src/core/changes.ts";
 import {
   prNeedsFix,
+  type CiState,
   type PrState,
   type Project,
   type QueueView,
@@ -13,6 +14,7 @@ import { kindOf } from "./drawer.ts";
 import { ApiError, api, errorText, esc, latestOnly } from "./format.ts";
 import { SERVER_MACHINE, type RunPlacement, type RunTarget } from "../src/core/machine-domain.ts";
 import { machineLabel } from "./machines.ts";
+import { CI_LABEL, CI_MEANING } from "./meaning.ts";
 
 /**
  * คิว tab: running pick-task sessions, the queue and PRs waiting for review,
@@ -336,6 +338,11 @@ export function prPill(pr: TicketPr | null): string {
   return pr.url ? `<a class="badge-link" href="${esc(pr.url)}" target="_blank" rel="noreferrer">${tag}</a>` : tag;
 }
 
+/** "CI ไม่ผ่าน" pill coloured by CI_MEANING; nothing while the board has not read the CI. */
+export function ciPill(ci: CiState | null): string {
+  return ci ? meaningPill(CI_MEANING[ci], CI_LABEL[ci], { dot: ci === "pending" }) : "";
+}
+
 const NEXT_LABEL: Record<ReviewNext, string> = {
   "fix-conflict": "รอแก้ conflict",
   "address-review": "รอแก้ตามรีวิว",
@@ -442,7 +449,7 @@ function runningCard(t: Ticket): string {
       ${t.run?.state === "running" ? "" : runStatus(t)}
       <div class="row small muted">
         <span>${[t.branch ? `branch <code>${esc(t.branch)}</code>` : "ยังไม่รายงาน branch", t.pr ? "" : "ยังไม่มี PR", t.run ? "รันจากบอร์ด" : ""].filter(Boolean).join(" · ")}</span>
-        ${prPill(t.pr)}
+        ${prPill(t.pr)}${ciPill(t.ci)}
         <span class="sp"></span>
         ${runButton(t, "filled")}
       </div>
@@ -463,6 +470,7 @@ function reviewRow(t: QueueView["review"][number]): string {
   return `
     <div class="queue-row is-slim" data-open-ticket="${esc(t.ref)}" tabindex="0" title="${esc(NEXT_LABEL[t.next])}">
       ${pill(tone, label)}
+      ${ciPill(t.ci)}
       <span class="queue-title">${esc(t.title)}</span>
       <span class="mono small muted">${esc(t.ref)}${t.pr ? ` · PR #${t.pr.number}` : ""}</span>
       ${t.pr?.url ? `<wa-button size="s" appearance="outlined" href="${esc(t.pr.url)}" target="_blank" rel="noreferrer">เปิด PR</wa-button>` : ""}
