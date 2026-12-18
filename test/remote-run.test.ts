@@ -392,6 +392,46 @@ describe("choosing the machine", () => {
     expect(call!.argv.at(-1)).toContain("slice/7-scan");
   });
 
+  // staging-uat 03 — the merged PR's work is on origin's main; the fix after UAT starts over from there.
+  test("a fix after UAT on staging is a new round on any machine: a new branch from origin's main, a new session", async () => {
+    await setup({ server: true });
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    const b = await machine("mini", { fake: { hold: true } });
+    const origin = join(dir, "origin.git");
+    git(dir, "clone", "-q", "--bare", b.repo, origin);
+    git(b.repo, "remote", "add", "origin", origin);
+
+    const { token } = await connectAgent(board);
+    await addTicket();
+    const first = (await (await run("POS-1", { machine: "server" })).json()).ticket;
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    const todo = async (source: string) =>
+      (await (await board.get("/api/requests?status=open")).json()).requests.find((r: any) => r.source === source);
+    await board.post(`/api/requests/${(await todo("review-pr")).id}/resolve`, {});
+    await board.post(`/api/requests/${(await todo("uat")).id}/resolve`, { changes: "ยังไม่ตัดสต็อก" });
+
+    // Not held by the server, where it last ran: with two machines the owner says which.
+    expect((await run("POS-1")).status).toBe(400);
+    const t = (await (await run("POS-1", { machine: "mini" })).json()).ticket;
+    const worktree = join(b.repo, ".claude/worktrees/pos-1-uat1");
+    expect(t).toMatchObject({ status: "in-progress", branch: "task/pos-1-uat1", step: "worktree", run: { machine: "mini", worktree } });
+    expect(t.run.sessionId).not.toBe(first.run.sessionId);
+    expect(git(worktree, "rev-parse", "HEAD")).toBe(git(b.repo, "rev-parse", "origin/main"));
+    const call = await eventually(async () => calls("mini")[0]);
+    expect(call!.cwd).toBe(worktree);
+    expect(call!.argv.at(-1)).toContain("เปิด PR ใหม่");
+
+    // Cut short: the next run goes on with it there.
+    release();
+    await ended("POS-1");
+    const again = (await (await run("POS-1")).json()).ticket;
+    expect(again).toMatchObject({ branch: "task/pos-1-uat1", run: { machine: "mini", worktree, sessionId: t.run.sessionId } });
+  }, 20_000);
+
   test("a Ticket in progress whose machine was removed may go on elsewhere", async () => {
     await setup({ server: true });
     const a = await rawMachine("macbook");

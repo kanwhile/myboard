@@ -19,7 +19,7 @@ import { REQUEST_TYPE_LABELS } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
 import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
-import { MAX_ATTACHMENT_BYTES } from "./domain.ts";
+import { MAX_ATTACHMENT_BYTES, UAT_CHANGES } from "./domain.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
@@ -204,7 +204,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
     } else {
       const words = (request.answer ?? "").replace(/^ขอแก้:\s*/, "");
       const pr = card.pr ? ` (PR #${card.pr.number})` : "";
-      board.appendTicketSection(card.ref, SECTION.changes, `UAT บน staging${pr}: ${words}`, "owner");
+      board.appendTicketSection(card.ref, SECTION.changes, `${UAT_CHANGES}${pr}: ${words}`, "owner");
       board.updateTicket(card.ref, { status: "in-progress" }, "owner");
       desk.recordActivity({ project: card.project, text: `${card.ref} UAT ขอแก้` });
     }

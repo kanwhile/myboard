@@ -15,7 +15,7 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 3;
+export const RUNNER_PROTOCOL = 4;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
@@ -41,6 +41,10 @@ export const RUNNER_PROTOCOL = 3;
  *        nothing is known about the report — say it again later. A `started`
  *        may have been taken, so OpenCode goes on meanwhile.
  * Protocol 2 runners took a 5xx for a final answer and dropped the run.
+ *
+ * Protocol 4: a job's `pr` may be MERGED — UAT on staging asked for changes, and the
+ * runner starts `<branch>-uat<n>` from origin's main (or goes on with the round its
+ * previous session began). A protocol 3 runner would have pushed to the merged PR.
  */
 
 /**
@@ -56,7 +60,7 @@ export type RunnerJob = {
   title: string;
   /** The Ticket's recorded branch; only meaningful with `pr`. */
   branch: string | null;
-  /** The PR this run repairs, or null. */
+  /** The PR this run repairs, or null. MERGED = a new PR after UAT on staging asked for changes (protocol 4). */
   pr: { number: number; state: string; url: string } | null;
   /** Session of the Ticket's latest run on this same machine, to continue it; the runner knows the worktree. */
   previousSessionId: string | null;

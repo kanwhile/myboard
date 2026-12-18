@@ -291,6 +291,122 @@ describe("a PR that needs fixing", () => {
   });
 });
 
+describe("every run", () => {
+  test("asks the Agent to write how to test on staging before it opens the PR", async () => {
+    await setup({ hold: true });
+    await addTicket();
+    await run("POS-1");
+    const prompt = (await until(() => calls()[0], "opencode to start"))!.argv.at(-1)!;
+    expect(prompt).toContain('append_card_section("POS-1", "## วิธีทดสอบบน staging"');
+    expect(prompt).toContain("ทำอะไร → ควรเห็นอะไร");
+    expect(prompt.indexOf("วิธีทดสอบบน staging")).toBeLessThan(prompt.indexOf("เปิด PR ด้วย gh"));
+  });
+});
+
+describe("UAT on staging asked for changes", () => {
+  /** A repo with an origin whose main moved on after the merge. */
+  function withOrigin(repo: string) {
+    const origin = join(dir, "origin.git");
+    git(dir, "clone", "-q", "--bare", repo, origin);
+    git(repo, "remote", "add", "origin", origin);
+    const other = join(dir, "other");
+    git(dir, "clone", "-q", origin, other);
+    return {
+      origin,
+      /** Someone else's commit lands on origin's main; answers its sha. */
+      advance: (what: string) => {
+        git(other, "commit", "-q", "--allow-empty", "-m", what);
+        git(other, "push", "-q", "origin", "HEAD:main");
+        return git(other, "rev-parse", "HEAD");
+      },
+      /** A branch pushed to origin, as an Agent's PR would be. */
+      push: (branch: string) => {
+        git(other, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+      },
+    };
+  }
+
+  const openTodos = async () => (await (await board.get("/api/requests?status=open")).json()).requests;
+  const todo = async (source: string) => (await openTodos()).find((r: any) => r.source === source);
+
+  /** The Agent opens PR `number` and asks for review; the owner merges it, tries it on staging and asks for `changes`. */
+  async function mergedThenSentBack(token: string, number: number, changes: string) {
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    expect((await board.post(`/api/requests/${(await todo("review-pr")).id}/resolve`, {})).status).toBe(200);
+    expect((await ticket("POS-1")).status).toBe("on-staging");
+    expect((await board.post(`/api/requests/${(await todo("uat")).id}/resolve`, { changes })).status).toBe(200);
+    expect(await ticket("POS-1")).toMatchObject({ status: "in-progress", pr: { number, state: "MERGED" } });
+  }
+
+  /** POS-1 ran once on task/pos-1, its PR #7 was merged, and UAT asked for a change. */
+  async function sentBackFromStaging() {
+    const { repo } = await setup({ hold: true });
+    const remote = withOrigin(repo);
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    const { token } = await connectAgent(board);
+    await addTicket();
+    const first = (await (await run("POS-1")).json()).ticket.run;
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    await mergedThenSentBack(token, 7, "ปุ่มตัดสต็อกกดแล้วไม่เกิดอะไร");
+    return { repo, remote, token, first };
+  }
+
+  test("starts a new branch from origin's latest main in a new worktree and session, and asks for a new PR", async () => {
+    const { repo, remote, first } = await sentBackFromStaging();
+    const main = remote.advance("PR #7 merged");
+
+    const res = await run("POS-1");
+    expect(res.status).toBe(200);
+    const worktree = join(repo, ".claude/worktrees/pos-1-uat1");
+    const t = (await res.json()).ticket;
+    expect(t).toMatchObject({ status: "in-progress", branch: "task/pos-1-uat1", worktree, step: "worktree" });
+    expect(t.run.sessionId).not.toBe(first.sessionId);
+    expect(git(worktree, "branch", "--show-current")).toBe("task/pos-1-uat1");
+    expect(git(worktree, "rev-parse", "HEAD")).toBe(main);
+
+    const call = await until(() => calls().find((c) => c.cwd === worktree), "the UAT fix to start");
+    expect(call.argv.slice(0, 3)).toEqual(["run", "--session", t.run.sessionId]);
+    const prompt = call.argv.at(-1)!;
+    expect(prompt).toContain("PR #7");
+    expect(prompt).toContain("merge แล้ว");
+    expect(prompt).toContain("task/pos-1-uat1");
+    expect(prompt).toContain('"ขอแก้จากเจ้าของ" อันล่าสุด');
+    expect(prompt).toContain("เปิด PR ใหม่");
+    expect(prompt).toContain("set_card_pr");
+    expect(prompt).not.toContain("push เข้า PR เดิม");
+    expect(prompt).toContain("ห้าม merge PR · ห้าม push ไป branch หลัก · ห้าม force-push · ห้าม deploy");
+  });
+
+  test("a run cut short continues the same UAT fix: same branch, worktree and session", async () => {
+    await sentBackFromStaging();
+    const fix = (await (await run("POS-1")).json()).ticket;
+    release();
+    await ended("POS-1");
+
+    const again = (await (await run("POS-1")).json()).ticket;
+    expect(again).toMatchObject({ branch: "task/pos-1-uat1", worktree: fix.worktree });
+    expect(again.run.sessionId).toBe(fix.run.sessionId);
+  });
+
+  test("the new PR merged goes to staging again, and a second ขอแก้ takes the next number", async () => {
+    const { remote, token } = await sentBackFromStaging();
+    await run("POS-1");
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    remote.push("task/pos-1-uat1"); // the Agent pushed its fix and opened PR #8
+    await mergedThenSentBack(token, 8, "ยังไม่ตัดสต็อก");
+
+    const t = (await (await run("POS-1")).json()).ticket;
+    expect(t.branch).toBe("task/pos-1-uat2");
+    const prompt = (await until(() => calls().find((c) => c.cwd === t.worktree), "the second round to start")).argv.at(-1)!;
+    expect(prompt).toContain("PR #8");
+  });
+});
+
 describe("board restart", () => {
   test("the run keeps going and the new board sees it end", async () => {
     await setup({ hold: true });

@@ -230,6 +230,20 @@ export function prNeedsFix(t: { pr: TicketPr | null }): boolean {
   return t.pr?.state === "CHANGES_REQUESTED" || t.pr?.state === "DIRTY";
 }
 
+/** How the board starts the owner's words under `ขอแก้จากเจ้าของ` when UAT on staging asked for changes. */
+export const UAT_CHANGES = "UAT บน staging";
+
+/**
+ * The owner tried the merged PR on staging and asked for changes (ADR-0008): the
+ * Ticket is back in progress, its PR still MERGED, and the newest `ขอแก้จากเจ้าของ`
+ * came from UAT. The section is returned: its time tells whether a fix run began since.
+ */
+export function uatChangesOf(t: Pick<Ticket, "status" | "pr" | "sections">): TicketSection | null {
+  if (t.status !== "in-progress" || t.pr?.state !== "MERGED") return null;
+  const last = t.sections.filter((s) => s.heading === SECTION.changes).at(-1);
+  return last && last.body.startsWith(UAT_CHANGES) ? last : null;
+}
+
 /**
  * What the next /run-task-queue round does with a Ticket in review:
  * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·
