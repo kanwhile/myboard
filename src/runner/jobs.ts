@@ -181,6 +181,8 @@ async function reportEnd(
   known = false,
 ) {
   const { ref, jobId } = run;
+  // Whether it ended because this runner stopped it, or on its own (before or after the owner asked).
+  const stopped = runRecord(ctx.paths, config.board, ref)?.pending?.stopped === true;
   if (!known) {
     outcome = { failed: outcome.failed, note: clip(outcome.note, 1000) };
     updatePending(ctx.paths, ref, jobId, { outcome });
@@ -191,7 +193,7 @@ async function reportEnd(
     // Neither it nor the note may carry a path of this machine (ADR-0007).
     const hide = localPaths(config, run.worktree);
     const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/ended`, {
-      body: { ...outcome, note: hide(outcome.note), log: readableTail(run.logPath, hide) },
+      body: { ...outcome, note: hide(outcome.note), log: readableTail(run.logPath, hide), ...(stopped ? { stopped } : {}) },
     });
     // Only the board's own answer about this run ends it here: it has the end now, or (4xx) it
     // no longer has such a run to end — closed there already, e.g. its machine was removed and added again.
@@ -289,6 +291,7 @@ function aborted(signal: AbortSignal): Promise<null> {
  * answer to a poll). Stop OpenCode of each one this machine is running; the
  * runner watching it then reports the end as usual. Ids it has no run for are
  * ignored, and hearing the same stop again does nothing once it is stopped.
+ * One whose OpenCode is gone already ended on its own: its report says how.
  */
 export function stopRuns(ctx: JobContext, config: RunnerConfig, ids: unknown) {
   if (!Array.isArray(ids) || !ids.length) return;
@@ -298,6 +301,7 @@ export function stopRuns(ctx: JobContext, config: RunnerConfig, ids: unknown) {
     const proc = { pid: pending.pid, sessionId: record.last.sessionId };
     if (!isAlive(proc)) continue;
     ctx.log(`บอร์ดสั่งหยุด ${record.ref} — หยุด OpenCode ของงานนี้`);
+    updatePending(ctx.paths, record.ref, pending.jobId, { stopped: true });
     stopProcess(proc);
   }
 }

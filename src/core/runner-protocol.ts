@@ -25,7 +25,7 @@ export const RUNNER_PROTOCOL = 4;
  *   POST /api/runner/jobs/next        long-poll → { job: RunnerJob | null, stop: string[] }; a hanging poll keeps the เครื่อง connected
  *   POST /api/runner/jobs/:id/started { sessionId, worktree, branch }   OpenCode is up
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
- *   POST /api/runner/jobs/:id/ended   { failed, note, log? }            the run is over (note ≤ 1000 chars;
+ *   POST /api/runner/jobs/:id/ended   { failed, note, log?, stopped? }  the run is over (note ≤ 1000 chars;
  *                                                                        log = the end of OpenCode's log as lines to read, since protocol 4)
  *
  * `log` is what `readableLog` makes of OpenCode's `--format json` log, one line
@@ -38,8 +38,9 @@ export const RUNNER_PROTOCOL = 4;
  *
  * Stopping a run (protocol 4): `stop` lists the jobs of this machine whose run
  * the owner asked to stop and that have not ended. The runner stops OpenCode of
- * each one it is running and reports `ended` as usual; the board records the
- * run as stopped by the owner. A new stop is answered at once (a waiting poll is
+ * each one it is running and reports `ended` with `stopped: true`; the board
+ * records the run as stopped by the owner. A run whose OpenCode had ended on
+ * its own is reported without `stopped` and keeps how it really ended. A new stop is answered at once (a waiting poll is
  * released); after that it comes with every answer until the run has ended, so
  * the runner must take hearing it again as harmless. Protocol 3 runners did not
  * read `stop`: the board would wait for a stop that never happens.

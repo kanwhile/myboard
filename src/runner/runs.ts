@@ -33,6 +33,8 @@ export type PendingRun = {
   accepted: boolean;
   /** How it ended, once known and until the board has been told. */
   outcome: { failed: boolean; note: string } | null;
+  /** This runner stopped OpenCode because the board said so; absent = it did not. */
+  stopped?: boolean;
 };
 
 type StateFile = { version: 1; runs: Record<string, RunRecord> };

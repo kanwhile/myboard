@@ -56,8 +56,11 @@ type Pending = {
 /** A runner's poll that found no job yet. */
 type Waiter = { give(job: RunnerJob | null, alive?: boolean): void };
 
-/** How a run ended; `log` = the end of OpenCode's log, when a เครื่อง sent it. */
-type Outcome = { failed: boolean; note: string; log?: string };
+/**
+ * How a run ended; `log` = the end of OpenCode's log, when a เครื่อง sent it.
+ * `stopped` = it ended because the owner stopped it, not on its own.
+ */
+type Outcome = { failed: boolean; note: string; log?: string; stopped?: boolean };
 
 /** The note of a run the owner stopped, whatever the process said as it went. */
 export const STOPPED_NOTE = "เจ้าของหยุดการรัน";
@@ -488,6 +491,7 @@ export function createRunner(
       failed: input.failed === true,
       note: typeof input.note === "string" ? clip(input.note, 1000) : "",
       ...(typeof input.log === "string" ? { log: lastLines(input.log, MAX_LOG_TAIL) } : {}),
+      stopped: input.stopped === true,
     });
   }
 
@@ -529,25 +533,26 @@ export function createRunner(
 
   /**
    * The run is over: keep how it ended, and tell the owner if the Ticket is not
-   * finished. A run the owner stopped ends as stopped, whatever the process said.
-   * Said twice (the process ends after the owner stopped it): the first end stays.
-   * Throws when it could not be kept.
+   * finished. A run that ended because the owner stopped it ends as stopped,
+   * whatever the process said as it went; one that ended on its own keeps its
+   * outcome, even if a stop was asked meanwhile. Said twice (the process ends
+   * after the owner stopped it): the first end stays. Throws when it could not be kept.
    */
   function record(runId: number, ref: string, outcome: Outcome) {
     const row = db.query("SELECT stop_requested_at FROM ticket_runs WHERE id = ?").get(runId) as { stop_requested_at: string | null } | null;
-    const stopped = row?.stop_requested_at != null;
-    if (!finish(runId, stopped ? { ...outcome, failed: false, note: STOPPED_NOTE } : outcome)) return;
+    const byOwner = outcome.stopped === true && row?.stop_requested_at != null;
+    if (!finish(runId, byOwner ? { ...outcome, failed: false, note: STOPPED_NOTE } : outcome)) return;
     const card = board.getTicket(ref);
     const unfinished = card.status === "in-progress" && !card.quotaStop;
     desk.recordActivity({
       project: card.project,
-      text: stopped
+      text: byOwner
         ? `หยุดการรัน ${ref} ตามที่เจ้าของสั่ง`
         : unfinished
           ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}`
           : `OpenCode จบการรัน ${ref}`,
     });
-    changed(ref, unfinished && !stopped ? `${ref} หยุดกลางทาง` : undefined);
+    changed(ref, unfinished && !byOwner ? `${ref} หยุดกลางทาง` : undefined);
   }
 
   /** Keep how the run ended; false = it had ended already. */
@@ -597,9 +602,15 @@ export function createRunner(
       db.query("UPDATE ticket_runs SET stop_requested_at = ? WHERE id = ?").run(now().toISOString(), live.id);
     }
     if (live.machine_id === null) {
-      if (live.pid !== null) stopProcess({ pid: live.pid, sessionId: live.session_id });
+      const proc = live.pid === null ? null : { pid: live.pid, sessionId: live.session_id };
       adopted.delete(live.id);
-      record(live.id, card.ref, { failed: false, note: STOPPED_NOTE });
+      if (proc && isAlive(proc)) {
+        stopProcess(proc);
+        record(live.id, card.ref, { failed: false, note: STOPPED_NOTE, stopped: true });
+      } else {
+        // It ended on its own before the board noticed: its log says how.
+        record(live.id, card.ref, runOutcome(live.log_path ?? "", null));
+      }
     } else if (live.stop_requested_at === null) {
       const machine = machines.machineById(live.machine_id)?.machine;
       desk.recordActivity({ project: card.project, text: `ส่งคำสั่งหยุด ${card.ref} ไปที่เครื่อง ${machine?.name ?? "?"}` });

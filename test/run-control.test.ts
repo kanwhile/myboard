@@ -205,6 +205,41 @@ describe("stopping a run on another machine", () => {
   }, 20_000);
 });
 
+describe("a stop and a run that ended on its own", () => {
+  async function stoppedRemoteRun() {
+    await setup();
+    const m = await rawMachine(board, "imac");
+    await addTicket();
+    const running = run("POS-1");
+    const job = await m.take({ sessionId: "ses_abc", worktree: "/w", branch: "pos-1" });
+    expect((await running).status).toBe(200);
+    expect((await stop("POS-1")).status).toBe(200);
+    return { m, job };
+  }
+
+  test("a run that failed before the runner stopped it keeps its failure", async () => {
+    const { m, job } = await stoppedRemoteRun();
+
+    // The runner found OpenCode already gone: it did not stop it.
+    const res = await m.report(job.id, "ended", { failed: true, note: "test ของ POS พัง" });
+
+    expect(res.status).toBe(200);
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "failed", note: "test ของ POS พัง" });
+    const texts = (await activity()).map((a) => a.text);
+    expect(texts.some((t) => t.includes("หยุดการรัน POS-1 ตามที่เจ้าของสั่ง"))).toBe(false);
+    expect(texts.some((t) => t.includes("OpenCode หยุดทำ POS-1 กลางทาง"))).toBe(true);
+  });
+
+  test("a run the runner stopped ends as stopped by the owner, whatever OpenCode said as it went", async () => {
+    const { m, job } = await stoppedRemoteRun();
+
+    const res = await m.report(job.id, "ended", { failed: true, note: "terminated", stopped: true });
+
+    expect(res.status).toBe(200);
+    expect((await ticket("POS-1")).run).toMatchObject({ state: "ended", note: "เจ้าของหยุดการรัน" });
+  });
+});
+
 describe("a runner and a board of different protocols", () => {
   test("a runner talking to a board of another protocol says why in its log and keeps asking", async () => {
     // A board from before or after this one: it refuses every runner request with 426, as boards do.
