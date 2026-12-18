@@ -15,7 +15,8 @@ import type { AgentKind } from "./agent-domain.ts";
 export const REQUEST_TYPES = ["secret", "login", "decision", "approve", "manual"] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
 
-export const REQUEST_STATUSES = ["open", "done"] as const;
+/** `cancelled`: the owner called it off; the Agent reads the reason in `answer`. */
+export const REQUEST_STATUSES = ["open", "done", "cancelled"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 /** Where the owner goes to do the thing. Never holds a secret value. */
@@ -71,3 +72,17 @@ export const REQUEST_TYPE_LABELS: Record<RequestType, { label: string; icon: str
   approve: { label: "อนุมัติ", icon: "circle-check", done: "อนุมัติแล้ว" },
   manual: { label: "ทำแทน", icon: "toolbox", done: "ทำครบแล้ว" },
 };
+
+/** Joins the owner's comment to "อนุมัติแล้ว" in an approve answer. */
+const COMMENT = " — ความเห็น: ";
+
+export function approvedAnswer(comment: string | null): string {
+  return comment ? `${REQUEST_TYPE_LABELS.approve.done}${COMMENT}${comment}` : REQUEST_TYPE_LABELS.approve.done;
+}
+
+/**
+ * What the owner decided when closing a todo, next to the answer text.
+ * `approved`: an approve todo was approved (with or without a comment), not
+ * sent back with changes; false for every other kind of close.
+ */
+export type Verdict = { approved: boolean };

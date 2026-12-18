@@ -3,6 +3,7 @@ import type { AgentDesk } from "../core/agents.ts";
 import type { Agent } from "../core/agent-domain.ts";
 import { HEALTHS } from "../core/domain.ts";
 import type { Inbox } from "../core/inbox.ts";
+import type { Messages } from "../core/messages.ts";
 import { INBOX_TOOLS } from "./mcp-inbox.ts";
 import { TRACKER_TOOLS } from "./mcp-tracker.ts";
 import type { Tracker } from "../core/tracker.ts";
@@ -33,6 +34,7 @@ export type ToolContext = {
   board: Board;
   desk: AgentDesk;
   inbox: Inbox;
+  messages: Messages;
   tracker: Tracker;
   plans: Plans;
   notes: Notes;

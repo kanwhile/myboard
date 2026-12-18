@@ -77,6 +77,13 @@ export type PrState = (typeof PR_STATES)[number];
 export type TicketPr = { number: number; state: PrState; url: string };
 
 /**
+ * CI of the Ticket's PR as GitHub last said: pass (every check passed or was skipped) ·
+ * fail (any check failed) · pending (a check still runs) · none (the PR has no checks).
+ */
+export const CI_STATES = ["pass", "fail", "pending", "none"] as const;
+export type CiState = (typeof CI_STATES)[number];
+
+/**
  * Write-back headings pick-task uses (stored without the leading `## `).
  * - `คำถาม` / `รอเจ้าของตัดสิน` → a decision todo; an in-progress Ticket goes unclear
  * - `หยุดเพราะโควตา` → quotaStop, shown in Attention and the คิว tab
@@ -139,10 +146,28 @@ export type TicketRun = {
   lostSince: string | null;
   /** The error, or the Agent's last words; "" while running. */
   note: string;
-  /** Shell command that opens the session in OpenCode — on the machine named in `machine`. */
+  /** The worktree was removed after the PR was merged (ticket 20): the session has no folder to open in. */
+  worktreeRemoved: boolean;
+  /** Shell command that opens the session in OpenCode — on the machine named in `machine`; "" once the worktree is removed. */
   command: string;
   /** Where it ran: the name of a เครื่อง, or "server" for the board's own machine. */
   machine: string;
+  /**
+   * When the owner asked to stop it, or null. While the run has not ended (a เครื่อง
+   * stops it once its runner hears), it is on its way to stopping.
+   */
+  stopRequestedAt: string | null;
+};
+
+/** `GET /api/tickets/:ref/run/log`: OpenCode's log of the latest run as lines; `note` says why there are none. */
+export type RunLog = {
+  ref: string;
+  machine: string;
+  state: TicketRun["state"];
+  startedAt: string;
+  endedAt: string | null;
+  lines: string[];
+  note: string;
 };
 
 export type TicketEvent = {
@@ -181,6 +206,8 @@ export type Ticket = {
   /** Current pick-task step, or null before the Agent reports one. */
   step: PickStep | null;
   pr: TicketPr | null;
+  /** CI of `pr` as the board last read it from GitHub; null until read, and again for a new PR. */
+  ci: CiState | null;
   /** What pick-task (or the owner) wrote back under a heading, oldest first. */
   sections: TicketSection[];
   /** Images attached by the owner or an Agent, oldest first; the detail links them by `url`. */
@@ -256,9 +283,13 @@ export type ReviewNext = (typeof REVIEW_NEXT)[number];
 export type QueueView = {
   /** in-progress Tickets, oldest first. */
   running: Ticket[];
-  /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
-  queued: (Ticket & { waitingOn: string[] })[];
-  review: (Ticket & { next: ReviewNext })[];
+  /**
+   * queued Tickets in queue order; blocked ones last, with the refs they still wait on
+   * and why รัน would be refused now (`RunPlacement.cannotRun`; null = it may run).
+   */
+  queued: (Ticket & { waitingOn: string[]; cannotRun: string | null })[];
+  /** in-review Tickets and what the next round does; `cannotRun` as above, for a PR to fix. */
+  review: (Ticket & { next: ReviewNext; cannotRun: string | null })[];
   /** on-staging Tickets waiting for the owner's UAT, with their ระบบ's staging link (ADR-0008). */
   staging: (Ticket & { staging: string })[];
   /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */

@@ -20,7 +20,19 @@ export type RunRow = {
   machine_id: number | null;
   /** The id a machine's runner reports under; NULL for the server's own runs. */
   job_id: string | null;
+  cleanup: RunCleanup;
+  /** When the owner asked to stop it; NULL = nobody did. */
+  stop_requested_at: string | null;
+  /** The end of OpenCode's log as lines to read (its paths hidden), sent by a เครื่อง's runner with the end of the run. NULL on the server (its log file is here). */
+  log_tail: string | null;
 };
+
+/**
+ * What became of a run's worktree after the PR was merged (ticket 20): '' not
+ * decided yet · removed (or found gone) · kept for the owner (Activity says why) ·
+ * none (its machine has no record of it).
+ */
+export type RunCleanup = "" | "removed" | "kept" | "none";
 
 export function latestRunRow(db: Database, ticketId: number): RunRow | null {
   return db.query("SELECT * FROM ticket_runs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1").get(ticketId) as RunRow | null;
@@ -49,6 +61,7 @@ export function latestRunOf(db: Database, ticketId: number, now: Date, offlineAf
           last_seen_at: string | null;
         } | null);
   const lost = row.ended_at === null && machine !== null && !seenWithin(machine.last_seen_at, now, offlineAfterMs);
+  const worktreeRemoved = row.cleanup === "removed";
   return {
     state: row.ended_at !== null ? (row.failed ? "failed" : "ended") : lost ? "lost" : "running",
     sessionId: row.session_id,
@@ -57,7 +70,9 @@ export function latestRunOf(db: Database, ticketId: number, now: Date, offlineAf
     endedAt: row.ended_at,
     lostSince: lost ? (machine!.last_seen_at ?? row.started_at) : null,
     note: row.note,
-    command: `cd '${row.worktree.replaceAll("'", `'\\''`)}' && opencode --session ${row.session_id}`,
+    worktreeRemoved,
+    command: worktreeRemoved ? "" : `cd '${row.worktree.replaceAll("'", `'\\''`)}' && opencode --session ${row.session_id}`,
     machine: machine?.name ?? SERVER_MACHINE,
+    stopRequestedAt: row.stop_requested_at,
   };
 }

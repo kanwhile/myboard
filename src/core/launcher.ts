@@ -55,7 +55,7 @@ const MAX_NOTE = 1000;
 const FETCH_TIMEOUT_MS = 20_000;
 const LOG_TAIL_BYTES = 256 * 1024;
 /** In the repo, where pick-task keeps its worktrees too. */
-const WORKTREES = ".claude/worktrees";
+export const WORKTREES = ".claude/worktrees";
 
 /** A process that fails within this long never started — the default grace on the board and on a machine's runner. */
 export const START_GRACE_MS = 3000;
@@ -130,6 +130,23 @@ export function isAlive(run: { pid: number; sessionId: string }): boolean {
 }
 
 /**
+ * Stop a run: SIGTERM to its process group (it was started detached, so the
+ * group is OpenCode and what it started). Only while the pid is still this run.
+ */
+export function stopProcess(run: { pid: number; sessionId: string }) {
+  if (!isAlive(run)) return;
+  try {
+    process.kill(-run.pid, "SIGTERM");
+  } catch {
+    try {
+      process.kill(run.pid, "SIGTERM");
+    } catch {
+      // already gone
+    }
+  }
+}
+
+/**
  * How a run ended, from its exit code and the end of its log. `exitCode` null
  * = unknown (the process outlived whoever started it): the log decides.
  * `note` is the last error or the Agent's last words, at most 1000 characters.
@@ -148,7 +165,7 @@ export function searchPath(): string {
   return [...new Set([...current, ...extra, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])].join(delimiter);
 }
 
-async function git(cwd: string, args: string[], timeout?: number): Promise<{ ok: boolean; out: string; err: string }> {
+export async function git(cwd: string, args: string[], timeout?: number): Promise<{ ok: boolean; out: string; err: string }> {
   try {
     const proc = Bun.spawn(["git", ...args], {
       cwd,
@@ -252,6 +269,54 @@ async function ignoreWorktrees(repo: string) {
   mkdirSync(dirname(file), { recursive: true });
   const before = existsSync(file) ? readFileSync(file, "utf8") : "";
   appendFileSync(file, `${before && !before.endsWith("\n") ? "\n" : ""}${WORKTREES}/\n`);
+}
+
+/**
+ * The last `maxBytes` of a run's log, cut at a line start; "" when there is no
+ * log (yet). What the board shows as the log and what a runner sends with its
+ * report that the run ended.
+ */
+export function logTail(path: string, maxBytes: number): string {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const size = fstatSync(fd).size;
+      const buffer = Buffer.alloc(Math.min(size, maxBytes));
+      readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+      const raw = buffer.toString("utf8");
+      return buffer.length < size ? raw.slice(raw.indexOf("\n") + 1) : raw;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * An `opencode run --format json` log as lines a person reads: what the Agent
+ * said, the tools it used (`bash · bun test`), errors, and any plain line.
+ * Step markers and other bookkeeping events are left out.
+ */
+export function readableLog(raw: string): string[] {
+  const lines: string[] = [];
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    let event: any;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      if (!line.startsWith("{")) lines.push(line.trim());
+      continue;
+    }
+    if (!event || typeof event !== "object") continue;
+    if (event.type === "text" && event.part?.text) lines.push(String(event.part.text).trim());
+    else if (event.type === "tool_use" && event.part?.tool) {
+      const title = event.part.state?.title;
+      lines.push(`${event.part.tool}${title ? ` · ${String(title)}` : ""}`);
+    } else if (event.type === "error") lines.push(`ผิดพลาด: ${String(event.error?.message ?? event.error?.type ?? "error")}`);
+  }
+  return lines;
 }
 
 /** Last error, last text from the Agent and last plain line of an `--format json` log. */

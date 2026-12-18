@@ -33,6 +33,8 @@ export type PendingRun = {
   accepted: boolean;
   /** How it ended, once known and until the board has been told. */
   outcome: { failed: boolean; note: string } | null;
+  /** This runner stopped OpenCode because the board said so; absent = it did not. */
+  stopped?: boolean;
 };
 
 type StateFile = { version: 1; runs: Record<string, RunRecord> };
@@ -77,6 +79,14 @@ export function recordsWithPendingRun(paths: Paths, board: string): RunRecord[] 
 export function saveRunRecord(paths: Paths, record: RunRecord) {
   const state = read(paths);
   state.runs[record.ref] = record;
+  write(paths, state);
+}
+
+/** Drop the Ticket's record (its worktree is gone: no session to continue there). */
+export function forgetRunRecord(paths: Paths, board: string, ref: string) {
+  const state = read(paths);
+  if (state.runs[ref]?.board !== board) return;
+  delete state.runs[ref];
   write(paths, state);
 }
 

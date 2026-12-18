@@ -239,7 +239,7 @@ describe("pick-task's report (report_card, set_card_pr, get_card_pr)", () => {
     await addProject("POS");
     const { token } = await connectAgent(board, { name: "cc-1" });
     await addTicket("POS", { title: "stock ws" });
-    expect(await tool(token, "get_card_pr", { ref: "POS-1" })).toEqual({ ref: "POS-1", status: "queued", pr: null });
+    expect(await tool(token, "get_card_pr", { ref: "POS-1" })).toEqual({ ref: "POS-1", status: "queued", pr: null, ci: null });
 
     const stream = await openEventStream(board);
     try {

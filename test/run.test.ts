@@ -407,6 +407,134 @@ describe("UAT on staging asked for changes", () => {
   });
 });
 
+/** Ticket 20 — a merged PR takes its worktree and local branch with it, never work that is not on origin. */
+describe("after the PR is merged", () => {
+  /** A ระบบ whose repo has an origin; POS-1 runs (held) and the Agent pushed a commit from its worktree. */
+  async function pushedWork() {
+    const { repo } = await setup({ hold: true });
+    git(dir, "clone", "-q", "--bare", repo, join(dir, "origin.git"));
+    git(repo, "remote", "add", "origin", join(dir, "origin.git"));
+    git(repo, "fetch", "-q", "origin");
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+    const worktree = join(repo, ".claude/worktrees/pos-1");
+    writeFileSync(join(worktree, "b.txt"), "b");
+    git(worktree, "add", ".");
+    git(worktree, "commit", "-qm", "work");
+    git(worktree, "push", "-q", "origin", "task/pos-1");
+    return { repo, worktree };
+  }
+
+  /** The Agent opens PR #7 and hands the Ticket over; the owner ticks the review todo (merged). */
+  async function merge(ref = "POS-1") {
+    const { token } = await connectAgent(board);
+    await callTool(board, token, "set_card_pr", { ref, number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref, status: "in-review" });
+    const { requests } = await (await board.get("/api/requests?status=open")).json();
+    expect((await board.post(`/api/requests/${requests[0].id}/resolve`, {})).status).toBe(200);
+    expect(await ticket(ref)).toMatchObject({ status: "done", pr: { state: "MERGED" } });
+  }
+
+  const activity = async (): Promise<string[]> =>
+    (await (await board.get("/api/activity?project=POS")).json()).activity.map((a: any) => a.text);
+  const said = (part: string) => until(async () => (await activity()).find((t) => t.includes(part)), `Activity "${part}"`);
+
+  test("removes the Ticket's worktree and local branch, and says so", async () => {
+    const { repo, worktree } = await pushedWork();
+    release();
+    await ended("POS-1");
+
+    await merge();
+
+    expect(await said("ลบ worktree ของ POS-1 แล้ว")).toContain("task/pos-1");
+    expect(existsSync(worktree)).toBe(false);
+    expect(git(repo, "branch", "--list", "task/pos-1")).toBe("");
+    expect(git(repo, "worktree", "list")).not.toContain("pos-1");
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    const t = await ticket("POS-1");
+    expect(t.run).toMatchObject({ worktreeRemoved: true, command: "" });
+  });
+
+  for (const [what, leave] of [
+    ["a file that is not committed", (wt: string) => writeFileSync(join(wt, "notes.txt"), "ร่าง")],
+    ["a change that is not committed", (wt: string) => writeFileSync(join(wt, "b.txt"), "แก้ค้าง")],
+    ["a commit that is not pushed", (wt: string) => git(wt, "commit", "-q", "--allow-empty", "-m", "local only")],
+  ] as const) {
+    test(`keeps it, branch and all, when it has ${what}, and says why`, async () => {
+      const { repo, worktree } = await pushedWork();
+      leave(worktree);
+      release();
+      await ended("POS-1");
+
+      await merge();
+
+      expect(await said("ไม่ได้ลบ worktree ของ POS-1")).toContain(worktree);
+      expect(existsSync(join(worktree, "b.txt"))).toBe(true);
+      expect(git(repo, "branch", "--list", "task/pos-1")).toContain("task/pos-1");
+      expect((await ticket("POS-1")).run).toMatchObject({ worktreeRemoved: false, command: expect.stringContaining(worktree) });
+    });
+  }
+
+  test("waits for a run that is still going, then removes it once it ends", async () => {
+    const { worktree } = await pushedWork();
+    await merge();
+    await Bun.sleep(200);
+    expect(existsSync(worktree)).toBe(true);
+
+    release();
+
+    await until(() => !existsSync(worktree), "the worktree to go");
+  });
+
+  test("leaves a worktree the board did not make alone", async () => {
+    const { repo } = await setup({ hold: true });
+    const other = join(dir, "elsewhere");
+    git(repo, "worktree", "add", "-q", "-b", "slice/7-scan", other);
+    const { token } = await connectAgent(board);
+    await addTicket();
+    await board.post("/api/tickets/POS-1/pick", {});
+    await callTool(board, token, "report_card", { ref: "POS-1", branch: "slice/7-scan" });
+    await callTool(board, token, "set_card_pr", { ref: "POS-1", number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    const todo = (await (await board.get("/api/requests?status=open")).json()).requests[0];
+    await board.post(`/api/requests/${todo.id}/resolve`, { changes: "เพิ่ม test" });
+    expect((await (await run("POS-1")).json()).ticket.worktree).toBe(other);
+    release();
+    await ended("POS-1");
+
+    await merge();
+
+    expect(await said("ไม่ได้ลบ worktree ของ POS-1")).toContain(".claude/worktrees");
+    expect(existsSync(other)).toBe(true);
+  });
+
+  test("a Ticket closed without a merge keeps its worktree", async () => {
+    const { worktree } = await pushedWork();
+    release();
+    await ended("POS-1");
+
+    expect((await board.patch("/api/tickets/POS-1", { status: "done" })).status).toBe(200);
+
+    await Bun.sleep(200);
+    expect(existsSync(worktree)).toBe(true);
+    expect((await activity()).some((t) => t.includes("worktree"))).toBe(false);
+  });
+
+  test("a merged Ticket whose run ended while the board was down is cleaned up after it comes back", async () => {
+    const { worktree } = await pushedWork();
+    await merge();
+
+    await board.restart({
+      down: async () => {
+        release();
+        await Bun.sleep(150);
+      },
+    });
+
+    await until(() => !existsSync(worktree), "the worktree to go");
+  });
+});
+
 describe("board restart", () => {
   test("the run keeps going and the new board sees it end", async () => {
     await setup({ hold: true });
@@ -431,5 +559,34 @@ describe("repoPath of a ระบบ", () => {
     expect((await (await patch(`${repo}/`)).json()).project.repoPath).toBe(repo);
     expect((await (await patch("")).json()).project.repoPath).toBe("");
     expect(existsSync(repo)).toBe(true);
+  });
+});
+
+describe("deleting a Ticket that runs", () => {
+  test("is refused while its run goes on, and works once it is stopped", async () => {
+    await setup({ hold: true });
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+
+    const refused = await board.delete("/api/tickets/POS-1");
+    expect(refused.status).toBe(409);
+    expect(await message(refused)).toContain("หยุดการรัน");
+    expect((await board.get("/api/tickets/POS-1")).status).toBe(200);
+
+    expect((await board.post("/api/tickets/POS-1/run/stop", {})).status).toBe(200);
+    expect((await board.delete("/api/tickets/POS-1")).status).toBe(200);
+    expect((await board.get("/api/tickets/POS-1")).status).toBe(404);
+  });
+
+  test("is refused while its run is starting", async () => {
+    await setup({ hold: true }, { graceMs: 600 });
+    await addTicket();
+    const starting = run("POS-1");
+    await until(() => calls()[0], "opencode to start");
+
+    const refused = await board.delete("/api/tickets/POS-1");
+    expect(refused.status).toBe(409);
+    expect(await message(refused)).toContain("กำลังเริ่มรัน");
+    expect((await starting).status).toBe(200);
   });
 });

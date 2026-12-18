@@ -1,10 +1,12 @@
 import type { Paths } from "../cli/paths.ts";
 import { connectedAgent } from "../cli/connect.ts";
 import { clip } from "../core/domain.ts";
-import { endedWithin, isAlive, launch, LaunchError, runOutcome, type Launched, type RunJob } from "../core/launcher.ts";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { endedWithin, isAlive, launch, LaunchError, logTail, readableLog, runOutcome, stopProcess, type Launched, type RunJob } from "../core/launcher.ts";
 import { callBoard } from "./client.ts";
 import { readRunnerConfig, type RunnerConfig } from "./config.ts";
-import { isBranchName, isSessionId, type RunnerJob } from "../core/runner-protocol.ts";
+import { isBranchName, isSessionId, lastLines, MAX_LOG_TAIL, type RunnerJob } from "../core/runner-protocol.ts";
 import { repoPaths } from "./repos.ts";
 import { recordsWithPendingRun, runLogDir, runRecord, saveRunRecord, updatePending, type RunRecord } from "./runs.ts";
 
@@ -30,7 +32,7 @@ export type JobContext = {
 };
 
 const CODE = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
-const REF = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d+$/;
+export const REF = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d+$/;
 
 /** The job, if it is one this runner will act on; a string says what is wrong with it. */
 export function checkJob(value: unknown): RunnerJob | string {
@@ -122,7 +124,7 @@ export async function handleJob(ctx: JobContext, raw: unknown): Promise<void> {
 
   const code = await Promise.race([run.exited, aborted(ctx.stopping)]);
   if (code === null) return; // the runner stops; the run goes on and its record stays pending
-  await reportEnd(ctx, config, job.ref, job.id, runOutcome(run.logPath, code));
+  await reportEnd(ctx, config, { ref: job.ref, jobId: job.id, logPath: run.logPath, worktree: run.worktree }, runOutcome(run.logPath, code));
 }
 
 /** Double the wait between tries, up to 6x. */
@@ -153,7 +155,7 @@ async function sayStarted(
     }
     if (reply.reason === "refused") {
       ctx.log(`บอร์ดไม่รับว่า ${run.ref} เริ่มแล้ว (${reply.message}) — หยุด OpenCode ของงานนี้`);
-      if (isAlive({ pid: run.pid, sessionId: run.last.sessionId })) kill(run.pid);
+      stopProcess({ pid: run.pid, sessionId: run.last.sessionId });
       updatePending(ctx.paths, run.ref, run.jobId, null);
       return false;
     }
@@ -171,14 +173,28 @@ async function sayStarted(
  * twice changes nothing on the board, so a runner that restarts in between
  * just says it again.
  */
-async function reportEnd(ctx: JobContext, config: RunnerConfig, ref: string, jobId: string, outcome: { failed: boolean; note: string }, known = false) {
+async function reportEnd(
+  ctx: JobContext,
+  config: RunnerConfig,
+  run: { ref: string; jobId: string; logPath: string; worktree: string },
+  outcome: { failed: boolean; note: string },
+  known = false,
+) {
+  const { ref, jobId } = run;
+  // Whether it ended because this runner stopped it, or on its own (before or after the owner asked).
+  const stopped = runRecord(ctx.paths, config.board, ref)?.pending?.stopped === true;
   if (!known) {
     outcome = { failed: outcome.failed, note: clip(outcome.note, 1000) };
     updatePending(ctx.paths, ref, jobId, { outcome });
     ctx.log(`${ref} จบการรัน${outcome.failed ? " (ไม่สำเร็จ)" : ""}`);
   }
   for (let wait = ctx.retryMs; !ctx.stopping.aborted; wait = backoff(ctx, wait)) {
-    const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/ended`, { body: outcome });
+    // The end of the log goes along, as lines to read: the board has no other way to show it.
+    // Neither it nor the note may carry a path of this machine (ADR-0007).
+    const hide = localPaths(config, run.worktree);
+    const reply = await callBoard(config, `/api/runner/jobs/${encodeURIComponent(jobId)}/ended`, {
+      body: { ...outcome, note: hide(outcome.note), log: readableTail(run.logPath, hide), ...(stopped ? { stopped } : {}) },
+    });
     // Only the board's own answer about this run ends it here: it has the end now, or (4xx) it
     // no longer has such a run to end — closed there already, e.g. its machine was removed and added again.
     if (reply.ok || reply.reason === "refused") {
@@ -186,6 +202,40 @@ async function reportEnd(ctx: JobContext, config: RunnerConfig, ref: string, job
       return updatePending(ctx.paths, ref, jobId, null);
     }
     await Promise.race([Bun.sleep(wait), aborted(ctx.stopping)]);
+  }
+}
+
+/** How much of OpenCode's raw log to read for the lines sent: its JSON events are far longer than the lines. */
+const RAW_LOG_READ = 8 * MAX_LOG_TAIL;
+
+/** The end of the run's log as lines to read, this machine's paths hidden, within MAX_LOG_TAIL bytes. */
+function readableTail(logPath: string, hide: (text: string) => string): string {
+  const lines = readableLog(logTail(logPath, RAW_LOG_READ));
+  return lastLines(lines.map((line) => hide(line) + "\n").join(""), MAX_LOG_TAIL);
+}
+
+/**
+ * Replaces this machine's folders in text bound for the board: the run's
+ * worktree, every repo in `runner.json`, and HOME — each as given and as the
+ * file system resolves it (macOS: /var is /private/var).
+ */
+export function localPaths(config: RunnerConfig, worktree: string): (text: string) => string {
+  const named: [string, string][] = [];
+  const add = (path: string, token: string) => {
+    for (const p of new Set([path, real(path)])) if (p.length > 1) named.push([p.replace(/\/+$/, ""), token]);
+  };
+  if (worktree) add(worktree, "<worktree>");
+  for (const repo of Object.values(repoPaths(config))) add(repo, "<repo>");
+  add(process.env.HOME || homedir(), "~");
+  named.sort((a, b) => b[0].length - a[0].length); // the worktree is inside a repo, the repos are inside HOME
+  return (text) => named.reduce((out, [path, token]) => out.replaceAll(path, token), text);
+}
+
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
   }
 }
 
@@ -211,7 +261,7 @@ async function resume(ctx: JobContext, config: RunnerConfig, record: RunRecord) 
   const jobId = pending.jobId;
   if (pending.outcome) {
     ctx.log(`${ref} จบไปแล้วแต่บอร์ดยังไม่รู้ — รายงานต่อ`);
-    return reportEnd(ctx, config, ref, jobId, pending.outcome, true);
+    return reportEnd(ctx, config, { ref, jobId, logPath: pending.logPath, worktree: record.last.worktree }, pending.outcome, true);
   }
   const proc = { pid: pending.pid, sessionId: record.last.sessionId };
 
@@ -226,7 +276,7 @@ async function resume(ctx: JobContext, config: RunnerConfig, record: RunRecord) 
     await Promise.race([Bun.sleep(ctx.pollMs), aborted(ctx.stopping)]);
     if (ctx.stopping.aborted) return; // it goes on; the next runner picks it up the same way
   }
-  await reportEnd(ctx, config, ref, jobId, runOutcome(pending.logPath, null));
+  await reportEnd(ctx, config, { ref, jobId, logPath: pending.logPath, worktree: record.last.worktree }, runOutcome(pending.logPath, null));
 }
 
 function aborted(signal: AbortSignal): Promise<null> {
@@ -236,15 +286,22 @@ function aborted(signal: AbortSignal): Promise<null> {
   });
 }
 
-/** Stop a run this runner started a moment ago (it is its own process group). */
-function kill(pid: number) {
-  try {
-    process.kill(-pid, "SIGTERM");
-  } catch {
-    try {
-      process.kill(pid, "SIGTERM");
-    } catch {
-      // already gone
-    }
+/**
+ * The owner asked the board to stop these runs (job ids from the board's
+ * answer to a poll). Stop OpenCode of each one this machine is running; the
+ * runner watching it then reports the end as usual. Ids it has no run for are
+ * ignored, and hearing the same stop again does nothing once it is stopped.
+ * One whose OpenCode is gone already ended on its own: its report says how.
+ */
+export function stopRuns(ctx: JobContext, config: RunnerConfig, ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  for (const record of recordsWithPendingRun(ctx.paths, config.board)) {
+    const pending = record.pending!;
+    if (!ids.includes(pending.jobId) || pending.outcome) continue;
+    const proc = { pid: pending.pid, sessionId: record.last.sessionId };
+    if (!isAlive(proc)) continue;
+    ctx.log(`บอร์ดสั่งหยุด ${record.ref} — หยุด OpenCode ของงานนี้`);
+    updatePending(ctx.paths, record.ref, pending.jobId, { stopped: true });
+    stopProcess(proc);
   }
 }

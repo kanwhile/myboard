@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 import { callTool } from "./agent-helpers.ts";
 import { addMachine, eventually, freePort, listMachines, makeTestHome, type TestHome } from "./machine-helpers.ts";
 
@@ -237,11 +237,7 @@ test("a machine can tell whether its OpenCode is connected to a given board", as
 });
 
 test("the Agents page names the machine an Agent is on", async () => {
-  const html = await (await board.get("/")).text();
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
-  const bundle = (
-    await Promise.all(scripts.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
-  ).join("\n");
+  const { bundle } = await pageBundle(board);
 
   expect(bundle).toContain(" · เครื่อง ");
 });

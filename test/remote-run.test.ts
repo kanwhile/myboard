@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
+import { pageBundle, startTestBoard, type TestBoard, type TestBoardOptions } from "./helpers.ts";
 import { callTool, connectAgent } from "./agent-helpers.ts";
 import {
   addMachine,
@@ -451,12 +451,12 @@ describe("choosing the machine", () => {
 });
 
 describe("where the next run of a Ticket goes", () => {
-  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[] };
+  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[]; cannotRun: string | null };
 
   test("the board says which machines can take it and whether the owner has to choose", async () => {
     await setup({ server: true });
     await addTicket();
-    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }] });
+    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }], cannotRun: null });
 
     const { token } = await addMachine(board, "asleep");
     await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
@@ -471,6 +471,7 @@ describe("where the next run of a Ticket goes", () => {
         { name: "asleep", connected: false },
         { name: "macbook", connected: true },
       ],
+      cannotRun: null,
     });
     expect((await board.get("/api/tickets/POS-99/run")).status).toBe(404);
   });
@@ -621,13 +622,107 @@ describe("what a runner may and may not do", () => {
   });
 });
 
+/** Ticket 20 — each machine removes its own worktree of a merged Ticket; the board sends refs, never paths. */
+describe("after the PR is merged", () => {
+  /** The Agent opens PR #7 and hands the Ticket over; the owner ticks the review todo (merged). */
+  async function merge(ref = "POS-1") {
+    const { token } = await connectAgent(board);
+    await callTool(board, token, "set_card_pr", { ref, number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_status", { ref, status: "in-review" });
+    const { requests } = await (await board.get("/api/requests?status=open")).json();
+    expect((await board.post(`/api/requests/${requests[0].id}/resolve`, {})).status).toBe(200);
+    expect(await ticket(ref)).toMatchObject({ status: "done", pr: { state: "MERGED" } });
+  }
+  const activity = async (): Promise<string[]> =>
+    (await (await board.get("/api/activity?project=POS")).json()).activity.map((a: any) => a.text);
+  const said = (part: string) => eventually(async () => (await activity()).find((t) => t.includes(part)));
+
+  /** macbook's repo has an origin; POS-1 ran there and the Agent pushed a commit from its worktree. */
+  async function pushedOn(name: string) {
+    const m = await machine(name, { cleanupMs: 100 });
+    git(dir, "clone", "-q", "--bare", m.repo, join(dir, `${name}-origin.git`));
+    git(m.repo, "remote", "add", "origin", join(dir, `${name}-origin.git`));
+    git(m.repo, "fetch", "-q", "origin");
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+    const worktree = join(m.repo, ".claude/worktrees/pos-1");
+    writeFileSync(join(worktree, "b.txt"), "b");
+    git(worktree, "add", ".");
+    git(worktree, "commit", "-qm", "work");
+    git(worktree, "push", "-q", "origin", "task/pos-1");
+    return { m, worktree };
+  }
+
+  test("the machine's runner removes its own worktree and branch, and the board says so", async () => {
+    await setup();
+    const { m, worktree } = await pushedOn("macbook");
+    release();
+    await ended("POS-1");
+
+    await merge();
+
+    const text = await said("ลบ worktree ของ POS-1 แล้ว");
+    expect(text).toContain("macbook");
+    expect(text).toContain("task/pos-1");
+    expect(existsSync(worktree)).toBe(false);
+    expect(git(m.repo, "branch", "--list", "task/pos-1")).toBe("");
+    expect(m.records()["POS-1"]).toBeUndefined();
+    expect((await ticket("POS-1")).run).toMatchObject({ machine: "macbook", worktreeRemoved: true, command: "" });
+  }, 20_000);
+
+  test("work that is not committed stays on the machine, and the board says why", async () => {
+    await setup();
+    const { m, worktree } = await pushedOn("macbook");
+    writeFileSync(join(worktree, "notes.txt"), "ร่าง");
+    release();
+    await ended("POS-1");
+
+    await merge();
+
+    const text = await said("ไม่ได้ลบ worktree ของ POS-1");
+    expect(text).toContain("macbook");
+    expect(text).toContain("ยังไม่ได้ commit");
+    expect(text).toContain(worktree);
+    expect(existsSync(join(worktree, "notes.txt"))).toBe(true);
+    expect(m.records()["POS-1"]).toBeDefined();
+    await Bun.sleep(300); // later rounds do not try again
+    expect((await activity()).filter((t) => t.includes("worktree ของ POS-1"))).toHaveLength(1);
+  }, 20_000);
+
+  test("a machine is told only refs of its own merged Tickets, and its word is kept once", async () => {
+    await setup();
+    const a = await rawMachine("macbook");
+    const b = await rawMachine("mini");
+    await addTicket();
+    const waiting = run("POS-1", { machine: "macbook" });
+    const job = await a.take(started);
+    expect((await waiting).status).toBe(200);
+    const due = async (m: typeof a) => (await (await m.send("/api/runner/cleanup", undefined, "GET")).json()).refs;
+    const tell = (m: typeof a, body: unknown) => m.send("/api/runner/cleanup/POS-1", body);
+
+    await merge();
+    expect(await due(a)).toEqual([]); // its run is still going
+    await a.report(job.id, "ended", { failed: false, note: "" });
+
+    expect(await due(a)).toEqual(["POS-1"]);
+    expect(await due(b)).toEqual([]);
+    expect((await tell(b, { outcome: "kept", reason: "x" })).status).toBe(404);
+    expect((await tell(a, { outcome: "maybe" })).status).toBe(400);
+    expect((await tell(a, { outcome: "removed", branch: "--force" })).status).toBe(400);
+    expect((await tell(a, { outcome: "kept", reason: "มีไฟล์ที่ยังไม่ได้ commit" })).status).toBe(200);
+    expect((await tell(a, { outcome: "removed", branch: "task/pos-1" })).status).toBe(200); // said after: changes nothing
+
+    expect(await due(a)).toEqual([]);
+    expect((await activity()).filter((t) => t.includes("worktree ของ POS-1"))).toEqual([
+      `ไม่ได้ลบ worktree ของ POS-1 บนเครื่อง macbook: มีไฟล์ที่ยังไม่ได้ commit — ลบเองได้ที่ ${started.worktree}`,
+    ]);
+    expect((await ticket("POS-1")).run.worktreeRemoved).toBe(false);
+  });
+});
+
 test("the page bundle lets the owner choose the machine and shows where a Ticket ran", async () => {
   await setup();
-  const html = await (await board.get("/")).text();
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
-  const bundle = (
-    await Promise.all(scripts.map(async (u) => (await board.get(new URL(u, board.url).pathname)).text()))
-  ).join("\n");
+  const { bundle } = await pageBundle(board);
 
   for (const text of ["data-run-machine", "devboard-run-machine:", "รันได้ที่", "session อยู่ที่เครื่องนั้น"]) expect(bundle).toContain(text);
   // Whether to ask is the board's answer (GET /api/tickets/:ref/run), not a rule the page repeats.

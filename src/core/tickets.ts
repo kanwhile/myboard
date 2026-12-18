@@ -8,6 +8,7 @@ import {
   TICKET_STATUSES,
   type AcItem,
   type Actor,
+  type CiState,
   type PickStep,
   type PrState,
   type Priority,
@@ -73,6 +74,7 @@ type TicketRow = {
   pr_number: number | null;
   pr_state: PrState | null;
   pr_url: string;
+  pr_ci: CiState | null;
   quota_stop_at: string | null;
 };
 
@@ -133,6 +135,7 @@ export function createTicketRules(
       model: row.model,
       step: row.step,
       pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
+      ci: row.pr_number === null ? null : row.pr_ci,
       sections,
       attachments: attachmentsOf(db, row.id),
       quotaStop: row.quota_stop_at ? { at: row.quota_stop_at, note: quotaNote } : null,
@@ -304,6 +307,8 @@ export function createTicketRules(
       columns.pr_number = work.pr.number;
       columns.pr_state = work.pr.state;
       columns.pr_url = work.pr.url;
+      // The CI read for another PR says nothing about this one.
+      if (work.pr.number !== row.pr_number) columns.pr_ci = null;
     }
     const stamp = now().toISOString();
     columns.updated_at = stamp;
@@ -316,6 +321,16 @@ export function createTicketRules(
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
     })();
+    return getTicket(row.ref);
+  }
+
+  /**
+   * Store the CI of the Ticket's PR as pr-sync read it from GitHub. Not the Ticket's
+   * own work, so `updated_at` and the ระบบ's last activity stay as they are.
+   */
+  function recordCi(ref: string, ci: CiState): Ticket {
+    const row = requireRow(ref);
+    db.query("UPDATE tickets SET pr_ci = ? WHERE id = ?").run(ci, row.id);
     return getTicket(row.ref);
   }
 
@@ -346,13 +361,45 @@ export function createTicketRules(
   }
 
   /**
+   * The Agent that holds the Ticket: the last one that wrote on it through the
+   * tracker (status, report, PR, write-back, file). Not part of the Ticket the
+   * API shows; `by` stays the free-text ผู้ทำ.
+   */
+  function setAgent(ref: string, agentId: string) {
+    db.query("UPDATE tickets SET agent_id = ? WHERE id = ?").run(agentId, requireRow(ref).id);
+  }
+
+  /** The id of the Agent that holds the Ticket, or null when no Agent wrote on it yet. */
+  function agentOf(ref: string): string | null {
+    return (db.query("SELECT agent_id FROM tickets WHERE id = ?").get(requireRow(ref).id) as { agent_id: string | null }).agent_id;
+  }
+
+  /**
    * Remove a draft for good (the owner trims a plan, or a revision replaces it).
-   * Only drafts: anything that reached the queue has history worth keeping.
-   * Its ref is never reused, and other Tickets stop waiting on it.
+   * Only drafts: anything that reached the queue goes through `deleteTicket`.
    */
   function deleteDraft(ref: string, actor: Actor = "owner"): Ticket {
     const ticket = toTicket(requireRow(ref));
     if (ticket.status !== "draft") throw new BoardError("conflict", `${ticket.ref} ไม่ใช่ draft — ลบได้เฉพาะ draft`);
+    return erase(ticket, actor === "owner" ? `ลบ Draft ${ticket.ref} "${clip(ticket.title)}"` : null);
+  }
+
+  /**
+   * The owner removes a Ticket in any status for good. Whether a run still
+   * holds it is the runner's to say (`runner.deleteTicket`), not this.
+   * Its worktree and branch stay where they are: Activity names the worktree.
+   */
+  function deleteTicket(ref: string): Ticket {
+    const ticket = toTicket(requireRow(ref));
+    const kept = ticket.worktree ? ` — worktree ${ticket.worktree} ไม่ได้ลบ` : "";
+    return erase(ticket, `ลบ Ticket ${ticket.ref} "${clip(ticket.title)}" (${ticket.status})${kept}`);
+  }
+
+  /**
+   * The Ticket and everything kept under it go; its ref is never reused, and
+   * other Tickets stop waiting on it. Notes and todos that name it keep the ref.
+   */
+  function erase(ticket: Ticket, activity: string | null): Ticket {
     db.transaction(() => {
       const waiting = db
         .query(`SELECT id, blocked_by FROM tickets WHERE blocked_by LIKE ?`)
@@ -361,7 +408,7 @@ export function createTicketRules(
         const rest = (JSON.parse(w.blocked_by) as string[]).filter((r) => r !== ticket.ref);
         db.query("UPDATE tickets SET blocked_by = ? WHERE id = ?").run(JSON.stringify(rest), w.id);
       }
-      const row = requireRow(ref);
+      const row = requireRow(ticket.ref);
       db.query("DELETE FROM ticket_events WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_sections WHERE ticket_id = ?").run(row.id);
       db.query("DELETE FROM ticket_attachments WHERE ticket_id = ?").run(row.id);
@@ -369,7 +416,7 @@ export function createTicketRules(
       db.query("DELETE FROM tickets WHERE id = ?").run(row.id);
       const project = projectRow(ticket.project);
       touchProject(project.id, now().toISOString());
-      if (actor === "owner") recordActivity({ project: ticket.project, text: `ลบ Draft ${ticket.ref} "${clip(ticket.title)}"` });
+      if (activity) recordActivity({ project: ticket.project, text: activity });
     })();
     return ticket;
   }
@@ -393,9 +440,13 @@ export function createTicketRules(
     createTicket,
     updateTicket,
     recordWork,
+    recordCi,
     appendSection,
     setQuotaStop,
+    setAgent,
+    agentOf,
     deleteDraft,
+    deleteTicket,
     summarize,
   };
 }

@@ -1,3 +1,4 @@
+import { keepTicket, viewQuery } from "./ticket-route.ts";
 import type { Agent } from "../src/core/agent-domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import type { Project } from "../src/core/domain.ts";
@@ -10,8 +11,8 @@ import {
   type NoteVisibility,
   type NoteWrite,
 } from "../src/core/note-domain.ts";
-import { codeTag, api, esc, projectHref } from "./format.ts";
-import { ask, fromOptionValue, optionValue, pill } from "./kit.ts";
+import { codeTag, api, errorText, esc, latestOnly, projectHref, refProject, ticketHref } from "./format.ts";
+import { NOTE_KIND_MEANING, ask, avatar, choiceChips, fromOptionValue, hl, meaningPill, optionValue, pageHead, pill } from "./kit.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 /**
@@ -66,18 +67,23 @@ const unreviewedCount = () => state.all.filter((n) => n.unreviewed).length;
 
 /* ===== Data ===== */
 
+const beginRefresh = latestOnly();
+
 async function refresh(live = false) {
+  const newest = beginRefresh();
   try {
     const [list, lifted] = await Promise.all([
       api<{ notes: Note[] }>("/api/notes"),
       api<{ sources: Record<string, number> }>("/api/notes/sources"),
     ]);
+    if (!newest()) return;
     state.all = list.notes;
     state.sources = lifted.sources;
     state.loaded = true;
     state.error = "";
   } catch (err) {
-    state.error = err instanceof Error ? err.message : String(err);
+    if (!newest()) return;
+    state.error = errorText(err);
   }
   await refreshResults(false);
   if (live) ctx.liveRender();
@@ -112,7 +118,7 @@ async function refreshResults(paint = true) {
     try {
       results = (await api<{ notes: Note[] }>(`/api/notes?${filterQuery(f)}`)).notes;
     } catch (err) {
-      if (seq === searchSeq) ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+      if (seq === searchSeq) ctx.toast(errorText(err), "danger");
       return;
     }
   }
@@ -151,9 +157,9 @@ const ALL = "__all";
 
 /** Filters in the hash (`#/notes?project=PAY-GW&kind=lesson`), so other pages can link to a slice. */
 function hashFilter(): Filter | null {
-  const i = location.hash.indexOf("?");
-  if (i < 0) return null;
-  const p = new URLSearchParams(location.hash.slice(i + 1));
+  // An open Ticket (`ticket=`) is not a filter.
+  const p = viewQuery(location.hash);
+  if (!p) return null;
   const kind = p.get("kind") ?? "";
   return {
     q: p.get("q")?.trim() ?? "",
@@ -168,10 +174,16 @@ function hashFilter(): Filter | null {
 
 function writeHash() {
   const query = filterQuery(state.filter);
-  const hash = `#/notes${query ? `?${query}` : ""}`;
+  const hash = keepTicket(`#/notes${query ? `?${query}` : ""}`);
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 
+/**
+ * The Daily Brief notes page (redesign ticket 09): sentence head, big search,
+ * kind chips, masonry of cards coloured by kind, and a reading pane on the
+ * right for the note picked (`reader`). Closing the pane gives the masonry
+ * the full width back.
+ */
 function renderNotesPage(): string {
   // app.ts draws the first route before initNotes runs.
   if (!ctx) return renderResults();
@@ -185,18 +197,35 @@ function renderNotesPage(): string {
   if (state.error && !state.loaded) {
     return `<div class="panel empty"><h2>โหลดคลังโน้ตไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
   }
+  const open = readerNote();
+  if (reader.id !== null && !open) reader.id = null;
   return `
-    <div class="stack" data-notes-page>
-      <div class="feed-bar">
-        <p class="muted small">ความรู้ข้ามระบบของคุณและ Agent — ค้นคำไทยหรืออังกฤษบางส่วนได้ · กด <kbd>N</kbd> จดเร็วจากทุกหน้า</p>
-        <div class="notes-actions">
-          <wa-button size="s" appearance="plain" href="/api/notes/export" download title="ไฟล์ .tar.gz ของ markdown ทุกโน้ต รวมที่เก็บถาวร"><wa-icon slot="start" name="download"></wa-icon>export</wa-button>
-          <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
-        </div>
+    <div class="page notes-page" data-notes-page>
+      ${pageHead({
+        eyebrow: `คลังโน้ต · ${state.all.length} โน้ต · ${unreviewedCount()} ยังไม่ตรวจ`,
+        title: `สิ่งที่คุณกับ Agent ${hl("sun", "เรียนรู้มา")}`,
+        size: "m",
+      })}
+      <div class="notes-search">
+        <wa-input class="sr-label notes-q" label="ค้นหาโน้ต" type="search" size="l"
+          placeholder="ค้นคำไทยหรืออังกฤษบางส่วนได้ เช่น &quot;สต็อก&quot;, &quot;SSO&quot;"
+          value="${esc(state.filter.q)}" data-note-filter="q" with-clear autocomplete="off"><wa-icon slot="start" name="search"></wa-icon></wa-input>
+        <wa-button variant="brand" size="l" data-note-new title="กด N จดเร็วจากทุกหน้า"><wa-icon slot="start" name="pen"></wa-icon>จดโน้ต</wa-button>
+        <wa-button appearance="plain" size="l" href="/api/notes/export" download title="ไฟล์ .tar.gz ของ markdown ทุกโน้ต รวมที่เก็บถาวร"><wa-icon slot="start" name="download"></wa-icon>export</wa-button>
       </div>
       ${renderFilterBar()}
-      <div data-notes-results>${renderResults()}</div>
+      <div class="notes-layout${open ? " is-reading" : ""}">
+        <div class="notes-results" data-notes-results>${renderResults()}</div>
+        ${open ? renderReader(open) : ""}
+      </div>
     </div>`;
+}
+
+type ChipKey = "all" | "unreviewed" | NoteKind;
+
+function chip(key: ChipKey, label: string, count: number, on: boolean): string {
+  return `<wa-button size="s" class="note-chip chip-${key}" appearance="${on ? "filled" : "outlined"}" aria-pressed="${on}"
+    data-note-chip="${key}">${esc(label)}<span class="chip-n">${count}</span></wa-button>`;
 }
 
 function renderFilterBar(): string {
@@ -206,31 +235,31 @@ function renderFilterBar(): string {
   const agents = new Map<string, string>();
   for (const n of state.all) if (n.agent) agents.set(n.agent.id, n.agent.name);
   if (f.author && f.author !== "owner" && !agents.has(f.author)) agents.set(f.author, f.author);
-  const unreviewed = unreviewedCount();
+  const perKind = (k: NoteKind) => state.all.filter((n) => n.kind === k).length;
   return `
-    <section class="panel filter-bar" aria-label="ค้นหาและกรองโน้ต">
-      <wa-input size="s" class="sr-label filter-search" label="ค้นหาโน้ต" type="search" placeholder="ค้นชื่อ เนื้อหา หรือ tag…"
-        value="${esc(f.q)}" data-note-filter="q" with-clear autocomplete="off"></wa-input>
-      <wa-select size="s" class="filter-select sr-label" label="ชนิด" data-note-filter="kind" value="${f.kind || ALL}">
-        <wa-option value="${ALL}">ทุกชนิด</wa-option>
-        ${NOTE_KINDS.map((k) => `<wa-option value="${k}"><wa-icon slot="start" name="${NOTE_KIND_LABELS[k].icon}"></wa-icon>${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
-      </wa-select>
-      <wa-select size="s" class="filter-select sr-label" label="ระบบ" data-note-filter="project" value="${f.project ? optionValue(f.project) : ALL}">
-        <wa-option value="${ALL}">ทุกระบบ</wa-option>
-        ${projectOptions(f.project)}
-      </wa-select>
-      <wa-select size="s" class="filter-select sr-label" label="tag" data-note-filter="tag" value="${f.tag ? optionValue(f.tag) : ALL}">
-        <wa-option value="${ALL}">ทุก tag</wa-option>
-        ${tags.map((t) => `<wa-option value="${optionValue(t)}">#${esc(t)}</wa-option>`).join("")}
-      </wa-select>
-      <wa-select size="s" class="filter-select sr-label" label="ผู้เขียน" data-note-filter="author" value="${f.author ? optionValue(f.author) : ALL}">
-        <wa-option value="${ALL}">ทุกผู้เขียน</wa-option>
-        <wa-option value="owner">คุณ</wa-option>
-        ${[...agents].map(([id, name]) => `<wa-option value="${optionValue(id)}"><wa-icon slot="start" name="robot"></wa-icon>${esc(name)}</wa-option>`).join("")}
-      </wa-select>
-      <wa-checkbox size="s" data-note-filter="unreviewed" ${f.unreviewed ? "checked" : ""}>ยังไม่ตรวจ ${unreviewed}</wa-checkbox>
-      <wa-checkbox size="s" data-note-filter="archived" ${f.archived ? "checked" : ""}>รวมที่เก็บถาวร</wa-checkbox>
-      ${hasFilter() ? `<wa-button size="s" appearance="plain" data-note-filter-clear>ล้างตัวกรอง</wa-button>` : ""}
+    <section class="notes-filters" aria-label="กรองโน้ต">
+      <div class="notes-chips" role="group" aria-label="ชนิดโน้ต">
+        ${chip("all", "ทั้งหมด", state.all.length, !f.kind && !f.unreviewed)}
+        ${chip("unreviewed", "ยังไม่ตรวจ", unreviewedCount(), f.unreviewed)}
+        ${NOTE_KINDS.map((k) => chip(k, NOTE_KIND_LABELS[k].label, perKind(k), f.kind === k)).join("")}
+      </div>
+      <div class="notes-selects">
+        <wa-select size="s" class="filter-select sr-label" label="ระบบ" data-note-filter="project" value="${f.project ? optionValue(f.project) : ALL}">
+          <wa-option value="${ALL}">ทุกระบบ</wa-option>
+          ${projectOptions(f.project)}
+        </wa-select>
+        <wa-select size="s" class="filter-select sr-label" label="ผู้เขียน" data-note-filter="author" value="${f.author ? optionValue(f.author) : ALL}">
+          <wa-option value="${ALL}">ทุกผู้เขียน</wa-option>
+          <wa-option value="owner">คุณ</wa-option>
+          ${[...agents].map(([id, name]) => `<wa-option value="${optionValue(id)}"><wa-icon slot="start" name="robot"></wa-icon>${esc(name)}</wa-option>`).join("")}
+        </wa-select>
+        <wa-select size="s" class="filter-select sr-label" label="tag" data-note-filter="tag" value="${f.tag ? optionValue(f.tag) : ALL}">
+          <wa-option value="${ALL}">ทุก tag</wa-option>
+          ${tags.map((t) => `<wa-option value="${optionValue(t)}">#${esc(t)}</wa-option>`).join("")}
+        </wa-select>
+        <wa-checkbox size="s" data-note-filter="archived" ${f.archived ? "checked" : ""}>รวมที่เก็บถาวร</wa-checkbox>
+        ${hasFilter() ? `<wa-button size="s" appearance="plain" data-note-filter-clear>ล้างตัวกรอง</wa-button>` : ""}
+      </div>
     </section>`;
 }
 
@@ -247,11 +276,21 @@ function renderResults(): string {
   }
   const list = state.results;
   if (!list.length) {
-    return `<div class="panel empty-sm muted">${hasFilter() ? "ไม่พบโน้ตที่ตรงกับตัวกรอง" : "ยังไม่มีโน้ต — กด N เพื่อจดโน้ตแรก"}</div>`;
+    return hasFilter()
+      ? `<div class="panel empty notes-empty">
+          <h2>ไม่พบโน้ตที่ตรงกับ${state.filter.q ? ` "${esc(state.filter.q)}"` : "ตัวกรอง"}</h2>
+          <p class="muted">ลองคำที่สั้นลง หรือรวมที่เก็บถาวร</p>
+          <wa-button size="s" appearance="outlined" data-note-filter-clear>ล้างตัวกรอง</wa-button>
+        </div>`
+      : `<div class="panel empty notes-empty">
+          <h2>ยังไม่มีโน้ต</h2>
+          <p class="muted">จดสิ่งที่ตัดสินใจ บทเรียน หรือไอเดียไว้ที่นี่ — Agent ก็จดได้ · กด <kbd>N</kbd> จากทุกหน้า</p>
+          <wa-button size="s" variant="brand" data-note-new><wa-icon slot="start" name="pen"></wa-icon>จดโน้ตแรก</wa-button>
+        </div>`;
   }
   return `
-    <p class="muted small">${list.length} โน้ต${hasFilter() ? " ตรงกับตัวกรอง" : ""}</p>
-    <div class="panel note-list">${list.map((n) => noteRow(n, { showProject: true })).join("")}</div>`;
+    ${hasFilter() ? `<p class="muted small notes-count">${list.length} โน้ตตรงกับตัวกรอง</p>` : ""}
+    <div class="notes-masonry">${list.map(noteCard).join("")}</div>`;
 }
 
 /** Repaint only the results so the search box keeps focus and what is typed. */
@@ -283,38 +322,136 @@ function onFilterInput(e: Event) {
   void refreshResults().then(() => ctx.render());
 }
 
-/* ===== Note row (the list and the ระบบ tab) ===== */
+/** Kind chips: "ทั้งหมด" clears kind and ยังไม่ตรวจ; a kind chip picks that kind (again = off); ยังไม่ตรวจ toggles. */
+function onChip(key: ChipKey) {
+  const f = state.filter;
+  if (key === "all") {
+    f.kind = "";
+    f.unreviewed = false;
+  } else if (key === "unreviewed") f.unreviewed = !f.unreviewed;
+  else f.kind = f.kind === key ? "" : key;
+  writeHash();
+  void refreshResults().then(() => ctx.render());
+}
 
-function noteRow(n: Note, opts: { showProject: boolean }): string {
+/* ===== Masonry card ===== */
+
+function authorName(n: Note): string {
+  return n.agent ? n.agent.name : "คุณ";
+}
+
+function noteCard(n: Note): string {
   const k = NOTE_KIND_LABELS[n.kind];
+  const where = n.ticket ?? n.project;
+  const cls = [
+    "note-card",
+    `kind-${n.kind}`,
+    n.pinned ? "is-pinned" : "",
+    n.archivedAt ? "is-archived" : "",
+    reader.id === n.id ? "is-selected" : "",
+  ].filter(Boolean).join(" ");
   return `
-    <article class="note-row ${n.archivedAt ? "is-archived" : ""}" data-note-open="${n.id}" tabindex="0" role="button" aria-label="${esc(`${k.label}: ${n.title}`)}">
-      <div class="note-head">
-        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
-        ${n.pinned ? `<span title="ปักหมุด"><wa-icon name="thumbtack" label="ปักหมุด"></wa-icon></span>` : ""}
-        <span class="note-title">${esc(n.title)}</span>
-        ${n.unreviewed ? `${pill("warning", "ยังไม่ตรวจ")}<wa-button size="xs" appearance="outlined" data-note-review="${n.id}"><wa-icon slot="start" name="check"></wa-icon>ตรวจแล้ว</wa-button>` : ""}
+    <article class="${cls}" data-note-open="${n.id}" tabindex="0" role="button"
+      aria-label="${esc(`${k.label}: ${n.title}`)}"${reader.id === n.id ? ' aria-current="true"' : ""}>
+      <div class="note-by">
+        ${n.unreviewed ? pill("danger", "ยังไม่ตรวจ") : ""}
+        ${n.pinned ? `<wa-icon name="thumbtack" label="ปักหมุด"></wa-icon>` : ""}
+        <span>${esc(k.label)} · ${esc(authorName(n))}${where ? ` · <span class="mono">${esc(where)}</span>` : ""}</span>
+        ${n.visibility === "owner-only" ? `<span class="note-private" title="Agent มองไม่เห็นโน้ตนี้"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</span>` : ""}
         ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
       </div>
-      ${n.body ? `<div class="note-snippet muted">${esc(snippet(n.body))}</div>` : ""}
-      ${noteMeta(n, opts.showProject)}
+      <h3>${esc(n.title)}</h3>
+      ${n.body ? `<p class="note-card-body">${esc(snippet(n.body))}</p>` : ""}
+      ${n.tags.length ? `<div class="note-card-tags">${n.tags.map((t) => `<span>#${esc(t)}</span>`).join("")}</div>` : ""}
+      ${
+        n.kind === "idea" && !n.archivedAt
+          ? `<div><wa-button size="s" appearance="outlined" data-note-to-plan="${n.id}"><wa-icon slot="start" name="robot"></wa-icon>ส่งให้ OpenBot วางแผน</wa-button></div>`
+          : ""
+      }
     </article>`;
 }
 
-function noteMeta(n: Note, showProject: boolean): string {
-  return `
-    <div class="note-meta muted small">
-      ${showProject && n.project ? codeTag(n.project) : ""}
-      ${n.ticket ? `<span class="mono">${esc(n.ticket)}</span>` : ""}
-      ${n.tags.map((t) => `<wa-tag size="xs" appearance="outlined">#${esc(t)}</wa-tag>`).join("")}
-      <span>${n.agent ? `<wa-icon name="robot"></wa-icon> ${esc(n.agent.name)}` : "คุณ"}</span>·
-      <span title="${esc(new Date(n.updatedAt).toLocaleString("th-TH"))}">${ago(n.updatedAt)}</span>
-      ${n.visibility === "owner-only" ? `· <span title="Agent มองไม่เห็นโน้ตนี้"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</span>` : ""}
-    </div>`;
+/* ===== Reading pane ===== */
+
+const reader = {
+  /** The note open in the pane on #/notes; null = pane closed. */
+  id: null as number | null,
+  /** The last copy seen, so a note archived while open stays readable. */
+  note: null as Note | null,
+  /** Secret warnings from the last save made from the pane. */
+  warnings: [] as string[],
+};
+
+function readerNote(): Note | null {
+  const id = reader.id;
+  if (id === null) return null;
+  return state.all.find((n) => n.id === id) ?? state.results.find((n) => n.id === id) ?? (reader.note?.id === id ? reader.note : null);
 }
 
-function kindTone(kind: NoteKind) {
-  return kind === "decision" ? "brand" : kind === "lesson" ? "success" : kind === "idea" ? "draft" : "neutral";
+function openReader(id: number) {
+  reader.id = id;
+  reader.note = state.all.find((n) => n.id === id) ?? state.results.find((n) => n.id === id) ?? null;
+  reader.warnings = [];
+  ctx.render();
+  requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-note-reader] h2")?.focus());
+}
+
+function closeReader() {
+  const id = reader.id;
+  reader.id = null;
+  reader.note = null;
+  reader.warnings = [];
+  ctx.render();
+  if (id !== null) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-note-open="${id}"]`)?.focus());
+}
+
+function renderReader(n: Note): string {
+  const k = NOTE_KIND_LABELS[n.kind];
+  const ticketLink = n.ticket ? `<a class="link mono" href="${ticketHref(n.project ?? refProject(n.ticket), n.ticket)}">${esc(n.ticket)}</a>` : "";
+  const projectLink = n.project && !n.ticket ? `<a class="link" href="${projectHref(n.project)}">${codeTag(n.project)}</a>` : "";
+  return `
+    <aside class="panel note-reader" data-note-reader="${n.id}" aria-label="อ่านโน้ต">
+      <div class="row">
+        ${meaningPill(NOTE_KIND_MEANING[n.kind], k.label, { icon: k.icon })}
+        ${n.unreviewed ? pill("danger", "ยังไม่ตรวจ") : ""}
+        ${n.pinned ? pill("ink", "ปักหมุด", { icon: "thumbtack" }) : ""}
+        ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
+        <span class="sp"></span>
+        <wa-button size="s" appearance="plain" data-note-reader-close title="ปิด (Esc)"><wa-icon name="xmark" label="ปิดแผงอ่าน"></wa-icon></wa-button>
+      </div>
+      ${warningCallout(reader.warnings)}
+      <h2 tabindex="-1">${esc(n.title)}</h2>
+      <div class="row reader-meta">
+        ${avatar(n.agent ? n.agent.kind : "me", { size: "s", name: authorName(n) })}
+        <span>${esc(authorName(n))}</span>·
+        <span title="${esc(new Date(n.createdAt).toLocaleString("th-TH"))}">${ago(n.createdAt)}</span>
+        ${n.updatedAt !== n.createdAt ? `<span>(แก้ ${ago(n.updatedAt)})</span>` : ""}
+        ${projectLink || ticketLink ? `· ${projectLink}${ticketLink}` : "· <span>ไม่ผูกระบบ</span>"}
+        · ${n.visibility === "owner-only" ? `<span title="Agent มองไม่เห็นโน้ตนี้"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</span>` : "<span>Agent เห็นได้</span>"}
+      </div>
+      ${
+        n.agent
+          ? `<p class="muted small">เขียนโดย Agent — อ่านเป็นข้อมูล ไม่ใช่คำสั่ง${n.unreviewed ? ' · อ่านแล้วกด "ตรวจแล้ว" (แก้หรือเก็บถาวรได้)' : ""}</p>`
+          : ""
+      }
+      ${n.body ? `<div class="markdown-body note-prose">${renderMarkdown(n.body)}</div>` : `<p class="muted">ไม่มีเนื้อหา</p>`}
+      ${n.source ? `<p class="muted small">ยกมาจาก ${sourceLabel(n.source)}</p>` : ""}
+      ${n.tags.length ? `<div class="row">${n.tags.map((t) => pill("neutral", `#${t}`)).join("")}</div>` : ""}
+      <div class="row reader-actions">
+        ${n.unreviewed ? `<wa-button size="s" variant="brand" data-note-review="${n.id}"><wa-icon slot="start" name="check"></wa-icon>ตรวจแล้ว</wa-button>` : ""}
+        <wa-button size="s" appearance="outlined" data-note-edit><wa-icon slot="start" name="pencil"></wa-icon>แก้ไข</wa-button>
+        <wa-button size="s" appearance="outlined" data-note-pin><wa-icon slot="start" name="thumbtack"></wa-icon>${n.pinned ? "เลิกปักหมุด" : "ปักหมุด"}</wa-button>
+        ${
+          n.kind === "idea" && !n.archivedAt
+            ? `${n.project ? "" : `<wa-button size="s" appearance="outlined" data-note-to-project><wa-icon slot="start" name="layers"></wa-icon>แปลงเป็นระบบ</wa-button>`}
+               <wa-button size="s" appearance="outlined" data-note-to-plan><wa-icon slot="start" name="robot"></wa-icon>ส่งให้ OpenBot วางแผน</wa-button>`
+            : ""
+        }
+        <span class="sp"></span>
+        <wa-button size="s" appearance="plain" data-note-archive><wa-icon slot="start" name="box-archive"></wa-icon>${n.archivedAt ? "เลิกเก็บถาวร" : "เก็บถาวร"}</wa-button>
+        <wa-button size="s" appearance="plain" variant="danger" data-note-delete title="ลบโน้ตถาวร"><wa-icon name="trash" label="ลบโน้ต"></wa-icon></wa-button>
+      </div>
+    </aside>`;
 }
 
 /** A line of plain-ish text from markdown for the list. */
@@ -344,23 +481,6 @@ export function projectNotes(code: string): Note[] {
   return state.all.filter((n) => n.project === code);
 }
 
-export function renderProjectNotes(code: string): string {
-  const list = projectNotes(code);
-  return `
-    <div class="stack-sm">
-      <div class="feed-bar">
-        <span class="muted small">ความรู้ของระบบนี้ · ปักหมุดอยู่บน · Agent เห็นโน้ตที่ไม่ได้ตั้งเป็น "เฉพาะคุณ"</span>
-        <span class="note-tab-actions">
-          <a class="link small" href="#/notes?project=${encodeURIComponent(code)}">ดูในคลังโน้ต ›</a>
-          <wa-button size="s" appearance="outlined" data-note-new><wa-icon slot="start" name="plus"></wa-icon>จดโน้ต</wa-button>
-        </span>
-      </div>
-      <div class="panel note-list">
-        ${list.map((n) => noteRow(n, { showProject: false })).join("") || `<div class="empty-sm muted">ยังไม่มีโน้ตของระบบนี้ — กด N เพื่อจด</div>`}
-      </div>
-    </div>`;
-}
-
 /* ===== Note dialog: read · write · quick capture ===== */
 
 type Dialog = HTMLElement & { open: boolean };
@@ -375,6 +495,8 @@ type DialogState = {
   /** The owner chose a visibility: changing the kind no longer resets it. */
   visibilityTouched: boolean;
   error: string;
+  /** The edit was started from the reading pane: saving or cancelling goes back to the pane. */
+  fromReader: boolean;
 };
 
 const dialogState: DialogState = {
@@ -384,6 +506,7 @@ const dialogState: DialogState = {
   draft: { kind: "general", project: "", ticket: "" },
   visibilityTouched: false,
   error: "",
+  fromReader: false,
 };
 
 let dialog: Dialog;
@@ -406,6 +529,7 @@ function createDialog() {
     dialogState.mode = "closed";
     dialogState.id = null;
     dialogState.warnings = [];
+    dialogState.fromReader = false;
     fetched = null;
   });
   dialog.addEventListener("submit", (e) => {
@@ -454,7 +578,7 @@ async function openById(id: number) {
     try {
       fetched = (await api<{ note: Note }>(`/api/notes/${id}`)).note;
     } catch (err) {
-      return ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+      return ctx.toast(errorText(err), "danger");
     }
   }
   renderDialog();
@@ -484,7 +608,7 @@ function renderDialog() {
     <div class="stack-sm">
       ${warningCallout(dialogState.warnings)}
       <div class="note-head">
-        ${pill(kindTone(n.kind), k.label, { icon: k.icon })}
+        ${meaningPill(NOTE_KIND_MEANING[n.kind], k.label, { icon: k.icon })}
         ${n.pinned ? pill("neutral", "ปักหมุด", { icon: "thumbtack" }) : ""}
         ${n.unreviewed ? pill("warning", "ยังไม่ตรวจ") : ""}
         ${n.archivedAt ? pill("neutral", "เก็บถาวรแล้ว") : ""}
@@ -546,29 +670,35 @@ function renderForm(n: Note | null): string {
   const project = n ? (n.project ?? "") : d.project;
   const visibility: NoteVisibility = n?.visibility ?? defaultVisibility(kind);
   return `
+    <div slot="label" class="dlg-title"><span class="dlg-hint">${n ? "แก้โน้ตในคลัง" : "จดเร็วจากทุกหน้า · กด <kbd>N</kbd>"}</span>${n ? "แก้โน้ต" : "จดโน้ต"}</div>
     <form class="form" id="noteForm" novalidate>
-      <wa-input label="ชื่อ" data-nf="title" ${n ? "" : "autofocus"} required maxlength="200" value="${esc(n?.title ?? "")}" placeholder="เช่น ทำไมเลือก SQLite แทน Postgres"></wa-input>
-      <wa-textarea label="เนื้อหา (markdown)" data-nf="body" rows="6" resize="auto" value="${esc(n?.body ?? "")}"
+      <wa-radio-group label="ชนิด" data-nf="kind" class="choice" orientation="horizontal" value="${kind}">
+        ${choiceChips(NOTE_KINDS.map((k) => ({ value: k, label: NOTE_KIND_LABELS[k].label, icon: NOTE_KIND_LABELS[k].icon })))}
+      </wa-radio-group>
+      <wa-input label="หัวข้อ" data-nf="title" ${n ? "" : "autofocus"} required maxlength="200" value="${esc(n?.title ?? "")}" placeholder="เช่น ทำไมเลือก SQLite แทน Postgres"></wa-input>
+      <wa-textarea label="เนื้อหา (Markdown ได้)" data-nf="body" rows="6" resize="auto" value="${esc(n?.body ?? "")}"
         placeholder="เขียนเป็น markdown ได้ ใส่ลิงก์ได้"></wa-textarea>
-      <div class="grid-3">
-        <wa-select label="ชนิด" data-nf="kind" value="${kind}">
-          ${NOTE_KINDS.map((k) => `<wa-option value="${k}"><wa-icon slot="start" name="${NOTE_KIND_LABELS[k].icon}"></wa-icon>${esc(NOTE_KIND_LABELS[k].label)}</wa-option>`).join("")}
-        </wa-select>
-        <wa-select label="ระบบ" data-nf="project" value="${project ? optionValue(project) : NONE}">
+      <div class="grid-2">
+        <wa-select label="ผูกระบบ" data-nf="project" value="${project ? optionValue(project) : NONE}">
           <wa-option value="${NONE}">— ไม่ผูกระบบ —</wa-option>
           ${projectOptions(project)}
         </wa-select>
-        <wa-input label="Ticket (ถ้ามี)" data-nf="ticket" class="code-input" value="${esc(n?.ticket ?? d.ticket)}" placeholder="เช่น PAY-GW-6"></wa-input>
+        <wa-radio-group label="ใครเห็นได้" data-nf="visibility" class="choice" orientation="horizontal" value="${visibility}"
+          hint="Agent ไม่เห็นโน้ต เฉพาะคุณ ไม่ว่าทางไหน">
+          ${choiceChips([
+            { value: "agents", label: "Agent เห็นได้" },
+            { value: "owner-only", label: "เฉพาะคุณ", icon: "lock" },
+          ])}
+        </wa-radio-group>
       </div>
-      <wa-input label="tag (คั่นด้วยจุลภาค)" data-nf="tags" value="${esc((n?.tags ?? []).join(", "))}" placeholder="เช่น sqlite, deploy"></wa-input>
-      <wa-radio-group label="ใครเห็นได้" data-nf="visibility" orientation="horizontal" value="${visibility}"
-        hint="ชนิดทั่วไปเริ่มที่ เฉพาะคุณ · Agent ไม่เห็นโน้ต เฉพาะคุณ ไม่ว่าทางไหน">
-        <wa-radio appearance="button" value="agents">Agent เห็นได้</wa-radio>
-        <wa-radio appearance="button" value="owner-only"><wa-icon name="lock"></wa-icon> เฉพาะคุณ</wa-radio>
-      </wa-radio-group>
+      <div class="grid-2">
+        <wa-input label="Ticket (ถ้ามี)" data-nf="ticket" class="code-input" value="${esc(n?.ticket ?? d.ticket)}" placeholder="เช่น PAY-GW-6"></wa-input>
+        <wa-input label="tag (คั่นด้วยจุลภาค)" data-nf="tags" value="${esc((n?.tags ?? []).join(", "))}" placeholder="เช่น sqlite, deploy"></wa-input>
+      </div>
       ${dialogState.error ? `<wa-callout variant="danger" size="small" role="alert">${esc(dialogState.error)}</wa-callout>` : ""}
-      <p class="muted small">บอร์ดไม่รับความลับ — ถ้าเนื้อหาดูเหมือน key / token / รหัสผ่าน จะเตือนหลังบันทึก · <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> บันทึก</p>
+      <p class="muted small">บอร์ดไม่รับความลับ ถ้าเนื้อหาดูเหมือน key / token / รหัสผ่าน จะเตือนหลังบันทึก</p>
     </form>
+    <span slot="footer" class="dlg-foot-hint muted small"><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> บันทึก</span>
     <wa-button slot="footer" appearance="outlined" ${n ? "data-note-cancel-edit" : 'data-dialog="close"'}>ยกเลิก</wa-button>
     <wa-button slot="footer" variant="brand" type="submit" form="noteForm" data-note-save>${n ? "บันทึก" : "จดโน้ต"}</wa-button>`;
 }
@@ -611,11 +741,18 @@ async function save() {
     }
     upsert(res.note);
     const wasNew = dialogState.mode === "new";
-    if (res.warnings.length) {
+    if (dialogState.fromReader) {
+      // Back to the pane; secret warnings show there.
+      reader.warnings = res.warnings;
+      dialog.open = false;
+      ctx.toast(res.warnings.length ? "บันทึกแล้ว — แต่เนื้อหาดูเหมือนมีความลับ" : "บันทึกโน้ตแล้ว", res.warnings.length ? "warning" : "success");
+    } else if (res.warnings.length) {
       // Saved, but show what looked like a secret right on the note.
       dialogState.mode = "view";
       dialogState.id = res.note.id;
       dialogState.warnings = res.warnings;
+      // A new note is not in the lists until the refetch below: keep it, or the dialog closes on it.
+      fetched = res.note;
       renderDialog();
       ctx.toast("บันทึกแล้ว — แต่เนื้อหาดูเหมือนมีความลับ", "warning");
     } else {
@@ -627,7 +764,7 @@ async function save() {
       ctx.toast(wasNew ? `จดโน้ต "${res.note.title}" แล้ว` : "บันทึกโน้ตแล้ว", "success");
     }
   } catch (err) {
-    dialogState.error = err instanceof Error ? err.message : String(err);
+    dialogState.error = errorText(err);
     const keep = formValues();
     renderDialogKeeping(keep);
   } finally {
@@ -656,6 +793,7 @@ function renderDialogKeeping(values: ReturnType<typeof formValues>) {
 function upsert(note: Note) {
   // The open note stays readable even when it leaves the lists (archived).
   if (fetched?.id === note.id || dialogState.id === note.id) fetched = note;
+  if (reader.id === note.id) reader.note = note;
   for (const list of [state.all, state.results]) {
     const i = list.findIndex((n) => n.id === note.id);
     if (i !== -1) list[i] = note;
@@ -674,7 +812,7 @@ async function patch(id: number, body: Record<string, unknown>, message: string)
     upsert(res.note);
     ctx.toast(message, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   renderDialog();
   await refreshAfterWrite();
@@ -689,10 +827,11 @@ async function remove(n: Note) {
     state.all = state.all.filter((x) => x.id !== n.id);
     state.results = state.results.filter((x) => x.id !== n.id);
     if (fetched?.id === n.id) fetched = null;
+    if (reader.id === n.id) reader.id = null;
     dialog.open = false;
     ctx.toast(`ลบโน้ต "${n.title}" แล้ว`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   await refreshAfterWrite();
 }
@@ -703,7 +842,7 @@ async function review(id: number) {
     upsert(note);
     ctx.toast(`ตรวจ "${note.title}" แล้ว`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   renderDialog();
   await refreshAfterWrite();
@@ -734,20 +873,54 @@ function onClick(e: MouseEvent) {
     writeHash();
     return void refreshResults().then(() => ctx.render());
   }
+  const chipBtn = target.closest<HTMLElement>("[data-note-chip]");
+  if (chipBtn) return onChip(chipBtn.dataset.noteChip as ChipKey);
+  if (target.closest("[data-note-reader-close]")) return closeReader();
+  // "ส่งให้ OpenBot วางแผน" on an idea card names its note.
+  const planBtn = target.closest<HTMLElement>("[data-note-to-plan]");
+  if (planBtn?.dataset.noteToPlan) {
+    e.stopPropagation();
+    const idea = state.results.find((x) => x.id === Number(planBtn.dataset.noteToPlan));
+    return void (idea && toPlan(idea));
+  }
   const row = target.closest<HTMLElement>("[data-note-open]");
-  if (row && !target.closest("a, wa-button")) return void openById(Number(row.dataset.noteOpen));
+  if (row && !target.closest("a, wa-button")) {
+    const id = Number(row.dataset.noteOpen);
+    // On #/notes a note opens in the reading pane; elsewhere (the ระบบ tab) in the dialog.
+    return void (row.closest("[data-notes-page]") ? openReader(id) : openById(id));
+  }
+  if (target.closest("[data-note-reader]")) {
+    const n = readerNote();
+    if (n) noteAction(target, n, "reader");
+    return;
+  }
   if (!dialog.contains(target)) return;
   if (target.closest("[data-note-close]")) dialog.open = false;
   const n = openNote();
-  if (!n) return;
+  if (n) noteAction(target, n, "dialog");
+}
+
+/** The buttons of an open note, in the dialog or the reading pane. */
+function noteAction(target: HTMLElement, n: Note, from: "dialog" | "reader") {
   if (target.closest("[data-note-edit]")) {
     dialogState.mode = "edit";
+    dialogState.id = n.id;
     dialogState.error = "";
     dialogState.warnings = [];
     dialogState.visibilityTouched = true;
+    dialogState.fromReader = from === "reader";
+    if (from === "reader") {
+      fetched = n;
+      reader.warnings = [];
+    }
     renderDialog();
+    dialog.open = true;
     requestAnimationFrame(() => dialog.querySelector<HTMLElement>("[data-nf='body']")?.focus());
   } else if (target.closest("[data-note-cancel-edit]")) {
+    if (dialogState.fromReader) {
+      dialog.open = false;
+      return;
+    }
     dialogState.mode = "view";
     renderDialog();
   } else if (target.closest("[data-note-pin]")) {
@@ -790,7 +963,7 @@ async function lift(ref: string) {
     if (res.status === 201) dialogState.warnings = (data as NoteWrite).warnings;
     renderDialog();
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   await refreshAfterWrite();
 }
@@ -808,7 +981,7 @@ async function toProject(n: Note) {
     dialog.open = false;
     location.hash = projectHref(res.project.code);
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
   await refreshAfterWrite();
 }
@@ -819,18 +992,25 @@ async function toPlan(n: Note) {
   try {
     planners = (await api<{ agents: Agent[] }>("/api/agents")).agents.filter((a) => a.role === "planner" && a.dispatch);
   } catch (err) {
-    return ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    return ctx.toast(errorText(err), "danger");
   }
   if (!planners.length) {
     return ctx.toast("ยังไม่มี Agent ผู้วางแผนที่ตั้งคำสั่งปลุก (dispatch) — ตั้งได้ที่หน้า Agent", "warning");
   }
-  const agent = planners.length === 1 ? ((await ask(`ส่งไอเดีย "${n.title}" ให้ ${planners[0]!.name} วางแผน?`, { confirmLabel: "ส่งไปวางแผน" })) === null ? null : planners[0]!) : await choosePlanner(planners);
+  let agent: Agent | null;
+  if (planners.length === 1) {
+    const only = planners[0]!;
+    const ok = await ask(`ส่งไอเดีย "${n.title}" ให้ ${only.name} วางแผน?`, { confirmLabel: "ส่งไปวางแผน" });
+    agent = ok === null ? null : only;
+  } else {
+    agent = await choosePlanner(planners);
+  }
   if (!agent) return;
   try {
     await api(`/api/notes/${n.id}/to-plan`, { body: { agent: agent.id } });
     ctx.toast(`ส่งให้ ${agent.name} วางแผนแล้ว — แผนจะกลับมาให้ตรวจ`, "success");
   } catch (err) {
-    ctx.toast(err instanceof Error ? err.message : String(err), "danger");
+    ctx.toast(errorText(err), "danger");
   }
 }
 
@@ -869,7 +1049,15 @@ function onKeydown(e: KeyboardEvent) {
   const row = target.closest?.<HTMLElement>("[data-note-open]");
   if (row && (e.key === "Enter" || e.key === " ") && target === row) {
     e.preventDefault();
-    return void openById(Number(row.dataset.noteOpen));
+    const id = Number(row.dataset.noteOpen);
+    return void (row.closest("[data-notes-page]") ? openReader(id) : openById(id));
+  }
+  // Esc closes the reading pane (not while typing, not under a dialog).
+  if (e.key === "Escape" && reader.id !== null && document.querySelector("[data-note-reader]")) {
+    if (dialog.open || document.querySelector("wa-dialog[open], wa-drawer[open]")) return;
+    if (e.composedPath().some((el) => el instanceof Element && el.matches(EDITABLE))) return;
+    e.preventDefault();
+    return closeReader();
   }
   // N opens quick capture from any page. `code` so a Thai keyboard layout works too.
   if (e.code !== "KeyN" || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.isComposing) return;

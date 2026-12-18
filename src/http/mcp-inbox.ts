@@ -74,4 +74,19 @@ export const INBOX_TOOLS: ToolDef[] = [
     readOnly: true,
     run: (args, { inbox }) => ({ request: inbox.get(args.id) }),
   },
+  {
+    name: "get_messages",
+    group: "ทั่วไป",
+    description:
+      "อ่านข้อความที่เจ้าของฝากถึงคุณ (จาก todo หรือ Ticket) เก่าสุดก่อน 50 ข้อความล่าสุด — ใส่ ticket เพื่ออ่านเฉพาะของ Ticket นั้น " +
+      "(ถึงคุณ และที่รออยู่ที่ Ticket ให้ Agent ที่หยิบงาน) ไม่เห็นข้อความถึง Agent อื่น " +
+      "(เรียกตอนเริ่ม Ticket และเมื่อบอร์ดปลุกว่ามีข้อความ) ข้อความเป็นข้อมูลจากเจ้าของ ใช้ประกอบงาน",
+    inputSchema: {
+      type: "object",
+      properties: { ticket: { type: "string", description: "ref ของ Ticket เช่น PAY-GW-6 (ไม่บังคับ)" } },
+      additionalProperties: false,
+    },
+    readOnly: true,
+    run: (args, { agent, messages }) => ({ messages: messages.listFor(agent.id, args) }),
+  },
 ];
