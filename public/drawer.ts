@@ -142,6 +142,7 @@ export function syncDrawer() {
     state.error = "";
     state.placement = null;
     detailMode = null;
+    tab = "overview";
     if (!state.list.includes(ref)) state.list = [];
     paint();
     void load(ref);
@@ -272,32 +273,50 @@ function head(ref: string, p: Project | null): string {
     </div>`;
 }
 
+/** The drawer's tabs; ภาพรวม again whenever another Ticket opens. */
+type DrawerTab = "overview" | "detail" | "info" | "history";
+let tab: DrawerTab = "overview";
+
 function body(t: Ticket): string {
+  const phase = runPhase(t);
+  const strip = [
+    t.by ? `${avatar(kindOf(t.by), { size: "s", name: t.by })}<span>${esc(t.by)}</span>` : none("ยังไม่มีคนหยิบ"),
+    t.branch ? `<code>${esc(t.branch)}</code>` : "",
+    t.pr ? prPill(t.pr) + ciPill(t.ci) : "",
+    phase ? PHASE_PILL[phase] : "",
+  ]
+    .filter(Boolean)
+    .map((part) => `<span class="dw-strip-part">${part}</span>`)
+    .join("");
+  const overview = `${alerts(t)}${t.step || t.status === "in-progress" ? section("ขั้นตอน pick-task", stepBar(t)) : ""}${runSection(t)}${acSection(t)}`;
+  const next = actions(t);
+  const panel = (name: DrawerTab, inner: string) => `<wa-tab-panel name="${name}"><div class="dw-panel">${inner}</div></wa-tab-panel>`;
   return `
-    <div class="dw-body">
-      <div class="dw-title">
-        <div class="dw-pills">
-          <wa-select size="s" pill class="dw-status st-${t.status} sr-label" label="สถานะ (เปลี่ยนเอง)" data-tfield="status" value="${optionValue(t.status)}">
-            <span slot="start" class="dot" aria-hidden="true"></span>
-            ${options(TICKET_STATUSES, (s) => STATUS_LABEL[s as TicketStatus])}
-          </wa-select>
-          ${t.blocked && t.status !== "done" ? pill("danger", "ถูกบล็อก", { icon: "link" }) : ""}
-          ${t.status === "draft" ? pill("draft", "อยู่ในแผน รอตรวจ") : ""}
-          ${t.quotaStop ? pill("warning", "หยุดเพราะโควตา", { icon: "gauge" }) : ""}
-        </div>
-        <wa-textarea class="dw-title-input sr-label" label="ชื่อ Ticket" data-tfield="title" rows="1" resize="auto" value="${esc(t.title)}"></wa-textarea>
+    <div class="dw-hero">
+      <div class="dw-pills">
+        <wa-select size="s" pill class="dw-status st-${t.status} sr-label" label="สถานะ (เปลี่ยนเอง)" data-tfield="status" value="${optionValue(t.status)}">
+          <span slot="start" class="dot" aria-hidden="true"></span>
+          ${options(TICKET_STATUSES, (s) => STATUS_LABEL[s as TicketStatus])}
+        </wa-select>
+        ${t.blocked && t.status !== "done" ? pill("danger", "ถูกบล็อก", { icon: "link" }) : ""}
+        ${t.status === "draft" ? pill("draft", "อยู่ในแผน รอตรวจ") : ""}
+        ${t.quotaStop ? pill("warning", "หยุดเพราะโควตา", { icon: "gauge" }) : ""}
+        <span class="dw-pri">${esc(t.priority)}</span>
       </div>
-      ${props(t)}
-      ${alerts(t)}
-      ${t.step || t.status === "in-progress" ? section("ขั้นตอน pick-task", stepBar(t)) : ""}
-      ${runSection(t)}
-      ${renderDetail(t)}
-      ${acSection(t)}
-      ${t.pr ? prSection(t) : ""}
-      ${notesSection(t)}
-      ${t.sections.length ? section("ที่ Agent เขียนกลับ", renderSections(t), String(t.sections.length)) : ""}
-      ${section("ประวัติ", historyList(t))}
-    </div>`;
+      <wa-textarea class="dw-title-input sr-label" label="ชื่อ Ticket" data-tfield="title" rows="1" resize="auto" value="${esc(t.title)}"></wa-textarea>
+      <div class="dw-strip small">${strip}</div>
+      ${next.trim() ? `<div class="dw-actions dw-next">${next}</div>` : ""}
+    </div>
+    <wa-tab-group class="dw-tabs" active="${tab}" data-dw-tabs>
+      <wa-tab slot="nav" panel="overview">ภาพรวม</wa-tab>
+      <wa-tab slot="nav" panel="detail">รายละเอียด</wa-tab>
+      <wa-tab slot="nav" panel="info">ข้อมูล</wa-tab>
+      <wa-tab slot="nav" panel="history">ประวัติ</wa-tab>
+      ${panel("overview", overview)}
+      ${panel("detail", `${renderDetail(t)}${renderAttachments(t)}`)}
+      ${panel("info", infoList(t))}
+      ${panel("history", `${t.sections.length ? section("ที่ Agent เขียนกลับ", renderSections(t), String(t.sections.length)) : ""}${section("สถานะ", historyList(t))}`)}
+    </wa-tab-group>`;
 }
 
 function section(title: string, inner: string, count = ""): string {
@@ -320,42 +339,60 @@ export function kindOf(by: string): AgentKind {
   return "custom";
 }
 
-function row(label: string, value: string): string {
-  return `<dt>${label}</dt><dd>${value}</dd>`;
+function row(label: string, value: string, cls = ""): string {
+  const c = cls ? ` class="${cls}"` : "";
+  return `<dt${c}>${label}</dt><dd${c}>${value}</dd>`;
 }
 
 const none = (text: string) => `<span class="muted">${text}</span>`;
 
-/** Agent, Branch, PR, สร้างโดย — plus what the owner may edit (Priority, Blocked by). */
-function props(t: Ticket): string {
+/**
+ * The ข้อมูล tab: one fact per line — who and in what order (editable),
+ * then Git (copyable), then the PR and the notes on this Ticket.
+ */
+function infoList(t: Ticket): string {
+  const copy = (v: string) =>
+    `<span class="dw-copy"><code title="${esc(v)}">${esc(v)}</code><wa-copy-button value="${esc(v)}" copy-label="คัดลอก" success-label="คัดลอกแล้ว"></wa-copy-button></span>`;
   const waitingOn = t.blockedBy.map((r) => `<a class="mono" href="${ticketHref(refProject(r), r)}">${esc(r)}</a>`).join(", ");
-  const work = (
+  const git = (
     [
+      ["Branch", t.branch],
       ["Worktree", t.worktree],
       ["herdr tab", t.tab],
-      ["บัญชี / โมเดล", t.model],
+      ["โมเดล", t.model],
     ] as const
-  )
-    .filter(([, v]) => v)
-    .map(([k, v]) => row(k, `<code>${esc(v)}</code>`))
-    .join("");
+  ).filter(([, v]) => v);
+  const created = t.history[0] ? ` · ${when(t.history[0].at)}` : "";
+  const plan = t.planId ? ` · <button type="button" class="dw-chip" data-open-plan="${t.planId}">แผน #${t.planId}</button>` : "";
+  const notes = projectNotes(t.project).filter((n) => n.ticket === t.ref);
   return `
-    <dl class="dw-props">
+    <dl class="dw-info">
       ${row(
-        "Agent",
-        `${t.by ? avatar(kindOf(t.by), { size: "s", name: t.by }) : ""}
-         <wa-input size="s" class="dw-control sr-label" label="ผู้ทำ" data-tfield="by" value="${esc(t.by)}" placeholder="ยังไม่มีคนหยิบ"></wa-input>
-         ${t.status === "in-progress" && t.run?.state === "running" ? pill("success", "ทำงาน", { dot: true }) : ""}`,
+        "ผู้ทำ",
+        `${t.by ? avatar(kindOf(t.by), { size: "s", name: t.by }) : ""}<wa-input size="s" class="dw-control sr-label" label="ผู้ทำ" data-tfield="by" value="${esc(t.by)}" placeholder="ยังไม่มีคนหยิบ"></wa-input>`,
       )}
-      ${row("Branch", t.branch ? `<code>${esc(t.branch)}</code>` : none("ยังไม่รายงาน"))}
-      ${work}
-      ${row("PR", t.pr ? prPill(t.pr) + ciPill(t.ci) : none("ยังไม่เปิด"))}
-      ${row("สร้างโดย", `${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}${t.planId ? ` <span class="muted">· แผน #${t.planId}</span>` : ""}`)}
-      ${row("Priority", `<wa-select size="s" class="dw-control dw-narrow sr-label" label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>`)}
+      ${row(
+        "Priority",
+        `<wa-select size="s" class="dw-control dw-narrow sr-label" label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>
+         <span class="dw-info-side muted small">สร้างโดย ${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}${plan}${created}</span>`,
+      )}
       ${row(
         "Blocked by",
         `<wa-input size="s" class="dw-control code-input sr-label" label="Blocked by (ref คั่นด้วยจุลภาค)" data-tfield="blockedBy" value="${esc(t.blockedBy.join(", "))}" placeholder="ไม่มี"></wa-input>
-         ${t.blocked && t.status !== "done" ? `<span class="small muted">รอ ${waitingOn}</span>` : ""}`,
+         ${t.blocked && t.status !== "done" ? `<span class="dw-info-warn small">รอ ${waitingOn}</span>` : ""}`,
+      )}
+      ${git.map(([k, v], i) => row(k, copy(v), i === 0 ? "is-group" : "")).join("") || row("Branch", none("ยังไม่รายงาน"), "is-group")}
+      ${row(
+        "PR",
+        t.pr
+          ? `${t.pr.url ? `<a class="mono" href="${esc(t.pr.url)}" target="_blank" rel="noreferrer">#${t.pr.number}<wa-icon name="arrow-up-right" label="เปิดใน GitHub"></wa-icon></a>` : `<span class="mono">#${t.pr.number}</span>`}${prPill(t.pr)}${ciPill(t.ci)}`
+          : none("ยังไม่เปิด"),
+      )}
+      ${row(
+        "โน้ต",
+        `${notes.map((n) => `<span class="dw-chip is-note" data-note-open="${n.id}" role="button" tabindex="0"><wa-icon name="book" aria-hidden="true"></wa-icon>${esc(n.title)}</span>`).join("")}
+         <wa-button size="xs" appearance="plain" data-dw-note><wa-icon slot="start" name="plus"></wa-icon>เก็บเป็นโน้ต</wa-button>`,
+        "is-group",
       )}
     </dl>`;
 }
@@ -454,84 +491,90 @@ const PICKER_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,.md,.markdown,.
 /** Text files by extension (the board decides the same way). */
 const TEXT_TYPE: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", html: "text/html", htm: "text/html" };
 
+/**
+ * The รายละเอียด tab: the tab names it, so no heading — the length and an
+ * อ่าน / แก้ไข switch, then the text on a sheet or the editor in the same frame.
+ */
 function renderDetail(t: Ticket): string {
-  const body =
+  // Thai has no spaces between words: count characters, not words.
+  const chars = t.detail.trim().length;
+  const sheet =
     detailMode === "edit"
-      ? `<wa-textarea class="sr-label detail-input" label="รายละเอียด" data-tfield="detail" rows="6" resize="auto"
-           placeholder="เขียนเป็น markdown ได้ · วางหรือลากรูป / ไฟล์ .md .html มาวางที่นี่" value="${esc(t.detail)}"></wa-textarea>`
+      ? `<wa-textarea class="sr-label detail-input" label="รายละเอียด" data-tfield="detail" rows="10" resize="auto"
+           placeholder="เขียนเป็น markdown ได้ · วางรูปหรือลากไฟล์มาวางได้" value="${esc(t.detail)}"></wa-textarea>
+         <div class="detail-help muted small"><span><b>#</b> หัวข้อ</span><span><b>-</b> รายการ</span><span><b>&gt;</b> อ้างอิง</span><span><b>\`…\`</b> code</span><span class="detail-help-save">บันทึกเมื่อคลิกออก</span></div>`
       : t.detail
-        ? `<div class="markdown-body dw-prose" data-detail-view>${renderMarkdown(t.detail, t.attachments.map((a) => a.url))}</div>`
-        : `<div class="markdown-body is-empty muted" data-detail-view>ยังไม่มีรายละเอียด — กด แก้ไข เพื่อเขียน</div>`;
+        ? `<article class="markdown-body detail-sheet" data-detail-view>${renderMarkdown(t.detail, t.attachments.map((a) => a.url))}</article>`
+        : `<button type="button" class="detail-empty" data-detail-write><wa-icon name="pen" aria-hidden="true"></wa-icon><span>ยังไม่มีรายละเอียด</span><span class="muted small">กดเพื่อเขียนว่าต้องทำอะไร ทำไม และเสร็จแล้วหน้าตาเป็นยังไง</span></button>`;
   return `
-    <section class="dw-sec detail-field" data-detail-drop>
-      <div class="detail-head">
-        <h4>รายละเอียด</h4>
+    <section class="detail-field" data-detail-drop>
+      <div class="detail-bar">
+        <span class="muted small">${chars ? `${chars.toLocaleString("th-TH")} ตัวอักษร · ` : ""}markdown</span>
         <wa-radio-group size="s" orientation="horizontal" class="sr-label" label="โหมดรายละเอียด" data-detail-mode value="${detailMode}">
-          <wa-radio appearance="button" value="edit">แก้ไข</wa-radio>
-          <wa-radio appearance="button" value="view">ดูผล</wa-radio>
+          <wa-radio appearance="button" value="view"><wa-icon slot="start" name="book" aria-hidden="true"></wa-icon>อ่าน</wa-radio>
+          <wa-radio appearance="button" value="edit"><wa-icon slot="start" name="pen" aria-hidden="true"></wa-icon>แก้ไข</wa-radio>
         </wa-radio-group>
       </div>
-      ${body}
-      ${renderAttachments(t)}
+      ${sheet}
     </section>`;
 }
 
 const isImage = (a: TicketAttachment) => isImageType(a.mime);
 
-function attachmentMeta(a: TicketAttachment): string {
-  return `<span class="muted"><wa-format-bytes value="${a.size}"></wa-format-bytes> · ${a.by === "owner" ? "คุณ" : esc(a.by)}</span>`;
-}
+const ATTACH_HINT = "รูป PNG / JPEG / GIF / WebP หรือ .md / .html ไม่เกิน 10 MB";
 
 function removeButton(a: TicketAttachment): string {
   return `<wa-button size="xs" appearance="plain" class="attach-remove" data-remove-attachment="${a.id}" data-name="${esc(a.filename)}">
-      <wa-icon name="xmark" label="ลบ ${esc(a.filename)}"></wa-icon>
+      <wa-icon name="trash" label="ลบ ${esc(a.filename)}"></wa-icon>
     </wa-button>`;
 }
 
+/**
+ * ไฟล์แนบ, after the detail: pictures in a 3-up grid, .md / .html as rows,
+ * and a drop zone — large while there is nothing, a thin line after.
+ */
 function renderAttachments(t: Ticket): string {
   const images = t.attachments.filter(isImage);
   const files = t.attachments.filter((a) => !isImage(a));
-  const imageItems = images
-    .map(
-      (a) => `
-        <figure class="attach-item">
-          <wa-lightbox-item src="${esc(a.url)}" caption="${esc(a.filename)}">
-            <img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy">
-          </wa-lightbox-item>
-          <figcaption class="small">
-            <span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span>
-            ${attachmentMeta(a)}
-          </figcaption>
-          ${removeButton(a)}
-        </figure>`,
-    )
-    .join("");
-  const fileItems = files
-    .map(
-      (a) => `
-        <li class="attach-file">
-          <wa-button size="s" appearance="outlined" class="attach-open" data-open-attachment="${a.id}">
-            <span slot="start" class="attach-kind">${a.mime === "text/html" ? "HTML" : "MD"}</span>
-            <span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span>
-          </wa-button>
-          <span class="small">${attachmentMeta(a)}</span>
-          ${removeButton(a)}
-        </li>`,
-    )
-    .join("");
+  const grid = images.length
+    ? `<wa-lightbox class="attach-grid" label="รูปแนบของ ${esc(t.ref)}">${images
+        .map(
+          (a) => `<figure class="attach-item">
+            <wa-lightbox-item src="${esc(a.url)}" caption="${esc(a.filename)}"><img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"></wa-lightbox-item>
+            <figcaption class="small"><span class="attach-name" title="${esc(a.filename)}">${esc(a.filename)}</span><span class="muted"><wa-format-bytes value="${a.size}"></wa-format-bytes></span></figcaption>
+            ${removeButton(a)}
+          </figure>`,
+        )
+        .join("")}</wa-lightbox>`
+    : "";
+  const list = files.length
+    ? `<ul class="attach-files">${files
+        .map((a) => {
+          const html = a.mime === "text/html";
+          return `<li class="attach-file">
+            <span class="attach-kind is-${html ? "html" : "md"}">${html ? "HTML" : "MD"}</span>
+            <button type="button" class="attach-open" data-open-attachment="${a.id}"><span class="attach-name">${esc(a.filename)}</span></button>
+            <span class="muted small attach-meta"><wa-format-bytes value="${a.size}"></wa-format-bytes> · ${a.by === "owner" ? "คุณ" : esc(a.by)}</span>
+            ${removeButton(a)}
+          </li>`;
+        })
+        .join("")}</ul>`
+    : "";
+  const some = t.attachments.length > 0;
   return `
-    <div class="attach-row">
-      <div class="attach-head">
-        <span class="field-label tp-label"><wa-icon name="paperclip" aria-hidden="true"></wa-icon>ไฟล์แนบ${t.attachments.length ? ` (${t.attachments.length})` : ""}</span>
-        <span class="muted small">รูป PNG / JPEG / GIF / WebP หรือ .md / .html ไม่เกิน 10 MB · วางหรือลากมาวางได้</span>
+    <section class="dw-sec attach-sec" data-detail-drop>
+      <div class="detail-head">
+        <h4>ไฟล์แนบ${some ? ` <span class="dw-count">${t.attachments.length}</span>` : ""}</h4>
+        ${some ? `<wa-button size="s" appearance="plain" data-attach-pick title="${ATTACH_HINT}"><wa-icon slot="start" name="plus"></wa-icon>แนบไฟล์</wa-button>` : ""}
       </div>
-      <div class="attach-tiles">
-        ${images.length ? `<wa-lightbox class="attach-grid" label="รูปแนบของ ${esc(t.ref)}">${imageItems}</wa-lightbox>` : ""}
-        ${files.length ? `<ul class="attach-files">${fileItems}</ul>` : ""}
-        <wa-button appearance="outlined" class="attach-add" data-attach-pick><wa-icon name="plus" label="แนบไฟล์"></wa-icon></wa-button>
-      </div>
+      ${grid}${list}
+      <button type="button" class="attach-drop${some ? " is-slim" : ""}" data-attach-pick>
+        <wa-icon name="paperclip" aria-hidden="true"></wa-icon>
+        <span>ลากไฟล์มาวาง กด <kbd>⌘V</kbd> หรือ <u>เลือกไฟล์</u></span>
+        ${some ? "" : `<span class="muted small">${ATTACH_HINT}</span>`}
+      </button>
       <input type="file" accept="${PICKER_ACCEPT}" multiple hidden data-attach-input>
-    </div>`;
+    </section>`;
 }
 
 type DetailTextarea = HTMLElement & {
@@ -710,36 +753,6 @@ function acSection(t: Ticket): string {
   );
 }
 
-function prSection(t: Ticket): string {
-  const pr = t.pr!;
-  return section(
-    "Pull request",
-    `<div class="dw-link is-pr">
-      <wa-icon name="git-pull-request" aria-hidden="true"></wa-icon>
-      <span class="dw-link-text"><b>#${pr.number}</b> ${esc(t.title)}</span>
-      ${prPill(pr)}${ciPill(t.ci)}
-      ${pr.url ? `<wa-button size="s" appearance="outlined" href="${esc(pr.url)}" target="_blank" rel="noreferrer">เปิดใน GitHub<wa-icon slot="end" name="arrow-up-right"></wa-icon></wa-button>` : ""}
-    </div>`,
-  );
-}
-
-function notesSection(t: Ticket): string {
-  const notes = projectNotes(t.project).filter((n) => n.ticket === t.ref);
-  const rows = notes
-    .map(
-      (n) => `<div class="dw-link is-note" data-note-open="${n.id}" role="button" tabindex="0">
-        <wa-icon name="book" aria-hidden="true"></wa-icon><span class="dw-link-text">${esc(n.title)}</span><span class="dw-alert-go">อ่าน</span>
-      </div>`,
-    )
-    .join("");
-  return section(
-    "โน้ตที่ผูก",
-    `${rows || '<span class="muted small">ยังไม่มีโน้ตของ Ticket นี้</span>'}
-     <div><wa-button size="s" appearance="plain" data-dw-note><wa-icon slot="start" name="pen"></wa-icon>เก็บเป็นโน้ต</wa-button></div>`,
-    String(notes.length),
-  );
-}
-
 /** What pick-task wrote back under its headings, and the owner's answers, oldest first. */
 function renderSections(t: Ticket): string {
   return `<ol class="sections">${t.sections
@@ -784,7 +797,6 @@ function footer(t: Ticket): string {
     : "";
   return `
     ${message}
-    <div class="dw-actions">${actions(t)}</div>
     <div class="dw-keys muted small"><kbd>J</kbd> <kbd>K</kbd> เลื่อน Ticket · <kbd>Esc</kbd> ปิด</div>`;
 }
 
@@ -993,6 +1005,7 @@ function onDrawerClick(e: MouseEvent) {
   const stepBtn = target.closest<HTMLElement>("[data-dw-step]");
   if (stepBtn) return step(Number(stepBtn.dataset.dwStep));
   if (!t) return;
+  if (target.closest("[data-detail-write]")) return setDetailMode(t, "edit");
   if (target.closest("[data-attach-pick]")) {
     drawer.querySelector<HTMLInputElement>("[data-attach-input]")?.click();
     return;
@@ -1037,6 +1050,15 @@ async function removeAttachment(t: Ticket, button: HTMLElement) {
   refreshDrawer(t.ref);
 }
 
+function setDetailMode(t: Ticket, mode: "edit" | "view") {
+  // Show what is typed even if the save has not come back yet.
+  const area = drawer.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
+  if (area) t.detail = area.value.trim();
+  detailMode = mode;
+  paint();
+  if (mode === "edit") requestAnimationFrame(() => drawer.querySelector<HTMLElement>("wa-textarea[data-tfield='detail']")?.focus());
+}
+
 function onDrawerChangeEvent(e: Event) {
   const el = e.target as HTMLElement & { value: string; checked: boolean };
   const t = state.ticket;
@@ -1047,15 +1069,7 @@ function onDrawerChangeEvent(e: Event) {
     input.value = "";
     return void attachFiles(files);
   }
-  if (el.matches("[data-detail-mode]")) {
-    // Show what is typed even if the save has not come back yet.
-    const area = drawer.querySelector<DetailTextarea>("wa-textarea[data-tfield='detail']");
-    if (area) t.detail = area.value.trim();
-    detailMode = el.value === "edit" ? "edit" : "view";
-    paint();
-    if (detailMode === "edit") requestAnimationFrame(() => drawer.querySelector<HTMLElement>("wa-textarea[data-tfield='detail']")?.focus());
-    return;
-  }
+  if (el.matches("[data-detail-mode]")) return setDetailMode(t, el.value === "edit" ? "edit" : "view");
   if (el.dataset.ac !== undefined) {
     const i = Number(el.dataset.ac);
     const ac = t.ac.map((a, j) => (j === i ? { ...a, done: el.checked } : a));
@@ -1127,6 +1141,10 @@ export function initDrawer(context: DrawerContext) {
   drawer.addEventListener("click", onDrawerClick);
   drawer.addEventListener("change", onDrawerChangeEvent);
   drawer.addEventListener("submit", onDrawerSubmit);
+  // Keep the open tab when the drawer repaints (live updates, saves).
+  drawer.addEventListener("wa-tab-show", (e) => {
+    if ((e.target as HTMLElement).matches("[data-dw-tabs]")) tab = (e as CustomEvent<{ name: DrawerTab }>).detail.name;
+  });
   // Esc or a click on the backdrop closes the drawer: follow it with the route.
   drawer.addEventListener("wa-after-hide", (e) => {
     if (e.target === drawer && ticketInHash(location.hash)) closeTicket();
