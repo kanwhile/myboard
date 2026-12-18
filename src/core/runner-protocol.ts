@@ -67,8 +67,10 @@ export const RUNNER_PROTOCOL = 6;
  * Worktrees of merged Tickets (since protocol 4, ticket 20). The runner asks
  * now and then; the board answers with refs only, never a path.
  *
- *   GET  /api/runner/cleanup          → { refs: string[] }  Tickets done with their PR merged whose
- *                                      runs on this machine left a worktree to deal with (none still running)
+ *   GET  /api/runner/cleanup          → { refs: string[] }  Tickets with their PR merged, whatever their
+ *                                      status (`on-staging` too, staging-uat 02), whose runs on this machine
+ *                                      left a worktree to deal with (none still running) — and whose latest
+ *                                      run here was the merged PR's, not a fix round after UAT (409 if told)
  *   POST /api/runner/cleanup/:ref     CleanupReport          what became of this machine's worktree of it
  *
  * The runner finds the worktree in its own record of the Ticket (`runner-runs.json`)

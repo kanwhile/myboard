@@ -391,6 +391,23 @@ describe("UAT on staging asked for changes", () => {
     expect(again.run.sessionId).toBe(fix.run.sessionId);
   });
 
+  test("the new round's worktree is not cleaned up for the merged PR; it goes once the new PR is merged", async () => {
+    const { remote, token } = await sentBackFromStaging();
+    const fix = (await (await run("POS-1")).json()).ticket;
+    release();
+    await ended("POS-1");
+    rmSync(join(dir, "release"));
+    await Bun.sleep(300);
+    // The board would remove it if it were the merged PR's: clean, its HEAD on origin's main.
+    expect(existsSync(fix.worktree)).toBe(true);
+    expect((await ticket("POS-1")).run).toMatchObject({ worktree: fix.worktree, worktreeRemoved: false });
+
+    remote.push("task/pos-1-uat1");
+    await mergedThenSentBack(token, 8, "ยังไม่ตัดสต็อก");
+
+    await until(() => !existsSync(fix.worktree), "the new round's worktree to go");
+  });
+
   test("the new PR merged goes to staging again, and a second ขอแก้ takes the next number", async () => {
     const { remote, token } = await sentBackFromStaging();
     await run("POS-1");
@@ -426,13 +443,13 @@ describe("after the PR is merged", () => {
   }
 
   /** The Agent opens PR #7 and hands the Ticket over; the owner ticks the review todo (merged). */
-  async function merge(ref = "POS-1") {
+  async function merge(ref = "POS-1", status = "done") {
     const { token } = await connectAgent(board);
     await callTool(board, token, "set_card_pr", { ref, number: 7, state: "OPEN" });
     await callTool(board, token, "set_card_status", { ref, status: "in-review" });
     const { requests } = await (await board.get("/api/requests?status=open")).json();
     expect((await board.post(`/api/requests/${requests[0].id}/resolve`, {})).status).toBe(200);
-    expect(await ticket(ref)).toMatchObject({ status: "done", pr: { state: "MERGED" } });
+    expect(await ticket(ref)).toMatchObject({ status, pr: { state: "MERGED" } });
   }
 
   const activity = async (): Promise<string[]> =>
@@ -453,6 +470,20 @@ describe("after the PR is merged", () => {
     expect(git(repo, "status", "--porcelain")).toBe("");
     const t = await ticket("POS-1");
     expect(t.run).toMatchObject({ worktreeRemoved: true, command: "" });
+  });
+
+  test("removes it as soon as the PR is merged, while the Ticket waits on staging", async () => {
+    const { repo, worktree } = await pushedWork();
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    release();
+    await ended("POS-1");
+
+    await merge("POS-1", "on-staging");
+
+    expect(await said("ลบ worktree ของ POS-1 แล้ว")).toContain("task/pos-1");
+    expect(existsSync(worktree)).toBe(false);
+    expect(git(repo, "branch", "--list", "task/pos-1")).toBe("");
+    expect(await ticket("POS-1")).toMatchObject({ status: "on-staging", run: { worktreeRemoved: true } });
   });
 
   for (const [what, leave] of [

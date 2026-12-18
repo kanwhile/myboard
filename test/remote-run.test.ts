@@ -625,13 +625,20 @@ describe("what a runner may and may not do", () => {
 /** Ticket 20 — each machine removes its own worktree of a merged Ticket; the board sends refs, never paths. */
 describe("after the PR is merged", () => {
   /** The Agent opens PR #7 and hands the Ticket over; the owner ticks the review todo (merged). */
-  async function merge(ref = "POS-1") {
+  async function merge(ref = "POS-1", status = "done", number = 7) {
     const { token } = await connectAgent(board);
-    await callTool(board, token, "set_card_pr", { ref, number: 7, state: "OPEN" });
+    await callTool(board, token, "set_card_pr", { ref, number, state: "OPEN" });
     await callTool(board, token, "set_card_status", { ref, status: "in-review" });
-    const { requests } = await (await board.get("/api/requests?status=open")).json();
-    expect((await board.post(`/api/requests/${requests[0].id}/resolve`, {})).status).toBe(200);
-    expect(await ticket(ref)).toMatchObject({ status: "done", pr: { state: "MERGED" } });
+    const review = (await openTodos()).find((r: any) => r.source === "review-pr");
+    expect((await board.post(`/api/requests/${review.id}/resolve`, {})).status).toBe(200);
+    expect(await ticket(ref)).toMatchObject({ status, pr: { number, state: "MERGED" } });
+  }
+  const openTodos = async () => (await (await board.get("/api/requests?status=open")).json()).requests;
+  /** The owner tried it on staging and asked for changes: back in progress, the PR still MERGED. */
+  async function uatChanges(changes: string) {
+    const uat = (await openTodos()).find((r: any) => r.source === "uat");
+    expect((await board.post(`/api/requests/${uat.id}/resolve`, { changes })).status).toBe(200);
+    expect(await ticket("POS-1")).toMatchObject({ status: "in-progress", pr: { state: "MERGED" } });
   }
   const activity = async (): Promise<string[]> =>
     (await (await board.get("/api/activity?project=POS")).json()).activity.map((a: any) => a.text);
@@ -669,6 +676,51 @@ describe("after the PR is merged", () => {
     expect(m.records()["POS-1"]).toBeUndefined();
     expect((await ticket("POS-1")).run).toMatchObject({ machine: "macbook", worktreeRemoved: true, command: "" });
   }, 20_000);
+
+  test("the machine's runner removes it as soon as the PR is merged, while the Ticket waits on staging", async () => {
+    await setup();
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    const { m, worktree } = await pushedOn("macbook");
+    release();
+    await ended("POS-1");
+
+    await merge("POS-1", "on-staging");
+
+    expect(await said("ลบ worktree ของ POS-1 แล้ว")).toContain("macbook");
+    expect(existsSync(worktree)).toBe(false);
+    expect(git(m.repo, "branch", "--list", "task/pos-1")).toBe("");
+    expect(await ticket("POS-1")).toMatchObject({ status: "on-staging", run: { machine: "macbook", worktreeRemoved: true } });
+  }, 20_000);
+
+  test("the worktree of a fix after UAT is not the merged PR's: the machine is not told to remove it until the new PR is merged", async () => {
+    await setup();
+    await board.patch("/api/projects/POS", { links: { staging: "https://staging.pos.example" } });
+    const a = await rawMachine("macbook");
+    const due = async () => (await (await a.send("/api/runner/cleanup", undefined, "GET")).json()).refs;
+    const tell = (body: unknown) => a.send("/api/runner/cleanup/POS-1", body);
+    await addTicket();
+    const waiting = run("POS-1");
+    await a.report((await a.take(started)).id, "ended", { failed: false, note: "" });
+    expect((await waiting).status).toBe(200);
+    await merge("POS-1", "on-staging");
+    await uatChanges("ยังไม่ตัดสต็อก");
+    expect(await due()).toEqual(["POS-1"]); // the merged PR's worktree, not told yet
+
+    const fixing = run("POS-1");
+    const fix = { ...started, sessionId: "ses_devboardfix", worktree: "/somewhere/else/.claude/worktrees/pos-1-uat1", branch: "task/pos-1-uat1" };
+    await a.report((await a.take(fix)).id, "ended", { failed: false, note: "" });
+    expect((await fixing).status).toBe(200);
+
+    // Its latest worktree here is the fix round's: removing it would lose the new PR's work.
+    expect(await due()).toEqual([]);
+    expect((await tell({ outcome: "removed", branch: "task/pos-1-uat1" })).status).toBe(409);
+    expect((await ticket("POS-1")).run).toMatchObject({ worktree: fix.worktree, worktreeRemoved: false });
+
+    await merge("POS-1", "on-staging", 8);
+    expect(await due()).toEqual(["POS-1"]);
+    expect((await tell({ outcome: "removed", branch: "task/pos-1-uat1" })).status).toBe(200);
+    expect(await said("ลบ worktree ของ POS-1 แล้ว บนเครื่อง macbook")).toContain(fix.worktree);
+  });
 
   test("work that is not committed stays on the machine, and the board says why", async () => {
     await setup();
