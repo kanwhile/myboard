@@ -25,3 +25,5 @@
 - ตรวจด้วยมือ (seed ใน HOME ชั่วคราว, port 4714): ฝากถึง Agent บนแผ่น secret → toast + Activity, ยกเลิก todo → แผ่นปลิว status cancelled, approve พร้อมความเห็น → answer มีความเห็น, ลบ todo manual → หายจากกอง, drawer INV-POS-3 ฝาก → Activity + toast "ฝากไว้ที่ Ticket", ช่องฝาก + ปุ่มในธีมมืด · ไม่ได้ตรวจการปลุกจริงด้วย openbot-cli (มีใน test ด้วย fake)
 
 - 2026-12-18: Merged into redesign/daily-brief (6133a83, merge 8573386). Closed by the coordinator. Not checked: a real wake through openbot-cli (the tests use a fake). A Ticket message reaches nobody if no Agent name matches the Ticket's `by`.
+
+- 2026-12-18: Review fix (7aaae15) replaced name matching. A Ticket message now goes only to the Agent in `tickets.agent_id`, the last Agent whose tracker write on the Ticket went through. With no Agent or a revoked one, nobody is woken and the drawer shows a notice.
