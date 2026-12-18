@@ -8,7 +8,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Board Core: นับรอบของแผน (แผนเดิมในฐานข้อมูลได้ค่าที่สมเหตุสมผลตอน migrate) REST และ MCP ส่ง field นี้ออกไป
-- [ ] หน้าเว็บ: "รอบที่ N" ในหัว dialog ตรวจแผนและบนแผ่นแผนในกอง
-- [ ] test ผ่าน HTTP
-- [ ] `bun test`, `bun run typecheck`, `bun run build` ผ่าน
+- [x] Board Core: นับรอบของแผน (แผนเดิมในฐานข้อมูลได้ค่าที่สมเหตุสมผลตอน migrate) REST และ MCP ส่ง field นี้ออกไป
+- [x] หน้าเว็บ: "รอบที่ N" ในหัว dialog ตรวจแผนและบนแผ่นแผนในกอง
+- [x] test ผ่าน HTTP
+- [x] `bun test`, `bun run typecheck`, `bun run build` ผ่าน
