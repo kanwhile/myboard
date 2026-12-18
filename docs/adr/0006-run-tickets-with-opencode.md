@@ -26,3 +26,8 @@
 - OpenCode ต้องเชื่อมบอร์ดไว้แล้ว (`devboard connect opencode`)
 - `runs/*.log` มีทุกอย่างที่ Agent อ่านและรัน อาจมีข้อมูลอ่อนไหว จึงอ่านได้เฉพาะเจ้าของเครื่อง (0600); ยังไม่มีการลบ log และ worktree เก่าอัตโนมัติ
 - systemd unit ตั้ง `KillMode=process` เพื่อไม่ฆ่า Agent ตอน restart — เครื่อง Linux ที่ติดตั้งไว้แล้วต้องรัน `devboard setup` ใหม่
+
+## หมายเหตุ 2026-12-18 (redesign 12)
+
+- เจ้าของหยุดการรันได้ (`POST /api/tickets/:ref/run/stop`): บอร์ดส่ง SIGTERM ให้ process group ของ OpenCode (ตรวจ pid กับ session id ก่อน เหมือนตอนตามดู) แล้วบันทึกว่าจบ หมายเหตุ "เจ้าของหยุดการรัน" Ticket ยัง `in-progress` รันต่อได้ใน session เดิม
+- หน้าเว็บอ่าน log ได้ผ่าน `GET /api/tickets/:ref/run/log` (ท้าย log 32 KB แปลงเป็นบรรทัดที่อ่านได้) ไฟล์ log ยังเป็น 0600 เหมือนเดิม

@@ -130,8 +130,8 @@ const startingRuns = new Set<string>();
  * Does this Ticket get a รัน button? Reads only what the board already says
  * about the Ticket itself (its status, `blocked`, `quotaStop`, its run). Rules
  * that span Tickets or machines (one run per ระบบ, which machine) stay with the
- * board: `runTicket` asks `GET /api/tickets/:ref/run`, and the board answers
- * the run request with its reason.
+ * board: it says why not in `cannotRun` (`GET /api/tickets/:ref/run`, and on
+ * each row of `GET /api/queue`), and answers the run request with the same words.
  */
 export function canRun(t: Ticket): boolean {
   // A lost run has not ended: its machine may still be working on it.
@@ -474,15 +474,20 @@ function reviewRow(t: QueueView["review"][number]): string {
       <span class="queue-title">${esc(t.title)}</span>
       <span class="mono small muted">${esc(t.ref)}${t.pr ? ` · PR #${t.pr.number}` : ""}</span>
       ${t.pr?.url ? `<wa-button size="s" appearance="outlined" href="${esc(t.pr.url)}" target="_blank" rel="noreferrer">เปิด PR</wa-button>` : ""}
-      ${runButton(t, "filled")}
+      ${t.cannotRun && canRun(t) ? cannotRunNote(t.cannotRun) : runButton(t, "filled")}
     </div>`;
 }
 
+/** Why รัน is not offered now, in the board's words (`cannotRun` from `GET /api/queue`). */
+function cannotRunNote(why: string): string {
+  return `<span class="muted small queue-cannot-run" title="${esc(why)}">${esc(why)}</span>`;
+}
+
 function queuedRow(t: QueueView["queued"][number], i: number): string {
-  // Whether รัน may start now (one run per ระบบ, a free machine) is the board's call: it answers รัน with its reason.
+  // Whether รัน may start now (one run per ระบบ, a free machine) is the board's call: `cannotRun` says why not.
   const reason = t.blocked
     ? `${meaningPill("blocked", "ถูกบล็อก", { title: `Blocked by ${t.blockedBy.join(", ")}` })}`
-    : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${runButton(t, "filled")}`;
+    : `<wa-button size="s" appearance="plain" data-pick="${esc(t.ref)}" title="ย้ายเป็นกำลังทำ แล้วคัดลอกคำสั่งไปรันเอง">หยิบไปรันเอง</wa-button>${t.cannotRun ? cannotRunNote(t.cannotRun) : runButton(t, "filled")}`;
   const hint = t.blocked && t.waitingOn.length ? ` · รอ ${esc(t.waitingOn.join(", "))}` : "";
   return `
     <div class="queue-pos-row${t.blocked ? " is-faded" : ""}" data-open-ticket="${esc(t.ref)}" tabindex="0">

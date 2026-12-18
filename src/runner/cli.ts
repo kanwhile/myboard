@@ -10,7 +10,7 @@ import type { Machine } from "../core/machine-domain.ts";
 import { VERSION } from "../version.ts";
 import { callBoard, type RunnerReply } from "./client.ts";
 import { boardOrigin, readRunnerConfig, writeRunnerConfig, type RunnerConfig } from "./config.ts";
-import { handleJob, resumeRuns, type JobContext } from "./jobs.ts";
+import { handleJob, resumeRuns, stopRuns, type JobContext } from "./jobs.ts";
 import { POLL_HOLD_MS } from "../core/runner-protocol.ts";
 import { announceRepos, repo } from "./repos.ts";
 import { compiled, installedBoard, runnerCommand, startRunner, stopRunner } from "./service.ts";
@@ -33,7 +33,7 @@ const USAGE = [
 const RETRY_MS = 5000;
 
 type Beat = { machine: Machine; protocol: number };
-type Poll = { job: unknown; machine: Machine };
+type Poll = { job: unknown; stop?: unknown; machine: Machine };
 
 export async function runner(args: string[]) {
   const [sub, ...rest] = args;
@@ -370,6 +370,7 @@ async function run() {
         save();
       }
       connection.recovered();
+      stopRuns(jobs, config, reply.data.stop);
       // Not awaited: the next poll goes out at once, so the machine stays connected while a run starts.
       if (reply.data.job) {
         void handleJob(jobs, reply.data.job).catch((err) =>

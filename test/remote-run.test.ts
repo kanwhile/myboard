@@ -411,12 +411,12 @@ describe("choosing the machine", () => {
 });
 
 describe("where the next run of a Ticket goes", () => {
-  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[] };
+  const where = async (ref: string) => (await (await board.get(`/api/tickets/${ref}/run`)).json()) as { project: string; pinned: string | null; choose: boolean; targets: { name: string; connected: boolean }[]; cannotRun: string | null };
 
   test("the board says which machines can take it and whether the owner has to choose", async () => {
     await setup({ server: true });
     await addTicket();
-    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }] });
+    expect(await where("POS-1")).toEqual({ project: "POS", pinned: null, choose: false, targets: [{ name: "server", connected: true }], cannotRun: null });
 
     const { token } = await addMachine(board, "asleep");
     await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
@@ -431,6 +431,7 @@ describe("where the next run of a Ticket goes", () => {
         { name: "asleep", connected: false },
         { name: "macbook", connected: true },
       ],
+      cannotRun: null,
     });
     expect((await board.get("/api/tickets/POS-99/run")).status).toBe(404);
   });

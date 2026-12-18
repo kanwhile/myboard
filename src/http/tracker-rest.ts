@@ -37,6 +37,12 @@ export function trackerRoutes(tracker: Tracker, runner: Runner) {
           return Response.json(await runner.start(req.params.ref, { machine: body.machine }));
         }),
     },
+    "/api/tickets/:ref/run/log": {
+      GET: (req: RefRequest) => handle(() => Response.json(runner.runLog(req.params.ref))),
+    },
+    "/api/tickets/:ref/run/stop": {
+      POST: (req: RefRequest) => handle(() => Response.json(runner.halt(req.params.ref))),
+    },
     "/api/tickets/:ref/requeue": {
       POST: (req: RefRequest) => handle(() => Response.json(tracker.requeue(req.params.ref))),
     },

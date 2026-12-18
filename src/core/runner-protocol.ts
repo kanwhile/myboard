@@ -15,19 +15,28 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 3;
+export const RUNNER_PROTOCOL = 4;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
  *
  *   PUT  /api/runner/repos            { repos: [{ code, repo }] }   the machine's whole list (on connect)
  *   PUT  /api/runner/repos/:code      { repo }                      one ระบบ; DELETE takes it away
- *   POST /api/runner/jobs/next        long-poll → { job: RunnerJob | null }; a hanging poll keeps the เครื่อง connected
+ *   POST /api/runner/jobs/next        long-poll → { job: RunnerJob | null, stop: string[] }; a hanging poll keeps the เครื่อง connected
  *   POST /api/runner/jobs/:id/started { sessionId, worktree, branch }   OpenCode is up
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
- *   POST /api/runner/jobs/:id/ended   { failed, note }                  the run is over (note ≤ 1000 chars)
+ *   POST /api/runner/jobs/:id/ended   { failed, note, log? }            the run is over (note ≤ 1000 chars;
+ *                                                                        log = the end of OpenCode's log, ≤ MAX_LOG_TAIL bytes, since protocol 4)
  *
  * A report is accepted only from the เครื่อง the job went to.
+ *
+ * Stopping a run (protocol 4): `stop` lists the jobs of this machine whose run
+ * the owner asked to stop and that have not ended. The runner stops OpenCode of
+ * each one it is running and reports `ended` as usual; the board records the
+ * run as stopped by the owner. A new stop is answered at once (a waiting poll is
+ * released); after that it comes with every answer until the run has ended, so
+ * the runner must take hearing it again as harmless. Protocol 3 runners did not
+ * read `stop`: the board would wait for a stop that never happens.
  *
  * Answers to a report (protocol 3) — the runner keeps its record of the run
  * until the board has answered about that run:
@@ -76,6 +85,9 @@ export function isBranchName(value: unknown): value is string {
 export function isSessionId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 200 && /^ses_[A-Za-z0-9]+$/.test(value);
 }
+
+/** How much of the end of OpenCode's log a runner sends with `ended`, and the board keeps. */
+export const MAX_LOG_TAIL = 32 * 1024;
 
 /** How long the board holds a poll with no job. */
 export const POLL_HOLD_MS = 25_000;

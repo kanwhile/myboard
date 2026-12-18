@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
-import { BoardError, prNeedsFix, type Ticket } from "./domain.ts";
-import { endedWithin, isAlive, launch, LaunchError, runOutcome, START_GRACE_MS, WATCH_POLL_MS, type Launched } from "./launcher.ts";
+import { BoardError, prNeedsFix, type RunLog, type Ticket } from "./domain.ts";
+import { endedWithin, isAlive, launch, LaunchError, logTail, readableLog, runOutcome, START_GRACE_MS, stopProcess, WATCH_POLL_MS, type Launched } from "./launcher.ts";
 import { SERVER_MACHINE, type Machine, type RunPlacement, type RunTarget } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
-import { isBranchName, isSessionId, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
+import { isBranchName, isSessionId, MAX_LOG_TAIL, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
 
 /**
  * Board Core — "รัน" (ADR-0006, ADR-0007): start OpenCode on a Ticket.
@@ -38,6 +38,7 @@ export type RunOptions = {
 
 export type Runner = ReturnType<typeof createRunner>;
 
+
 type LiveRun = RunRow & { ref: string; project: string };
 
 /** A job on its way to another machine; it lives only in memory, while the "รัน" request waits. */
@@ -55,6 +56,12 @@ type Pending = {
 /** A runner's poll that found no job yet. */
 type Waiter = { give(job: RunnerJob | null, alive?: boolean): void };
 
+/** How a run ended; `log` = the end of OpenCode's log, when a เครื่อง sent it. */
+type Outcome = { failed: boolean; note: string; log?: string };
+
+/** The note of a run the owner stopped, whatever the process said as it went. */
+export const STOPPED_NOTE = "เจ้าของหยุดการรัน";
+
 export function createRunner(
   db: Database,
   board: Board,
@@ -71,6 +78,8 @@ export function createRunner(
   const starting = new Set<string>();
   const pending = new Map<string, Pending>();
   const waiters = new Map<number, Waiter>();
+  /** Jobs whose stop a runner has been sent at least once (this board process). */
+  const toldToStop = new Set<string>();
   let stopped = false;
 
   // Runs a previous board process started on this machine: no exit event for those, so look
@@ -132,30 +141,10 @@ export function createRunner(
   async function start(ref: string, input: { machine?: unknown } = {}): Promise<{ ticket: Ticket }> {
     const card = board.getTicket(ref);
     const project = board.getProject(card.project);
-    if (card.status !== "queued" && card.status !== "in-progress" && !(card.status === "in-review" && prNeedsFix(card))) {
-      throw new BoardError("conflict", `รัน ${card.ref} ไม่ได้ (สถานะ ${card.status}) — รันได้เฉพาะ Ticket ที่อยู่ในคิว กำลังทำ หรือมี PR ที่ต้องแก้`);
-    }
-    if (card.quotaStop) throw new BoardError("conflict", `${card.ref} หยุดเพราะโควตา — ใส่กลับเข้าคิวก่อน`);
-    if (card.blocked) {
-      const waiting = card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
-      throw new BoardError("conflict", `${card.ref} ยังถูกบล็อก — รอ ${waiting.join(", ")} เสร็จก่อน`);
-    }
+    const why = refusal(card, project.code);
+    if (why) throw new BoardError("conflict", why);
     const target = chooseMachine(card, project.code, project.repoPath, input.machine);
-    if (target && !target.connected) {
-      throw new BoardError("conflict", `เครื่อง ${target.name} ไม่ได้ต่ออยู่ — เปิด devboard runner ที่เครื่องนั้นก่อน`);
-    }
-    // One run per ระบบ, whichever machine it is on.
-    const live = liveRuns().find((r) => r.project === project.code);
-    if (live) {
-      const where = live.machine_id === null ? null : machines.machineById(live.machine_id)?.machine;
-      throw new BoardError(
-        "conflict",
-        where && !where.connected
-          ? `${live.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รันได้ทีละงานต่อระบบ รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
-          : `${live.ref} กำลังรันอยู่ — รันได้ทีละงานต่อระบบ`,
-      );
-    }
-    if (starting.has(project.code)) throw new BoardError("conflict", `ระบบ ${project.code} กำลังเริ่มรันอยู่`);
+    if (target && !target.connected) throw new BoardError("conflict", offline(target.name));
 
     starting.add(project.code);
     try {
@@ -164,6 +153,39 @@ export function createRunner(
       starting.delete(project.code);
     }
   }
+
+  /**
+   * Why the Ticket cannot run now, whichever machine is asked for, or null.
+   * `start` refuses with these words and `where` shows them before รัน is
+   * pressed: the rules live here only.
+   */
+  function refusal(card: Ticket, code: string): string | null {
+    if (card.status !== "queued" && card.status !== "in-progress" && !(card.status === "in-review" && prNeedsFix(card))) {
+      return `รัน ${card.ref} ไม่ได้ (สถานะ ${card.status}) — รันได้เฉพาะ Ticket ที่อยู่ในคิว กำลังทำ หรือมี PR ที่ต้องแก้`;
+    }
+    if (card.quotaStop) return `${card.ref} หยุดเพราะโควตา — ใส่กลับเข้าคิวก่อน`;
+    if (card.blocked) {
+      const waiting = card.blockedBy.filter((r) => board.getTicket(r).status !== "done");
+      return `${card.ref} ยังถูกบล็อก — รอ ${waiting.join(", ")} เสร็จก่อน`;
+    }
+    // One run per ระบบ, whichever machine it is on.
+    const live = liveRuns().find((r) => r.project === code);
+    if (live) {
+      const where = live.machine_id === null ? null : machines.machineById(live.machine_id)?.machine;
+      if (live.ref === card.ref) {
+        return where && !where.connected
+          ? `${card.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
+          : `${card.ref} กำลังรันอยู่ — หยุดการรันก่อนถ้าจะเริ่มใหม่`;
+      }
+      return where && !where.connected
+        ? `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ — ${live.ref} รันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
+        : `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ`;
+    }
+    if (starting.has(code)) return `ระบบ ${code} กำลังเริ่มรันอยู่`;
+    return null;
+  }
+
+  const offline = (name: string) => `เครื่อง ${name} ไม่ได้ต่ออยู่ — เปิด devboard runner ที่เครื่องนั้นก่อน`;
 
   /**
    * Where the Ticket's next run may go (ADR-0007): the server when the ระบบ has a
@@ -194,7 +216,23 @@ export function createRunner(
     const card = board.getTicket(ref);
     const project = board.getProject(card.project);
     const { pinned, targets } = candidates(card, project.code, project.repoPath);
-    return { project: project.code, pinned, targets, choose: pinned === null && targets.length > 1 };
+    const choose = pinned === null && targets.length > 1;
+    let cannotRun = refusal(card, project.code);
+    // The machine it would go to without asking, if there is exactly one; with none
+    // yet, รัน is how the owner gets to set the repo's path.
+    if (!cannotRun && (pinned !== null || targets.length === 1)) {
+      try {
+        const target = chooseMachine(card, project.code, project.repoPath, undefined);
+        if (target && !target.connected) cannotRun = offline(target.name);
+      } catch (err) {
+        if (!(err instanceof BoardError) || err.kind !== "conflict") throw err;
+        cannotRun = err.message;
+      }
+    }
+    if (!cannotRun && choose && !targets.some((t) => t.connected)) {
+      cannotRun = `ไม่มีเครื่องที่ต่ออยู่ — เปิด devboard runner ที่เครื่องที่มี repo ของระบบ ${project.code} ก่อน`;
+    }
+    return { project: project.code, pinned, targets, choose, cannotRun };
   }
 
   /** Which machine runs it: null = the server, else a เครื่อง. Pinned work stays; otherwise where the owner says, or the only machine there is. */
@@ -266,7 +304,8 @@ export function createRunner(
 
     const early = await endedWithin(proc, graceMs);
     if (early !== null && early !== 0) {
-      const { note } = finish(runId, runOutcome(proc.logPath, early));
+      const { note } = runOutcome(proc.logPath, early);
+      finish(runId, { failed: true, note });
       changed(card.ref);
       throw new BoardError("conflict", `เริ่มรัน ${card.ref} ไม่สำเร็จ: ${note}`);
     }
@@ -331,15 +370,21 @@ export function createRunner(
    * otherwise holds the request (it keeps the เครื่อง connected meanwhile) and
    * answers null after a while. `signal` = the runner went away.
    */
-  function nextJob(machine: Machine, signal: AbortSignal): Promise<RunnerJob | null> {
+  function nextJob(machine: Machine, signal: AbortSignal): Promise<{ job: RunnerJob | null; stop: string[] }> {
     waiters.get(machine.id)?.give(null); // one poll per machine: the newer one wins
+    const answer = (job: RunnerJob | null) => {
+      const stop = stopsFor(machine.id);
+      for (const id of stop) toldToStop.add(id);
+      return { job, stop };
+    };
     for (const entry of pending.values()) {
       if (entry.machine.id === machine.id && !entry.taken) {
         entry.taken = true;
-        return Promise.resolve(entry.job);
+        return Promise.resolve(answer(entry.job));
       }
     }
-    if (stopped || signal.aborted) return Promise.resolve(null);
+    // A stop this runner has not heard yet goes out at once; one it has heard rides along on every answer until the run ends.
+    if (stopped || signal.aborted || stopsFor(machine.id).some((id) => !toldToStop.has(id))) return Promise.resolve(answer(null));
     return new Promise((resolve) => {
       const beatMs = Math.max(20, Math.min(15_000, Math.floor(machines.offlineAfterMs / 3)));
       const beat = setInterval(() => machines.seen(machine.id, machine.runnerVersion), beatMs);
@@ -352,7 +397,7 @@ export function createRunner(
           signal.removeEventListener("abort", gone);
           if (waiters.get(machine.id) === waiter) waiters.delete(machine.id);
           if (alive && !stopped) machines.seen(machine.id, machine.runnerVersion);
-          resolve(job);
+          resolve(alive && !stopped ? answer(job) : { job, stop: [] });
         },
       };
       waiters.set(machine.id, waiter);
@@ -442,6 +487,7 @@ export function createRunner(
     record(run.id, run.ref, {
       failed: input.failed === true,
       note: typeof input.note === "string" ? clip(input.note, 1000) : "",
+      ...(typeof input.log === "string" ? { log: input.log.slice(-MAX_LOG_TAIL) } : {}),
     });
   }
 
@@ -472,7 +518,7 @@ export function createRunner(
    * was removed). Nobody waits for an answer: while shutting down it is left for
    * the next board process, and a failure to keep it is only logged.
    */
-  function settle(runId: number, ref: string, outcome: { failed: boolean; note: string }) {
+  function settle(runId: number, ref: string, outcome: Outcome) {
     if (stopped) return; // the database may be closed; the next board process picks it up
     try {
       record(runId, ref, outcome);
@@ -481,26 +527,94 @@ export function createRunner(
     }
   }
 
-  /** The run is over: keep how it ended, and tell the owner if the Ticket is not finished. Throws when it could not be kept. */
-  function record(runId: number, ref: string, outcome: { failed: boolean; note: string }) {
-    finish(runId, outcome);
+  /**
+   * The run is over: keep how it ended, and tell the owner if the Ticket is not
+   * finished. A run the owner stopped ends as stopped, whatever the process said.
+   * Said twice (the process ends after the owner stopped it): the first end stays.
+   * Throws when it could not be kept.
+   */
+  function record(runId: number, ref: string, outcome: Outcome) {
+    const row = db.query("SELECT stop_requested_at FROM ticket_runs WHERE id = ?").get(runId) as { stop_requested_at: string | null } | null;
+    const stopped = row?.stop_requested_at != null;
+    if (!finish(runId, stopped ? { ...outcome, failed: false, note: STOPPED_NOTE } : outcome)) return;
     const card = board.getTicket(ref);
     const unfinished = card.status === "in-progress" && !card.quotaStop;
     desk.recordActivity({
       project: card.project,
-      text: unfinished ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}` : `OpenCode จบการรัน ${ref}`,
+      text: stopped
+        ? `หยุดการรัน ${ref} ตามที่เจ้าของสั่ง`
+        : unfinished
+          ? `OpenCode หยุดทำ ${ref} กลางทาง: ${clip(card.run?.note || "ไม่ทราบเหตุผล")}`
+          : `OpenCode จบการรัน ${ref}`,
     });
-    changed(ref, unfinished ? `${ref} หยุดกลางทาง` : undefined);
+    changed(ref, unfinished && !stopped ? `${ref} หยุดกลางทาง` : undefined);
   }
 
-  function finish(runId: number, outcome: { failed: boolean; note: string }) {
-    db.query("UPDATE ticket_runs SET ended_at = ?, failed = ?, note = ? WHERE id = ?").run(
-      now().toISOString(),
-      outcome.failed ? 1 : 0,
-      outcome.note,
-      runId,
-    );
-    return outcome;
+  /** Keep how the run ended; false = it had ended already. */
+  function finish(runId: number, outcome: Outcome): boolean {
+    const { changes } = db
+      .query("UPDATE ticket_runs SET ended_at = ?, failed = ?, note = ?, log_tail = COALESCE(?, log_tail) WHERE id = ? AND ended_at IS NULL")
+      .run(now().toISOString(), outcome.failed ? 1 : 0, outcome.note, outcome.log ?? null, runId);
+    return changes > 0;
+  }
+
+  // --- the log of a run --------------------------------------------------------------
+
+  /**
+   * OpenCode's log of the Ticket's latest run, as lines to read. On the server
+   * it is the log file, live. Another เครื่อง keeps its log there and sends the
+   * end of it with its report that the run ended; until then `note` says so.
+   */
+  function runLog(ref: string): RunLog {
+    const card = board.getTicket(ref);
+    const row = latestRunRow(db, ticketId(card.ref));
+    if (!row || !card.run) throw new BoardError("not-found", `${card.ref} ยังไม่เคยรันจากบอร์ด — ยังไม่มี log`);
+    const { machine, state } = card.run;
+    let raw = "";
+    let note = "";
+    if (row.machine_id === null) raw = row.log_path ? logTail(row.log_path, MAX_LOG_TAIL) : "";
+    else if (row.log_tail !== null) raw = row.log_tail;
+    else if (row.ended_at === null) note = `log อยู่ที่เครื่อง ${machine} — บอร์ดได้ท้าย log เมื่อการรันจบ ระหว่างนี้เปิด session ที่เครื่องนั้นเพื่อดูสด`;
+    else note = `เครื่อง ${machine} ไม่ได้ส่ง log มากับรายงานว่าจบ — log อยู่ที่เครื่องนั้น`;
+    const lines = readableLog(raw);
+    if (!lines.length && !note) note = "ยังไม่มีอะไรใน log";
+    return { ref: card.ref, machine, state, startedAt: row.started_at, endedAt: row.ended_at, lines, note };
+  }
+
+  // --- the owner stops a run ---------------------------------------------------------
+
+  /**
+   * Stop the Ticket's run. On the server the board stops OpenCode itself and the
+   * run ends now. On another เครื่อง the board can only ask: its runner hears on
+   * its next poll (at once when it is waiting), stops OpenCode, and reports the
+   * end as usual — until then the run shows `stopRequestedAt`. Asking twice is fine.
+   */
+  function halt(ref: string): { ticket: Ticket } {
+    const card = board.getTicket(ref);
+    const live = liveRuns().find((r) => r.ref === card.ref);
+    if (!live) throw new BoardError("conflict", `${card.ref} ไม่ได้รันอยู่ — ไม่มีอะไรให้หยุด`);
+    if (live.stop_requested_at === null) {
+      db.query("UPDATE ticket_runs SET stop_requested_at = ? WHERE id = ?").run(now().toISOString(), live.id);
+    }
+    if (live.machine_id === null) {
+      if (live.pid !== null) stopProcess({ pid: live.pid, sessionId: live.session_id });
+      adopted.delete(live.id);
+      record(live.id, card.ref, { failed: false, note: STOPPED_NOTE });
+    } else if (live.stop_requested_at === null) {
+      const machine = machines.machineById(live.machine_id)?.machine;
+      desk.recordActivity({ project: card.project, text: `ส่งคำสั่งหยุด ${card.ref} ไปที่เครื่อง ${machine?.name ?? "?"}` });
+      // A runner waiting for work hears it now; otherwise on its next poll.
+      waiters.get(live.machine_id)?.give(null);
+      changed(card.ref);
+    }
+    return { ticket: board.getTicket(card.ref) };
+  }
+
+  /** Jobs of this machine's runs the owner asked to stop that have not ended: the runner stops them (again, harmlessly). */
+  function stopsFor(machineId: number): string[] {
+    return liveRuns()
+      .filter((r) => r.machine_id === machineId && r.stop_requested_at !== null && r.job_id !== null)
+      .map((r) => r.job_id!);
   }
 
   function changed(ref: string, toast?: string) {
@@ -517,7 +631,7 @@ export function createRunner(
     for (const entry of [...pending.values()]) callOff(entry, "บอร์ดกำลังปิด");
   }
 
-  return { start, where, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
+  return { start, where, halt, runLog, openRunsOn, nextJob, reportStarted, reportFailed, reportEnded, stop };
 }
 
 function text(value: unknown, field: string, max: number): string {

@@ -64,11 +64,11 @@ export function startServer(options: ServerOptions): RunningServer {
   const notes = createNotes(db, board, desk, options.now);
   const noteBridges = createNoteBridges(board, notes, inbox, desk);
   const attention = createAttention(board, inbox);
-  const tracker = createTracker(board, desk, inbox);
   const messages = createMessages(db, board, desk, inbox, options.now);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const machines = createMachines(db, board.changes, options.now, { offlineAfterMs: board.offlineAfterMs, sweepMs: options.machines?.sweepMs });
   const runner = createRunner(db, board, desk, machines, join(dirname(options.dbPath), "runs"), options.now, options.run);
+  const tracker = createTracker(board, desk, inbox, (ref) => runner.where(ref).cannotRun);
   const prSync = createPrSync(board, desk, inbox, tracker, machines, options.github);
   const events = createEventHub(board.changes);
   const remote = createRemoteMirror(db, inbox, board.changes, options.now, options.remote);

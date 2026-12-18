@@ -104,7 +104,8 @@ test("an Agent token is not a machine token", async () => {
 test("a runner speaking another protocol is refused and told to update, and does not count as connected", async () => {
   const { token } = await addMachine(board);
 
-  for (const protocol of [RUNNER_PROTOCOL + 1, null]) {
+  // An older runner (it would not hear a stop) and a newer one alike.
+  for (const protocol of [RUNNER_PROTOCOL - 1, RUNNER_PROTOCOL + 1, null]) {
     const res = await runnerFetch(board, "/api/runner/heartbeat", { token, protocol });
     expect(res.status).toBe(426);
     const { error } = await res.json();

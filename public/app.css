@@ -393,6 +393,7 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 .dw-keys { text-align: right; }
 .dw-keys kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--canvas); }
 .dw-log { max-height: 60vh; overflow: auto; }
+.dw-log-lines { margin: 0; padding: 12px 14px; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .tp-label { display: inline-flex; align-items: center; gap: 8px; }
 .code-input::part(input) { font-family: var(--wa-font-family-code); text-transform: uppercase; }
@@ -1090,3 +1091,4 @@ wa-radio-group.choice wa-radio {
 }
 wa-radio-group.choice wa-radio:hover { border-color: var(--ink-3); }
 wa-radio-group.choice wa-radio[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.queue-cannot-run { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

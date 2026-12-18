@@ -262,6 +262,11 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX messages_by_agent ON messages (agent_id, id);
    CREATE INDEX messages_by_ticket ON messages (ticket_ref, id)`,
+  // The owner stops a run (redesign 12): `stop_requested_at` is set when they ask; a run on
+  // another เครื่อง learns it on its runner's next poll. `log_tail`: the end of OpenCode's log
+  // that a เครื่อง sends with its report that the run ended (the board has no log of its own there).
+  `ALTER TABLE ticket_runs ADD COLUMN stop_requested_at TEXT;
+   ALTER TABLE ticket_runs ADD COLUMN log_tail TEXT`,
 ];
 
 export function openDatabase(path: string): Database {

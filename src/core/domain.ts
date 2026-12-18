@@ -144,6 +144,22 @@ export type TicketRun = {
   command: string;
   /** Where it ran: the name of a เครื่อง, or "server" for the board's own machine. */
   machine: string;
+  /**
+   * When the owner asked to stop it, or null. While the run has not ended (a เครื่อง
+   * stops it once its runner hears), it is on its way to stopping.
+   */
+  stopRequestedAt: string | null;
+};
+
+/** `GET /api/tickets/:ref/run/log`: OpenCode's log of the latest run as lines; `note` says why there are none. */
+export type RunLog = {
+  ref: string;
+  machine: string;
+  state: TicketRun["state"];
+  startedAt: string;
+  endedAt: string | null;
+  lines: string[];
+  note: string;
 };
 
 export type TicketEvent = {
@@ -245,9 +261,13 @@ export type ReviewNext = (typeof REVIEW_NEXT)[number];
 export type QueueView = {
   /** in-progress Tickets, oldest first. */
   running: Ticket[];
-  /** queued Tickets in queue order; blocked ones last, with the refs they still wait on. */
-  queued: (Ticket & { waitingOn: string[] })[];
-  review: (Ticket & { next: ReviewNext })[];
+  /**
+   * queued Tickets in queue order; blocked ones last, with the refs they still wait on
+   * and why รัน would be refused now (`RunPlacement.cannotRun`; null = it may run).
+   */
+  queued: (Ticket & { waitingOn: string[]; cannotRun: string | null })[];
+  /** in-review Tickets and what the next round does; `cannotRun` as above, for a PR to fix. */
+  review: (Ticket & { next: ReviewNext; cannotRun: string | null })[];
   /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */
   quotaStopped: Ticket[];
 };
