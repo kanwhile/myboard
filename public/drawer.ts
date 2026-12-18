@@ -11,6 +11,7 @@ import {
 import type { ActivityEntry, AgentKind } from "../src/core/agent-domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import { SERVER_MACHINE, type RunPlacement } from "../src/core/machine-domain.ts";
+import type { AgentMessage } from "../src/core/messages.ts";
 import type { InboxRequest } from "../src/core/request-domain.ts";
 import { renderActivityEntry } from "./agents.ts";
 import {
@@ -777,7 +778,7 @@ function footer(t: Ticket): string {
   const message = talk
     ? `<form class="dw-message" data-dw-message>
         <wa-input name="text" size="s" class="sr-label" label="ฝากถึง Agent" placeholder="ฝากถึง ${esc(t.by || "Agent")}…" autocomplete="off"
-          hint="ห้ามใส่ค่าลับ (key, รหัสผ่าน, OTP) — ข้อความไปอยู่ในความเคลื่อนไหวของระบบ ที่ Agent อ่านตอนเริ่มงาน"></wa-input>
+          hint="ห้ามใส่ค่าลับ (key, รหัสผ่าน, OTP) — บอร์ดปลุก Agent ที่ทำ Ticket นี้ให้อ่าน และบันทึกในความเคลื่อนไหวของระบบ"></wa-input>
         <wa-button size="s" appearance="outlined" type="submit">ฝาก</wa-button>
       </form>`
     : "";
@@ -912,15 +913,15 @@ async function unplugMachine(name: string) {
   refreshDrawer();
 }
 
-/** A note to the Agent: a line in the ระบบ's activity, which the Agent reads (get_project). */
+/** A message to the Agent on this Ticket: the board wakes it, and it reads the message with get_messages. */
 async function sendMessage(t: Ticket, form: HTMLFormElement) {
   const input = form.querySelector("wa-input") as unknown as { value: string };
   const text = input.value.trim();
   if (!text) return;
   try {
-    await api("/api/activity", { method: "POST", body: { project: t.project, text: `ฝากถึง ${t.by || "Agent"} เรื่อง ${t.ref}: ${text}` } });
+    const { message } = await api<{ message: AgentMessage }>(`/api/tickets/${encodeURIComponent(t.ref)}/messages`, { body: { text } });
     input.value = "";
-    toast(`ฝากถึง ${t.by || "Agent"} แล้ว`, "success");
+    toast(message.agent ? `ฝากถึง ${message.agent.name} แล้ว` : "ฝากไว้ที่ Ticket แล้ว — Agent ที่หยิบงานนี้จะได้อ่าน", "success");
   } catch (err) {
     toast(errorText(err), "danger");
   }

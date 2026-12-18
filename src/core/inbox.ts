@@ -4,6 +4,7 @@ import type { AgentDesk } from "./agents.ts";
 import type { Agent, AgentKind } from "./agent-domain.ts";
 import { optionalText, requireText } from "./domain.ts";
 import {
+  approvedAnswer,
   REQUEST_STATUSES,
   REQUEST_TYPE_LABELS,
   REQUEST_TYPES,
@@ -89,7 +90,7 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
       params.push(filter.project.trim().toUpperCase());
     }
     const sql = `${SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""}
-      ORDER BY r.status = 'done', CASE WHEN r.status = 'open' THEN -r.blocking ELSE 0 END,
+      ORDER BY r.status <> 'open', CASE WHEN r.status = 'open' THEN -r.blocking ELSE 0 END,
                CASE WHEN r.status = 'open' THEN r.id ELSE -r.id END`;
     return (db.query(sql).all(...params) as RequestRow[]).map(toRequest);
   }
@@ -147,11 +148,11 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
         break;
       }
       case "approve": {
-        rejectUnknownKeys(body, ["changes"], "คำตอบ");
-        answer =
-          body.changes === undefined || body.changes === ""
-            ? REQUEST_TYPE_LABELS.approve.done
-            : `ขอแก้: ${requireText(body.changes, "changes", MAX_TEXT)}`;
+        rejectUnknownKeys(body, ["changes", "comment"], "คำตอบ");
+        const changes = body.changes === undefined || body.changes === "" ? null : requireText(body.changes, "changes", MAX_TEXT);
+        const comment = body.comment === undefined || body.comment === "" ? null : requireText(body.comment, "comment", MAX_TEXT);
+        if (changes && comment) throw new BoardError("invalid", "อนุมัติพร้อมความเห็น (comment) หรือขอแก้ (changes) อย่างใดอย่างหนึ่ง");
+        answer = changes ? `ขอแก้: ${changes}` : approvedAnswer(comment);
         break;
       }
       default:
@@ -179,6 +180,29 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     return { request: updated, agent: null };
   }
 
+  /**
+   * The owner calls a todo off. The Agent finds `cancelled` and the reason in
+   * `get_request`, and goes back to work if nothing else blocks it. Board Core
+   * rules that react to a done todo (PR review, write-back decisions) ignore it.
+   */
+  function cancel(id: unknown, body: Record<string, unknown>): Resolution {
+    const request = requireOpen(id);
+    rejectUnknownKeys(body, ["reason"], "การยกเลิก todo");
+    const reason = body.reason === undefined || body.reason === "" ? null : requireText(body.reason, "reason", MAX_TEXT);
+    return close(request, reason ? `ยกเลิก: ${reason}` : "ยกเลิก", "cancelled");
+  }
+
+  /** The owner deletes a todo they jotted down themselves. An Agent's todo is cancelled instead, so the Agent can tell. */
+  function remove(id: unknown): number {
+    const request = get(id);
+    if (request.agent) {
+      throw new BoardError("conflict", `todo ${request.id} เป็นของ ${request.agent.name} — ลบไม่ได้ ใช้ยกเลิกแทน เพื่อให้ Agent รู้`);
+    }
+    db.query("DELETE FROM requests WHERE id = ?").run(request.id);
+    board.changes.publish({ type: "todo.deleted", project: request.project, data: { id: request.id } });
+    return request.id;
+  }
+
   function requireOpen(id: unknown): InboxRequest {
     const request = get(id);
     if (request.status !== "open") throw new BoardError("conflict", `todo ${request.id} ปิดไปแล้ว`);
@@ -190,8 +214,9 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
   }
 
   /** Close with the answer, log it, and hand the Agent back its work if nothing else blocks it. */
-  function close(request: InboxRequest, answer: string): Resolution {
-    db.query("UPDATE requests SET status = 'done', answer = ?, resolved_at = ? WHERE id = ?").run(
+  function close(request: InboxRequest, answer: string, status: "done" | "cancelled" = "done"): Resolution {
+    db.query("UPDATE requests SET status = ?, answer = ?, resolved_at = ? WHERE id = ?").run(
+      status,
       answer,
       now().toISOString(),
       request.id,
@@ -199,8 +224,12 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     if (request.project) board.updateProject(request.project, {});
     desk.recordActivity({ actor: "me", project: request.project, text: `${request.title} → ${answer}` });
     const closed = get(request.id);
-    board.changes.publish({ type: "todo.resolved", project: closed.project, data: closed });
-    for (const listener of resolvedListeners) listener(closed);
+    if (status === "cancelled") {
+      board.changes.publish({ type: "todo.cancelled", project: closed.project, data: closed });
+    } else {
+      board.changes.publish({ type: "todo.resolved", project: closed.project, data: closed });
+      for (const listener of resolvedListeners) listener(closed);
+    }
 
     let agent: Agent | null = null;
     if (request.blocking && request.agent) {
@@ -362,6 +391,8 @@ export function createInbox(db: Database, board: Board, desk: AgentDesk, now: ()
     requestFromAgent,
     addOwnTodo,
     resolve,
+    cancel,
+    remove,
     checkItem,
     fileForAgent,
     openForTicket,

@@ -983,6 +983,10 @@ kbd {
 .mini-drafts { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .sheet-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sheet-actions .keep-note { margin-left: auto; }
+.sheet-actions .sheet-aside { margin-left: auto; }
+.pile-message { display: flex; align-items: flex-start; gap: 8px; }
+.pile-message wa-input { flex: 1; }
+.pile-message wa-button { margin-top: 18px; }
 .sheet-closed-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .pile-empty { text-align: center; padding: 0 40px 56px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .pile-empty .edge { align-self: stretch; margin: 0 -40px 48px; }

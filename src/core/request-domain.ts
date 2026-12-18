@@ -15,7 +15,8 @@ import type { AgentKind } from "./agent-domain.ts";
 export const REQUEST_TYPES = ["secret", "login", "decision", "approve", "manual"] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
 
-export const REQUEST_STATUSES = ["open", "done"] as const;
+/** `cancelled`: the owner called it off; the Agent reads the reason in `answer`. */
+export const REQUEST_STATUSES = ["open", "done", "cancelled"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 /** Where the owner goes to do the thing. Never holds a secret value. */
@@ -68,3 +69,16 @@ export const REQUEST_TYPE_LABELS: Record<RequestType, { label: string; icon: str
   approve: { label: "อนุมัติ", icon: "circle-check", done: "อนุมัติแล้ว" },
   manual: { label: "ทำแทน", icon: "toolbox", done: "ทำครบแล้ว" },
 };
+
+/** Joins the owner's comment to "อนุมัติแล้ว" in an approve answer. */
+const COMMENT = " — ความเห็น: ";
+
+export function approvedAnswer(comment: string | null): string {
+  return comment ? `${REQUEST_TYPE_LABELS.approve.done}${COMMENT}${comment}` : REQUEST_TYPE_LABELS.approve.done;
+}
+
+/** The owner approved (with or without a comment), as opposed to asking for changes. */
+export function isApproval(answer: string | null): boolean {
+  const done = REQUEST_TYPE_LABELS.approve.done;
+  return answer === done || !!answer?.startsWith(done + COMMENT);
+}

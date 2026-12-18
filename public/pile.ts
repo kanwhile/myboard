@@ -6,7 +6,8 @@ import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src
 import { inboxError, inboxRequests, inboxSummary, onInboxRefreshed, resyncInbox } from "./inbox.ts";
 import { onPlansRefreshed, pendingPlans, resyncPlans, roundLabel } from "./plans.ts";
 import { liftButton } from "./notes.ts";
-import { avatar, hl, pageHead, pill, toast } from "./kit.ts";
+import type { AgentMessage } from "../src/core/messages.ts";
+import { ask, avatar, hl, pageHead, pill, toast } from "./kit.ts";
 import { ago, api, errorText, esc, snippet } from "./format.ts";
 import { decisionReply } from "./decision.ts";
 
@@ -323,7 +324,8 @@ function answer(s: Sheet): string {
         ${w.line ? snippet(w.line) : w.variable ? `<div class="dest mono">${esc(w.variable)}</div>` : ""}
         ${w.url ? linkButton(w.url, "เปิดปลายทาง") : ""}
         ${w.place ? `<div class="muted">ที่ ${esc(w.place)}</div>` : ""}
-        <wa-checkbox data-pile-field="done" ${d.done ? "checked" : ""}>ใส่ค่าที่ปลายทางแล้ว</wa-checkbox>`;
+        <wa-checkbox data-pile-field="done" ${d.done ? "checked" : ""}>ใส่ค่าที่ปลายทางแล้ว</wa-checkbox>
+        ${r!.agent ? messageField(d, r!.agent.name) : ""}`;
     case "decision": {
       const choice = String(d.choice ?? "");
       const opts = r!.options
@@ -348,7 +350,7 @@ function answer(s: Sheet): string {
         <div class="answer-label">ตรวจก่อนอนุมัติ</div>
         ${w.url ? linkButton(w.url, /\/pull\//.test(w.url) ? "เปิด PR ใน GitHub" : "เปิดดู") : ""}
         ${w.place ? `<div class="muted">ที่ ${esc(w.place)}</div>` : ""}
-        ${textArea(d, "comment", "ขอแก้อะไร (ใช้กับปุ่มขอแก้)", "เช่น เพิ่ม test กรณีส่วนลดซ้อน")}`;
+        ${textArea(d, "comment", `ความเห็นถึง ${s.from?.name ?? "Agent"} (ไม่บังคับ — กดขอแก้ต้องใส่)`, "เช่น เพิ่ม test กรณีส่วนลดซ้อน")}`;
     case "plan": {
       const p = s.plan!;
       const list = p.tickets.filter((t) => t.status === "draft");
@@ -370,6 +372,24 @@ function answer(s: Sheet): string {
             : ""
         }`;
   }
+}
+
+/** "ฝากถึง Agent" on a todo: sent at once with its own button and wakes the Agent; the todo stays open. */
+function messageField(d: Draft, agent: string): string {
+  return `
+    <div class="pile-message">
+      <wa-input size="s" data-pile-field="message" label="ฝากถึง ${esc(agent)} (ไม่บังคับ)" hint="${NO_SECRET} — กดฝากแล้วบอร์ดปลุก ${esc(agent)} ให้อ่าน todo ยังเปิดอยู่" maxlength="2000" value="${val(d, "message")}"></wa-input>
+      <wa-button size="s" appearance="outlined" data-pile-message>ฝาก</wa-button>
+    </div>`;
+}
+
+/** ยกเลิก (an Agent's secret todo) or ลบ (the owner's own manual todo), at the far end of the actions. */
+function closeButton(s: Sheet, closed: boolean): string {
+  const r = s.request;
+  const off = closed ? "disabled" : "";
+  if (s.kind === "secret" && r?.agent) return `<wa-button size="s" appearance="plain" class="sheet-aside" data-pile-cancel ${off}>ยกเลิก todo</wa-button>`;
+  if (s.kind === "manual" && r && !r.agent) return `<wa-button size="s" appearance="plain" class="sheet-aside" data-pile-delete ${off}>ลบ</wa-button>`;
+  return "";
 }
 
 function actions(s: Sheet, closed: boolean): string {
@@ -394,7 +414,7 @@ function actions(s: Sheet, closed: boolean): string {
       <wa-button variant="brand" data-pile-send="primary" ${off}><wa-icon slot="start" name="${s.kind === "plan" ? "check" : "paper-plane"}"></wa-icon>${esc(primary[s.kind])}</wa-button>
       ${secondary[s.kind] ? `<wa-button appearance="outlined" data-pile-send="secondary" ${closed ? "disabled" : ""}>${esc(secondary[s.kind]!)}</wa-button>` : ""}
       <wa-button appearance="plain" data-pile-skip>ข้ามไปก่อน</wa-button>
-      ${keep}
+      ${keep}${closeButton(s, closed)}
     </div>`;
 }
 
@@ -565,6 +585,10 @@ async function sendTodo(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
     noteReason = reply.noteReason;
     note = reply.label;
   }
+  if (r.type === "approve" && which === "primary") {
+    const comment = String(d.comment ?? "").trim();
+    if (comment) body = { comment };
+  }
   if (r.type === "approve" && which === "secondary") {
     const changes = String(d.comment ?? "").trim();
     if (!changes) throw new Error("พิมพ์ว่าต้องแก้อะไรก่อน แล้วกดขอแก้");
@@ -675,6 +699,60 @@ async function check(el: HTMLElement & { checked?: boolean }) {
   }
 }
 
+/** ฝาก on the front sheet: a message to the todo's Agent. */
+async function sendMessage(button: HTMLElement & { loading?: boolean }) {
+  const s = pile.shown;
+  const r = s?.request;
+  if (!s || !r || pile.busy) return;
+  const d = draftOf(s.key);
+  const text = String(d.message ?? "").trim();
+  if (!text) return setError(s.key, "พิมพ์ข้อความก่อน แล้วกดฝาก");
+  button.loading = true;
+  setError(s.key, "");
+  try {
+    const { message } = await api<{ message: AgentMessage }>(`/api/requests/${r.id}/messages`, { body: { text } });
+    d.message = "";
+    const input = frontEl()?.querySelector<HTMLElement & { value: string }>('[data-pile-field="message"]');
+    if (input) input.value = "";
+    toast(`ฝากถึง ${message.agent?.name ?? "Agent"} แล้ว`, "success");
+  } catch (err) {
+    setError(s.key, errorText(err));
+  }
+  button.loading = false;
+}
+
+/** ยกเลิก todo / ลบ: ask first, then the sheet leaves the pile like a sent one. */
+async function closeFront(how: "cancel" | "delete") {
+  const s = pile.shown;
+  const r = s?.request;
+  if (!s || !r || pile.busy) return;
+  const agent = r.agent?.name ?? "Agent";
+  const ok =
+    how === "cancel"
+      ? await ask(`ยกเลิก todo "${r.title}"? บอร์ดจะบอก ${agent} ว่าไม่ต้องรอเรื่องนี้แล้ว`, { confirmLabel: "ยกเลิก todo", danger: true })
+      : await ask(`ลบ todo "${r.title}"?`, { confirmLabel: "ลบ", danger: true });
+  if (ok === null || pile.shown?.key !== s.key) return;
+  pile.busy = true;
+  setError(s.key, "");
+  try {
+    if (how === "cancel") await api(`/api/requests/${r.id}/cancel`, { body: {} });
+    else await api(`/api/requests/${r.id}`, { method: "DELETE" });
+  } catch (err) {
+    pile.busy = false;
+    return setError(s.key, errorText(err));
+  }
+  const next = after(s.key);
+  pile.gone.add(s.key);
+  pile.drafts.delete(s.key);
+  pile.errors.delete(s.key);
+  toast(how === "cancel" ? `ยกเลิกแล้ว · ${agent} ทำต่อโดยไม่รอเรื่องนี้` : `ลบแล้ว: ${r.title}`, "success");
+  leave("sent", () => {
+    pile.busy = false;
+    show(next);
+    resyncInbox();
+  });
+}
+
 /** A todo or plan the front sheet shows was closed elsewhere: say so now, even while the owner types. */
 function markClosedFront() {
   const el = frontEl();
@@ -690,10 +768,13 @@ function markClosedFront() {
 
 function onClick(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement & { disabled?: boolean }>(
-    "[data-pile-send],[data-pile-skip],[data-pile-jump],[data-pile-next]",
+    "[data-pile-send],[data-pile-skip],[data-pile-jump],[data-pile-next],[data-pile-message],[data-pile-cancel],[data-pile-delete]",
   );
   if (!el || el.disabled || !onInbox()) return;
   const d = el.dataset;
+  if (d.pileMessage !== undefined) return void sendMessage(el);
+  if (d.pileCancel !== undefined) return void closeFront("cancel");
+  if (d.pileDelete !== undefined) return void closeFront("delete");
   if (d.pileSend) return void send(d.pileSend === "secondary" ? "secondary" : "primary");
   if (d.pileSkip !== undefined) return skip();
   if (d.pileNext !== undefined) return goNext();

@@ -96,6 +96,21 @@ describe("pushing on todo changes", () => {
     expect((await latestPut(4)).todos.map((t: any) => t.title)).toEqual(["โทรหาฝ่ายคลัง", "ส่งเอกสาร"]);
   });
 
+  test("a cancelled todo and a deleted todo leave the next push (the mirror stays read-only)", async () => {
+    const { token } = await setup();
+    const created = await callTool(board, token, "request_from_me", secretRequest);
+    const own = (await (await board.post("/api/requests", { title: "โทรหาฝ่ายคลัง" })).json()).request;
+    await enable();
+    expect((await latestPut(1)).todos).toHaveLength(2);
+
+    await board.post(`/api/requests/${created.structuredContent.request.id}/cancel`, {});
+    expect((await latestPut(2)).todos.map((t: any) => t.title)).toEqual(["โทรหาฝ่ายคลัง"]);
+
+    await board.delete(`/api/requests/${own.id}`);
+    expect((await latestPut(3)).todos).toEqual([]);
+    expect(mirror.received.every((r) => r.method === "PUT")).toBe(true);
+  });
+
   test("a snapshot carries only whitelisted fields", async () => {
     const { token } = await setup();
     await callTool(board, token, "request_from_me", secretRequest);

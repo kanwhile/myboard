@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { createAgentDesk } from "./core/agents.ts";
 import { createBoard } from "./core/board.ts";
 import { createInbox } from "./core/inbox.ts";
+import { createMessages } from "./core/messages.ts";
 import { createMachines, type MachineOptions } from "./core/machines.ts";
 import { createNotes } from "./core/notes.ts";
 import { createNoteBridges } from "./core/note-bridges.ts";
@@ -64,6 +65,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const noteBridges = createNoteBridges(board, notes, inbox, desk);
   const attention = createAttention(board, inbox);
   const tracker = createTracker(board, desk, inbox);
+  const messages = createMessages(db, board, desk, inbox, options.now);
   const waker = createWaker(desk, inbox, board.changes, { timeoutMs: options.wakeTimeoutMs });
   const machines = createMachines(db, board.changes, options.now, { offlineAfterMs: board.offlineAfterMs, sweepMs: options.machines?.sweepMs });
   const runner = createRunner(db, board, desk, machines, join(dirname(options.dbPath), "runs"), options.now, options.run);
@@ -83,11 +85,11 @@ export function startServer(options: ServerOptions): RunningServer {
         ...restRoutes(board),
         ...attachmentRoutes(board),
         ...agentRoutes(desk),
-        ...inboxRoutes(inbox, attention, prSync),
+        ...inboxRoutes(inbox, attention, prSync, messages),
         ...planRoutes(plans),
         ...noteRoutes(notes),
         ...noteBridgeRoutes(noteBridges),
-        ...mcpRoutes({ board, desk, inbox, tracker, plans, notes }),
+        ...mcpRoutes({ board, desk, inbox, messages, tracker, plans, notes }),
         ...trackerRoutes(tracker, runner),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
