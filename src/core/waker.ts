@@ -2,6 +2,7 @@ import type { AgentDesk } from "./agents.ts";
 import type { ChangeFeed } from "./changes.ts";
 import type { ActivityEntry, Agent } from "./agent-domain.ts";
 import type { Inbox } from "./inbox.ts";
+import type { AgentMessage } from "./messages.ts";
 import type { Note } from "./note-domain.ts";
 import type { Plan } from "./plan-domain.ts";
 import type { InboxRequest } from "./request-domain.ts";
@@ -9,8 +10,8 @@ import type { InboxRequest } from "./request-domain.ts";
 /**
  * Board Core — waking an Agent (ticket 09).
  *
- * When the owner closes an Agent's last open blocking todo, sends a plan back, or sends an
- * idea note to plan, the board runs
+ * When the owner closes or cancels an Agent's last open blocking todo, sends a plan back,
+ * sends an idea note to plan, or leaves the Agent a message, the board runs
  * the Agent's dispatch command (an argv prefix such as
  * `openbot-cli run <agent>`) with `<message> --id <key>` appended. Agents with
  * no dispatch are left alone; they check with `get_request` / `get_plan`.
@@ -43,6 +44,17 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
   });
 
   changes.subscribe((change) => {
+    if (change.type === "todo.cancelled") {
+      const request = change.data as InboxRequest;
+      if (!request.blocking || !request.agent || inbox.isBlocked(request.agent.id)) return;
+      wake(request.agent.id, request.project, cancelMessage(request), `todo-${request.id}-cancelled`);
+      return;
+    }
+    if (change.type === "message.sent") {
+      const message = change.data as AgentMessage;
+      if (message.agent) wake(message.agent.id, message.project, ownerMessage(message), `message-${message.id}`);
+      return;
+    }
     if (change.type === "note.planning") {
       // The owner sent an idea note to the planner (second brain ticket 04).
       const { note, agent, activity } = change.data as { note: Note; agent: Agent; activity: ActivityEntry };
@@ -62,6 +74,26 @@ export function createWaker(desk: AgentDesk, inbox: Inbox, changes: ChangeFeed, 
       (where ? ` (${where})` : "") +
       ` — เช็กด้วย get_request(${r.id}) แล้วทำงานต่อ`
     );
+  }
+
+  function cancelMessage(r: InboxRequest): string {
+    return (
+      `เจ้าของยกเลิก todo #${r.id} "${r.title}" → ${r.answer ?? "ยกเลิก"}${placeOf(r.project, r.ticket)}` +
+      ` — ไม่ต้องรอเรื่องนี้แล้ว เช็กด้วย get_request(${r.id}) แล้วทำงานต่อโดยไม่ใช้สิ่งที่ขอไว้`
+    );
+  }
+
+  function ownerMessage(m: AgentMessage): string {
+    const about = m.request ? `todo #${m.request}` : `Ticket ${m.ticket}`;
+    return (
+      `เจ้าของฝากข้อความถึงคุณเรื่อง ${about}${m.project ? ` (ระบบ ${m.project})` : ""}: ${m.text}` +
+      ` — อ่านด้วย get_messages${m.ticket ? `(ticket: ${m.ticket})` : ""}`
+    );
+  }
+
+  function placeOf(project: string | null, ticket: string | null): string {
+    const where = [project && `ระบบ ${project}`, ticket && `Ticket ${ticket}`].filter(Boolean).join(" · ");
+    return where ? ` (${where})` : "";
   }
 
   function planMessage(p: Plan): string {

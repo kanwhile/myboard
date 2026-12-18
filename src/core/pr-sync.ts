@@ -46,7 +46,8 @@ export function createPrSync(
   /** Close a todo as `inbox.resolve` does, after checking a PR approval against GitHub. */
   async function resolve(id: unknown, body: Record<string, unknown>): Promise<Resolution> {
     const request = inbox.get(id);
-    const approves = request.status === "open" && request.source === REVIEW_PR && Object.keys(body).length === 0;
+    const approves =
+      request.status === "open" && request.source === REVIEW_PR && (body.changes === undefined || body.changes === "");
     const card = approves && request.ticket ? board.getTicket(request.ticket) : null;
     if (card?.status === "in-review" && card.pr && slugOfPr(card.pr)) {
       const state = await lookup(card.pr.url);

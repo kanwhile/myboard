@@ -244,6 +244,18 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      PRIMARY KEY (machine_id, project_id)
    )`,
+  // ข้อความถึง Agent (redesign 14): the owner's note on a todo or a Ticket; agent_id NULL = nobody to wake yet.
+  `CREATE TABLE messages (
+     id           INTEGER PRIMARY KEY,
+     agent_id     TEXT REFERENCES agents(id),
+     project_code TEXT,
+     ticket_ref   TEXT,
+     request_id   INTEGER,
+     text         TEXT NOT NULL,
+     created_at   TEXT NOT NULL
+   );
+   CREATE INDEX messages_by_agent ON messages (agent_id, id);
+   CREATE INDEX messages_by_ticket ON messages (ticket_ref, id)`,
 ];
 
 export function openDatabase(path: string): Database {
