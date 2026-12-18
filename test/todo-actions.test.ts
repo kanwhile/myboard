@@ -290,6 +290,55 @@ describe("a message to the Agent", () => {
     expect(forTicket.structuredContent.messages.map((m: any) => m.text)).toEqual(["เริ่มจาก webhook ก่อน"]);
   });
 
+  test("on a Ticket: goes to the Agent that took the Ticket, not another Agent of the same name", async () => {
+    await setup(); // an "OpenBot" connected first, never on PAY-GW-1
+    const second = await (await board.post("/api/agents", { name: "OpenBot", kind: "openbot", dispatch: [join(fakeDir, "openbot-cli"), "run", "second"] })).json();
+    await callTool(board, second.token, "set_card_status", { ref: "PAY-GW-1", status: "in-progress" }); // by = OpenBot
+
+    const res = await board.post("/api/tickets/PAY-GW-1/messages", { text: "ใช้ sandbox ของ SCB" });
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.message.agent.id).toBe(second.agent.id);
+    expect(body.notice).toBeNull();
+    const [argv] = await until(() => (calls().length ? calls() : undefined), "wake call");
+    expect(argv!.slice(0, 2)).toEqual(["run", "second"]);
+    await Bun.sleep(150);
+    expect(calls()).toHaveLength(1);
+  });
+
+  test("on a Ticket whose ผู้ทำ only names an Agent: nobody is woken, and the owner is told so", async () => {
+    await setup();
+    await board.patch("/api/tickets/PAY-GW-1", { status: "in-progress", by: "OpenBot" }); // free text, no Agent took it
+
+    const res = await board.post("/api/tickets/PAY-GW-1/messages", { text: "เริ่มจาก webhook ก่อน" });
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.message.agent).toBeNull();
+    expect(body.notice).toContain("ไม่ได้ปลุก");
+    await Bun.sleep(150);
+    expect(calls()).toEqual([]);
+  });
+
+  test("a revoked Agent is never woken: not through its Ticket, not through its todo", async () => {
+    const { id: agentId, token } = await setup();
+    const id = await fileTodo(token);
+    await callTool(board, token, "set_card_status", { ref: "PAY-GW-1", status: "in-progress" });
+    expect((await board.delete(`/api/agents/${agentId}`)).status).toBeLessThan(300);
+
+    const onTicket = await board.post("/api/tickets/PAY-GW-1/messages", { text: "ยังอยู่ไหม" });
+    const onTodo = await board.post(`/api/requests/${id}/messages`, { text: "ยังอยู่ไหม" });
+
+    expect(onTicket.status).toBe(201);
+    const body = await onTicket.json();
+    expect(body.message.agent).toBeNull();
+    expect(body.notice).toContain("ถูกถอด");
+    expect(onTodo.status).toBe(409);
+    await Bun.sleep(150);
+    expect(calls()).toEqual([]);
+  });
+
   test("refused: empty text, extra fields, the owner's own todo, unknown todo or Ticket", async () => {
     const { token } = await setup({ wakes: false });
     const id = await fileTodo(token);
@@ -319,7 +368,7 @@ describe("the page", () => {
     board = await startTestBoard();
     const { bundle } = await pageBundle(board);
 
-    const words = ["/cancel", "/messages", "data-pile-cancel", "data-pile-delete", "data-pile-message", "ยกเลิก todo", "ความเห็นถึง"];
+    const words = ["/cancel", "/messages", "data-pile-cancel", "data-pile-delete", "data-pile-message", "ยกเลิก todo", "ความเห็นถึง", "dw-message-notice"];
     expect(words.filter((w) => !bundle.includes(w))).toEqual([]);
   });
 });

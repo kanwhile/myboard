@@ -777,7 +777,7 @@ function footer(t: Ticket): string {
   const talk = t.status === "in-progress" || t.status === "unclear" || stuck(t);
   const message = talk
     ? `<form class="dw-message" data-dw-message>
-        <wa-input name="text" size="s" class="sr-label" label="ฝากถึง Agent" placeholder="ฝากถึง ${esc(t.by || "Agent")}…" autocomplete="off"
+        <wa-input name="text" size="s" class="sr-label" label="ฝากถึง Agent" placeholder="ฝากถึง Agent ที่ทำ Ticket นี้…" autocomplete="off"
           hint="ห้ามใส่ค่าลับ (key, รหัสผ่าน, OTP) — บอร์ดปลุก Agent ที่ทำ Ticket นี้ให้อ่าน และบันทึกในความเคลื่อนไหวของระบบ"></wa-input>
         <wa-button size="s" appearance="outlined" type="submit">ฝาก</wa-button>
       </form>`
@@ -950,9 +950,20 @@ async function sendMessage(t: Ticket, form: HTMLFormElement) {
   const text = input.value.trim();
   if (!text) return;
   try {
-    const { message } = await api<{ message: AgentMessage }>(`/api/tickets/${encodeURIComponent(t.ref)}/messages`, { body: { text } });
+    const { message, notice } = await api<{ message: AgentMessage; notice: string | null }>(
+      `/api/tickets/${encodeURIComponent(t.ref)}/messages`,
+      { body: { text } },
+    );
     input.value = "";
-    toast(message.agent ? `ฝากถึง ${message.agent.name} แล้ว` : "ฝากไว้ที่ Ticket แล้ว — Agent ที่หยิบงานนี้จะได้อ่าน", "success");
+    // Whether anyone was woken is the board's word, and it stays in the drawer, not only in a toast.
+    form.querySelector(".dw-message-notice")?.remove();
+    if (notice) {
+      form.insertAdjacentHTML(
+        "beforeend",
+        `<wa-callout class="dw-message-notice" variant="warning" size="small"><span class="small">ฝากไว้แล้ว · ${esc(notice)}</span></wa-callout>`,
+      );
+    }
+    toast(message.agent ? `ฝากถึง ${message.agent.name} แล้ว` : "ฝากไว้ที่ Ticket แล้ว", notice ? "warning" : "success");
   } catch (err) {
     toast(errorText(err), "danger");
   }

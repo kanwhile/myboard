@@ -45,7 +45,7 @@ export function inboxRoutes(inbox: Inbox, attention: Attention, prSync: PrSync, 
     },
     "/api/tickets/:ref/messages": {
       POST: (req: RefRequest) =>
-        handle(async () => Response.json({ message: messages.toTicket(req.params.ref, await readJson(req)) }, { status: 201 })),
+        handle(async () => Response.json(messages.toTicket(req.params.ref, await readJson(req)), { status: 201 })),
     },
     "/api/requests/:id/resolve": {
       POST: (req: IdRequest) =>

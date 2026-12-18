@@ -267,6 +267,9 @@ const MIGRATIONS: string[] = [
   // that a เครื่อง sends with its report that the run ended (the board has no log of its own there).
   `ALTER TABLE ticket_runs ADD COLUMN stop_requested_at TEXT;
    ALTER TABLE ticket_runs ADD COLUMN log_tail TEXT`,
+  // The Agent that holds a Ticket: the last one that wrote on it through the tracker. A message
+  // on the Ticket goes to it — not to whoever shares the name in the free-text ผู้ทำ (\`assignee\`).
+  `ALTER TABLE tickets ADD COLUMN agent_id TEXT`,
 ];
 
 export function openDatabase(path: string): Database {

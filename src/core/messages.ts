@@ -12,8 +12,8 @@ import { rejectUnknownKeys, type Inbox } from "./inbox.ts";
  * wake-up. The Agent reads it with the MCP tool `get_messages`.
  *
  * A todo's message goes to the Agent that filed the todo. A Ticket's goes to
- * the Agent named in the Ticket's ผู้ทำ (`by`); with nobody there it waits on
- * the Ticket for whoever picks it up.
+ * the Agent that holds the Ticket (`board.ticketAgent`); with no such Agent it
+ * waits on the Ticket for whoever picks it up. A revoked Agent is never woken.
  */
 
 export type AgentMessage = {
@@ -61,12 +61,30 @@ export function createMessages(db: Database, board: Board, desk: AgentDesk, inbo
     return send({ agent, project: request.project, ticket: request.ticket, request: request.id, text, about: `todo #${request.id}` });
   }
 
-  /** `POST /api/tickets/:ref/messages`: to the Agent working on the Ticket, if any. */
-  function toTicket(ref: unknown, body: Record<string, unknown>): AgentMessage {
+  /**
+   * `POST /api/tickets/:ref/messages`: to the Agent that holds the Ticket (the
+   * last one that wrote on it through the tracker). The name in ผู้ทำ is free
+   * text and proves nothing, so with no such Agent, or a revoked one, the
+   * message waits on the Ticket and nobody is woken; `notice` tells the owner.
+   */
+  function toTicket(ref: unknown, body: Record<string, unknown>): { message: AgentMessage; notice: string | null } {
     const ticket = board.getTicket(requireText(ref, "ref", 40).toUpperCase());
     const text = readText(body);
-    const agent = ticket.by ? (desk.listAgents().find((a) => a.name === ticket.by) ?? null) : null;
-    return send({ agent, project: ticket.project, ticket: ticket.ref, request: null, text, about: ticket.ref });
+    const holderId = board.ticketAgent(ticket.ref);
+    let agent: Agent | null = null;
+    let notice: string | null = null;
+    const waits = "ข้อความรออยู่ที่ Ticket ไม่ได้ปลุก Agent ใคร — Agent ที่หยิบงานนี้จะอ่านได้ด้วย get_messages";
+    if (!holderId) notice = `ยังไม่มี Agent ที่บอร์ดรู้ว่าทำ ${ticket.ref} — ${waits}`;
+    else {
+      try {
+        agent = desk.getAgent(holderId); // revoked Agents are not found
+      } catch {
+        notice = `Agent ที่ทำ ${ticket.ref} ถูกถอดออกจากบอร์ดแล้ว — ${waits}`;
+      }
+    }
+    if (agent && !agent.dispatch) notice = `${agent.name} ไม่มีคำสั่งปลุก — จะเห็นข้อความเมื่อเรียก get_messages เอง`;
+    const message = send({ agent, project: ticket.project, ticket: ticket.ref, request: null, text, about: ticket.ref });
+    return { message, notice };
   }
 
   /**

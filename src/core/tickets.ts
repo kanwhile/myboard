@@ -361,6 +361,20 @@ export function createTicketRules(
   }
 
   /**
+   * The Agent that holds the Ticket: the last one that wrote on it through the
+   * tracker (status, report, PR, write-back, file). Not part of the Ticket the
+   * API shows; `by` stays the free-text ผู้ทำ.
+   */
+  function setAgent(ref: string, agentId: string) {
+    db.query("UPDATE tickets SET agent_id = ? WHERE id = ?").run(agentId, requireRow(ref).id);
+  }
+
+  /** The id of the Agent that holds the Ticket, or null when no Agent wrote on it yet. */
+  function agentOf(ref: string): string | null {
+    return (db.query("SELECT agent_id FROM tickets WHERE id = ?").get(requireRow(ref).id) as { agent_id: string | null }).agent_id;
+  }
+
+  /**
    * Remove a draft for good (the owner trims a plan, or a revision replaces it).
    * Only drafts: anything that reached the queue has history worth keeping.
    * Its ref is never reused, and other Tickets stop waiting on it.
@@ -411,6 +425,8 @@ export function createTicketRules(
     recordCi,
     appendSection,
     setQuotaStop,
+    setAgent,
+    agentOf,
     deleteDraft,
     summarize,
   };

@@ -383,18 +383,30 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     return taskQueueConfig({ code: project.code, repoLink: project.links.repo });
   }
 
+  /**
+   * An Agent's write on a Ticket that went through: from now on the board knows
+   * that Agent holds the Ticket (a message on the Ticket goes to it).
+   */
+  function holding<A extends unknown[], R>(write: (agentId: string, ref: unknown, ...rest: A) => R) {
+    return (agentId: string, ref: unknown, ...rest: A): R => {
+      const result = write(agentId, ref, ...rest);
+      board.setTicketAgent(requireRef(ref), agentId);
+      return result;
+    };
+  }
+
   return {
     sampleConfig,
     listCards,
     getCard,
-    setCardStatus,
-    reportCard,
-    setCardPr,
-    appendCardSection,
+    setCardStatus: holding(setCardStatus),
+    reportCard: holding(reportCard),
+    setCardPr: holding(setCardPr),
+    appendCardSection: holding(appendCardSection),
     getCardPr,
     prMerged,
     getCardAttachment,
-    attachCardFile,
+    attachCardFile: holding(attachCardFile),
     pick,
     requeue,
     queue,

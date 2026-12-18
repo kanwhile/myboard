@@ -382,7 +382,8 @@ wa-input.dashed { --wa-form-control-border-style: dashed; --wa-form-control-back
 
 /* Footer: a note to the Agent, the next step, the keys */
 .dw-foot { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
-.dw-message { display: flex; align-items: flex-start; gap: 8px; }
+.dw-message { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.dw-message-notice { flex-basis: 100%; }
 .dw-message wa-input { flex: 1; }
 .dw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dw-actions .spacer { flex: 1; }
