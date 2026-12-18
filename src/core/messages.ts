@@ -58,7 +58,7 @@ export function createMessages(db: Database, board: Board, desk: AgentDesk, inbo
     } catch {
       throw new BoardError("conflict", `${request.agent.name} ถูกถอดออกจากบอร์ดแล้ว`);
     }
-    return send({ agent, project: request.project, ticket: request.ticket, request: request.id, text, about: `todo #${request.id}` });
+    return send({ agent, project: request.project, ticket: request.ticket, request: request.id, text });
   }
 
   /**
@@ -83,7 +83,7 @@ export function createMessages(db: Database, board: Board, desk: AgentDesk, inbo
       }
     }
     if (agent && !agent.dispatch) notice = `${agent.name} ไม่มีคำสั่งปลุก — จะเห็นข้อความเมื่อเรียก get_messages เอง`;
-    const message = send({ agent, project: ticket.project, ticket: ticket.ref, request: null, text, about: ticket.ref });
+    const message = send({ agent, project: ticket.project, ticket: ticket.ref, request: null, text });
     return { message, notice };
   }
 
@@ -118,14 +118,8 @@ export function createMessages(db: Database, board: Board, desk: AgentDesk, inbo
     return requireText(body.text, "text", MAX_TEXT);
   }
 
-  function send(m: {
-    agent: Agent | null;
-    project: string | null;
-    ticket: string | null;
-    request: number | null;
-    text: string;
-    about: string;
-  }): AgentMessage {
+  /** Keep the message, log it, and publish `message.sent` (the waker wakes its Agent). */
+  function send(m: Omit<AgentMessage, "id" | "createdAt">): AgentMessage {
     const result = db
       .query(
         `INSERT INTO messages (agent_id, project_code, ticket_ref, request_id, text, created_at)
@@ -133,7 +127,8 @@ export function createMessages(db: Database, board: Board, desk: AgentDesk, inbo
       )
       .run(m.agent?.id ?? null, m.project, m.ticket, m.request, m.text, now().toISOString());
     const message = get(Number(result.lastInsertRowid));
-    desk.recordActivity({ actor: "me", project: m.project, text: `ฝากถึง ${m.agent?.name ?? "Agent"} เรื่อง ${m.about}: ${m.text}` });
+    const about = m.request !== null ? `todo #${m.request}` : m.ticket;
+    desk.recordActivity({ actor: "me", project: m.project, text: `ฝากถึง ${m.agent?.name ?? "Agent"} เรื่อง ${about}: ${m.text}` });
     board.changes.publish({ type: "message.sent", project: m.project, data: message });
     return message;
   }

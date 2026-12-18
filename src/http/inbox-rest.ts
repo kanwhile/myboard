@@ -12,8 +12,6 @@ import { handle, readJson, type IdRequest } from "./rest.ts";
 
 type ItemRequest = Request & { params: { id: string; index: string } };
 
-type RefRequest = Request & { params: { ref: string } };
-
 export function inboxRoutes(inbox: Inbox, attention: Attention, prSync: PrSync, messages: Messages) {
   return {
     "/api/requests": {
@@ -42,10 +40,6 @@ export function inboxRoutes(inbox: Inbox, attention: Attention, prSync: PrSync, 
     "/api/requests/:id/messages": {
       POST: (req: IdRequest) =>
         handle(async () => Response.json({ message: messages.toTodo(req.params.id, await readJson(req)) }, { status: 201 })),
-    },
-    "/api/tickets/:ref/messages": {
-      POST: (req: RefRequest) =>
-        handle(async () => Response.json(messages.toTicket(req.params.ref, await readJson(req)), { status: 201 })),
     },
     "/api/requests/:id/resolve": {
       POST: (req: IdRequest) =>

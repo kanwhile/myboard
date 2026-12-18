@@ -90,7 +90,7 @@ export function startServer(options: ServerOptions): RunningServer {
         ...noteRoutes(notes),
         ...noteBridgeRoutes(noteBridges),
         ...mcpRoutes({ board, desk, inbox, messages, tracker, plans, notes }),
-        ...trackerRoutes(tracker, runner),
+        ...trackerRoutes(tracker, runner, messages),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),
         ...machineRoutes(machines, runner),

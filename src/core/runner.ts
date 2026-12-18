@@ -192,14 +192,11 @@ export function createRunner(
     const live = liveRuns().find((r) => r.project === code);
     if (live) {
       const where = live.machine_id === null ? null : machines.machineById(live.machine_id)?.machine;
-      if (live.ref === card.ref) {
-        return where && !where.connected
-          ? `${card.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
-          : `${card.ref} กำลังรันอยู่ — หยุดการรันก่อนถ้าจะเริ่มใหม่`;
-      }
-      return where && !where.connected
-        ? `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ — ${live.ref} รันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
-        : `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ`;
+      const lost = where && !where.connected
+        ? `${live.ref} ยังรันค้างอยู่บนเครื่อง ${where.name} ที่ขาดการติดต่อ — รอเครื่องนั้นกลับมาต่อ หรือถอดเครื่องนั้นถ้าไม่กลับมาแล้ว`
+        : null;
+      if (live.ref === card.ref) return lost ?? `${card.ref} กำลังรันอยู่ — หยุดการรันก่อนถ้าจะเริ่มใหม่`;
+      return `รอ ${live.ref} จบก่อน · รันทีละงานต่อระบบ${lost ? ` (${lost})` : ""}`;
     }
     if (starting.has(code)) return `ระบบ ${code} กำลังเริ่มรันอยู่`;
     return null;
