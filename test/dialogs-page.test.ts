@@ -41,3 +41,12 @@ test("the จดโน้ต and ตรวจแผน dialogs ship their new pa
   ];
   expect(words.filter((w) => !bundle.includes(w))).toEqual([]);
 });
+
+test("the ตรวจแผน dialog and the plan sheet say which รอบ the plan is in", async () => {
+  board = await startTestBoard();
+
+  const { bundle } = await pageBundle(board);
+
+  // Both places draw the label from the plan's `round` field.
+  expect({ label: bundle.includes("รอบที่ "), field: /\.round\b/.test(bundle) }).toEqual({ label: true, field: true });
+});

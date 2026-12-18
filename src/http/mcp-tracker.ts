@@ -156,7 +156,8 @@ export const TRACKER_TOOLS: ToolDef[] = [
   {
     name: "get_card_pr",
     group: "tracker",
-    description: "หา PR ของ Ticket: { ref, status, pr: { number, state, url } | null } — ใช้ตัดสินว่ารอบนี้ต้องแก้ conflict / แก้ตามรีวิว",
+    description: "หา PR ของ Ticket: { ref, status, pr: { number, state, url } | null, ci } — ใช้ตัดสินว่ารอบนี้ต้องแก้ conflict / แก้ตามรีวิว · " +
+      "ci คือ CI ของ PR ที่บอร์ดอ่านจาก GitHub: pass / fail / pending / none (PR ไม่มี check) หรือ null (ยังไม่รู้)",
     inputSchema: { type: "object", properties: { ref: refArg }, required: ["ref"], additionalProperties: false },
     readOnly: true,
     run: (args, { tracker }) => tracker.getCardPr(args.ref),

@@ -1,4 +1,4 @@
-import type { Health } from "../src/core/domain.ts";
+import type { CiState, Health } from "../src/core/domain.ts";
 import type { NoteKind } from "../src/core/note-domain.ts";
 
 /**
@@ -68,6 +68,23 @@ export type Hue = (typeof TONE_HUE)[Tone];
 export function meaningHue<M extends Meaning>(m: M): (typeof TONE_HUE)[(typeof MEANING)[M]] {
   return TONE_HUE[MEANING[m]];
 }
+
+/* ===== CI of a PR ===== */
+
+/** What the CI of a PR means: passed mint, failed coral, still running sun, no checks plain. */
+export const CI_MEANING = {
+  pass: "done",
+  fail: "blocked",
+  pending: "current",
+  none: "idle",
+} as const satisfies Record<CiState, Meaning>;
+
+export const CI_LABEL: Record<CiState, string> = {
+  pass: "CI ผ่าน",
+  fail: "CI ไม่ผ่าน",
+  pending: "CI กำลังรัน",
+  none: "ไม่มี CI",
+};
 
 /* ===== สุขภาพงาน ===== */
 

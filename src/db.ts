@@ -244,6 +244,12 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      PRIMARY KEY (machine_id, project_id)
    )`,
+  // รอบที่ of a แผน: 1 on create_plan, +1 for each revise_plan that answers a send-back.
+  // Older plans never counted: one the Agent already revised (pending with feedback) is round 2.
+  `ALTER TABLE plans ADD COLUMN round INTEGER NOT NULL DEFAULT 1;
+   UPDATE plans SET round = 2 WHERE status = 'pending' AND feedback <> ''`,
+  // CI of the Ticket's PR as pr-sync last read it from GitHub (redesign 13).
+  `ALTER TABLE tickets ADD COLUMN pr_ci TEXT`,
   // The owner stops a run (redesign 12): `stop_requested_at` is set when they ask; a run on
   // another เครื่อง learns it on its runner's next poll. `log_tail`: the end of OpenCode's log
   // that a เครื่อง sends with its report that the run ended (the board has no log of its own there).

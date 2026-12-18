@@ -293,6 +293,8 @@ export function createBoard(
       ticketChanged("ticket.updated", tickets.updateTicket(...args)),
     recordTicketWork: (...args: Parameters<typeof tickets.recordWork>) =>
       ticketChanged("ticket.updated", tickets.recordWork(...args)),
+    recordTicketCi: (...args: Parameters<typeof tickets.recordCi>) =>
+      ticketChanged("ticket.updated", tickets.recordCi(...args)),
     appendTicketSection: (...args: Parameters<typeof tickets.appendSection>) =>
       ticketChanged("ticket.updated", tickets.appendSection(...args)),
     setTicketQuotaStop: (...args: Parameters<typeof tickets.setQuotaStop>) =>
