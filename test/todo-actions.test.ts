@@ -351,7 +351,7 @@ describe("a message to the Agent", () => {
     expect((await board.post(`/api/tickets/PAY-GW-9/messages`, { text: "hi" })).status).toBe(404);
   });
 
-  test("get_messages returns another Agent's messages only through a Ticket", async () => {
+  test("get_messages never returns another Agent's messages, not even through their Ticket", async () => {
     const { token } = await setup({ wakes: false });
     const other = await (await board.post("/api/agents", { name: "cc-2", kind: "claude-code" })).json();
     const id = await fileTodo(token);
@@ -359,7 +359,20 @@ describe("a message to the Agent", () => {
 
     expect((await callTool(board, other.token, "get_messages", {})).structuredContent.messages).toEqual([]);
     const viaTicket = await callTool(board, other.token, "get_messages", { ticket: "PAY-GW-1" });
-    expect(viaTicket.structuredContent.messages.map((m: any) => m.text)).toEqual(["สำหรับ OpenBot"]);
+    expect(viaTicket.structuredContent.messages).toEqual([]);
+  });
+
+  test("a message waiting on a Ticket is read by the Agent that takes it, and by no Agent once someone else holds it", async () => {
+    const { token } = await setup({ wakes: false });
+    const other = await (await board.post("/api/agents", { name: "cc-2", kind: "claude-code" })).json();
+    await board.post("/api/tickets/PAY-GW-1/messages", { text: "เริ่มจาก webhook ก่อน" }); // nobody holds it yet
+    const read = async (t: string) =>
+      (await callTool(board, t, "get_messages", { ticket: "PAY-GW-1" })).structuredContent.messages.map((m: any) => m.text);
+
+    await callTool(board, token, "set_card_status", { ref: "PAY-GW-1", status: "in-progress" }); // OpenBot holds it
+
+    expect(await read(token)).toEqual(["เริ่มจาก webhook ก่อน"]);
+    expect(await read(other.token)).toEqual([]);
   });
 });
 

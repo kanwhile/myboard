@@ -88,19 +88,30 @@ export function createMessages(db: Database, board: Board, desk: AgentDesk, inbo
   }
 
   /**
-   * `get_messages`: messages to this Agent, or with `ticket`, every message on
-   * that Ticket (whoever it was for). Oldest first, the latest 50.
+   * `get_messages`: messages to this Agent, never another's. With `ticket`,
+   * only that Ticket's: those to this Agent, and those waiting on the Ticket
+   * for nobody yet — while this Agent holds the Ticket or nobody does.
+   * Oldest first, the latest 50.
    */
   function listFor(agentId: string, args: Record<string, unknown>): AgentMessage[] {
     rejectUnknownKeys(args, ["ticket"], "get_messages");
-    const rows =
-      args.ticket === undefined || args.ticket === null || args.ticket === ""
-        ? db.query(`${SELECT} WHERE m.agent_id = ? ORDER BY m.id DESC LIMIT ${LIST_LIMIT}`).all(agentId)
-        : db
-            .query(`${SELECT} WHERE m.ticket_ref = ? ORDER BY m.id DESC LIMIT ${LIST_LIMIT}`)
-            .all(board.getTicket(requireText(args.ticket, "ticket", 40).toUpperCase()).ref);
-    return (rows as MessageRow[]).map(toMessage).reverse();
+    if (args.ticket === undefined || args.ticket === null || args.ticket === "") {
+      return rows(db.query(`${SELECT} WHERE m.agent_id = ? ORDER BY m.id DESC LIMIT ${LIST_LIMIT}`).all(agentId));
+    }
+    const ref = board.getTicket(requireText(args.ticket, "ticket", 40).toUpperCase()).ref;
+    const holder = board.ticketAgent(ref);
+    const waiting = holder === null || holder === agentId;
+    return rows(
+      db
+        .query(
+          `${SELECT} WHERE m.ticket_ref = ? AND (m.agent_id = ? OR (? AND m.agent_id IS NULL))
+           ORDER BY m.id DESC LIMIT ${LIST_LIMIT}`,
+        )
+        .all(ref, agentId, waiting ? 1 : 0),
+    );
   }
+
+  const rows = (found: unknown[]) => (found as MessageRow[]).map(toMessage).reverse();
 
   function readText(body: Record<string, unknown>): string {
     rejectUnknownKeys(body, ["text"], "ข้อความ");
