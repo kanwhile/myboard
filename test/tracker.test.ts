@@ -474,6 +474,15 @@ describe("ทดสอบบน staging (on-staging)", () => {
     expect(activity.some((a: any) => a.text === "POS-1 UAT ผ่าน")).toBe(true);
   });
 
+  test("ผ่าน with a comment still closes the Ticket as done", async () => {
+    await inReview();
+    await merge();
+    expect((await tick((await uatTodo()).id, { comment: "ใช้ได้ แต่ปุ่มสีจางไปนิด" })).status).toBe(200);
+    const card = await ticket();
+    expect(card.status).toBe("done");
+    expect(card.sections.some((s: any) => s.heading === "ขอแก้จากเจ้าของ")).toBe(false);
+  });
+
   test("ขอแก้ sends the Ticket back to in-progress with the owner's words under ขอแก้จากเจ้าของ", async () => {
     await inReview();
     await merge();

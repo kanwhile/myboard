@@ -16,7 +16,7 @@ import {
 } from "./domain.ts";
 import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
-import { REQUEST_TYPE_LABELS, UAT } from "./request-domain.ts";
+import { UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
 import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
@@ -197,11 +197,11 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
 
   // The owner tried it on staging: ผ่าน → done; ขอแก้ → their words under ขอแก้จากเจ้าของ, back to in-progress.
   // Only while the Ticket still waits for UAT.
-  inbox.onResolved((request) => {
+  inbox.onResolved((request, verdict) => {
     if (request.source !== UAT || !request.ticket) return;
     const card = board.getTicket(request.ticket);
     if (card.status !== "on-staging") return;
-    if (request.answer === REQUEST_TYPE_LABELS.approve.done) {
+    if (verdict.approved) {
       board.updateTicket(card.ref, { status: "done" }, "owner");
       desk.recordActivity({ project: card.project, text: `${card.ref} UAT ผ่าน` });
     } else {
