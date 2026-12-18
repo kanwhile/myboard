@@ -254,7 +254,7 @@ function content(ref: string): string {
 
 /** ระบบ › ref, ↑ ↓, copy link, close. */
 function head(ref: string, p: Project | null): string {
-  const i = state.list.indexOf(ref);
+  const i = listFor(ref).indexOf(ref);
   const step = (dir: -1 | 1, icon: string, label: string) => {
     const target = i < 0 ? undefined : state.list[i + dir];
     return `<wa-button size="s" appearance="plain" data-dw-step="${dir}" ${target ? "" : "disabled"} title="${label}">
@@ -988,8 +988,23 @@ function overlayOpen(): boolean {
   return [...document.querySelectorAll<HTMLElement & { open?: boolean }>("wa-dialog, wa-lightbox")].some((el) => el.open);
 }
 
+/**
+ * The list J / K moves through for `ref`. Opened from a link or a reload,
+ * there was no click to take it from: use the list on the page around the
+ * Ticket's own card (its Kanban lane, its queue), if the page shows it.
+ */
+function listFor(ref: string): string[] {
+  if (state.list.includes(ref)) return state.list;
+  const card = [...document.querySelectorAll<HTMLElement>("[data-ticket-list] [data-ref], [data-ticket-list] [data-open-ticket]")].find(
+    (el) => (el.dataset.ref ?? el.dataset.openTicket)?.toUpperCase() === ref,
+  );
+  const list = card ? listAround(card) : null;
+  if (list?.includes(ref)) state.list = list;
+  return state.list;
+}
+
 function step(dir: number) {
-  const i = state.ref ? state.list.indexOf(state.ref) : -1;
+  const i = state.ref ? listFor(state.ref).indexOf(state.ref) : -1;
   const next = i < 0 ? undefined : state.list[i + dir];
   if (next) openTicket(next);
 }
