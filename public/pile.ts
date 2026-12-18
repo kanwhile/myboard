@@ -360,11 +360,15 @@ function answer(s: Sheet): string {
         ${textArea(d, "comment", "ขอแก้อะไร (ใช้กับปุ่มส่งกลับให้แก้)", "เช่น แยกงานตรวจลายเซ็นออกเป็นอีกใบ")}`;
     }
     case "manual":
-      return r!.checklist.length
-        ? `<div class="checklist">${r!.checklist
-            .map((c, i) => `<wa-checkbox size="s" data-inbox-check="${r!.id}:${i}" ${c.done ? "checked" : ""}>${esc(c.text)}</wa-checkbox>`)
-            .join("")}</div>`
-        : "";
+      return `
+        ${w.place ? `<div class="muted">ที่ ${esc(w.place)}</div>` : ""}
+        ${
+          r!.checklist.length
+            ? `<div class="checklist">${r!.checklist
+                .map((c, i) => `<wa-checkbox size="s" data-pile-check="${i}" ${c.done ? "checked" : ""}>${esc(c.text)}</wa-checkbox>`)
+                .join("")}</div>`
+            : ""
+        }`;
   }
 }
 
@@ -614,20 +618,59 @@ async function send(which: "primary" | "secondary") {
   try {
     const sent = s.plan ? await sendPlan(s, which) : await sendTodo(s, which);
     if (s.plan) pile.plansDone.unshift({ title: sent.title, note: sent.note });
-    const next = after(s.key);
-    pile.gone.add(s.key);
-    pile.drafts.delete(s.key);
-    pile.errors.delete(s.key);
-    toast(sent.toast ?? (sent.agent ? `ส่งแล้ว · ปลุก ${sent.agent} ให้ทำต่อ` : `เสร็จแล้ว: ${sent.title}`), "success");
-    leave("sent", () => {
-      pile.busy = false;
-      show(next);
-      if (s.plan) resyncPlans();
-      else resyncInbox();
-    });
+    sentAway(s, sent);
   } catch (err) {
     pile.busy = false;
     button.loading = false;
+    setError(s.key, errorText(err));
+  }
+}
+
+/** The front sheet was answered here: it flies off and the next one comes up. */
+function sentAway(s: Sheet, sent: Sent) {
+  const next = after(s.key);
+  pile.gone.add(s.key);
+  pile.drafts.delete(s.key);
+  pile.errors.delete(s.key);
+  toast(sent.toast ?? (sent.agent ? `ส่งแล้ว · ปลุก ${sent.agent} ให้ทำต่อ` : `เสร็จแล้ว: ${sent.title}`), "success");
+  leave("sent", () => {
+    pile.busy = false;
+    show(next);
+    if (s.plan) resyncPlans();
+    else resyncInbox();
+  });
+}
+
+/**
+ * Tick one step of a ทำแทน todo. The board closes the todo on the last tick:
+ * that is an answer given here, so the sheet leaves as after ทำแล้ว.
+ */
+async function check(el: HTMLElement & { checked?: boolean }) {
+  const s = pile.shown;
+  const sheet = el.closest<HTMLElement>("[data-pile-key]");
+  if (!s?.request || pile.busy || sheet?.dataset.pileKey !== s.key) return;
+  const done = !!el.checked;
+  // Claim the sheet before the board's live "closed" can arrive and mark it closed elsewhere.
+  const last = done && [...sheet.querySelectorAll<HTMLElement & { checked: boolean }>("[data-pile-check]")].every((b) => b.checked);
+  const release = () => {
+    pile.busy = false;
+    pile.gone.delete(s.key);
+  };
+  if (last) {
+    pile.busy = true;
+    pile.gone.add(s.key);
+  }
+  setError(s.key, "");
+  try {
+    const res = await api<{ request: InboxRequest }>(`/api/requests/${s.request.id}/checklist/${el.dataset.pileCheck}`, { body: { done } });
+    if (last) release();
+    if (res.request.status !== "done") return resyncInbox();
+    // `sentAway` picks the next sheet after this one, so it must not be claimed any more.
+    pile.busy = true;
+    sentAway(s, { agent: null, title: s.title, note: REQUEST_TYPE_LABELS.manual.done });
+  } catch (err) {
+    if (last) release();
+    el.checked = !done;
     setError(s.key, errorText(err));
   }
 }
@@ -660,6 +703,7 @@ function onClick(e: MouseEvent) {
 /** Keep what is typed, and open the send button once the answer is complete. */
 function onInput(e: Event) {
   const el = e.target as HTMLElement & { value?: string; checked?: boolean };
+  if (e.type === "change" && el.dataset?.pileCheck !== undefined && onInbox()) return void check(el);
   const field = el.dataset?.pileField;
   const key = el.closest<HTMLElement>("[data-pile-key]")?.dataset.pileKey;
   if (!field || !key) return;

@@ -80,7 +80,6 @@ async function refresh(live = false) {
 export function initInbox(context: InboxContext) {
   ctx = context;
   document.addEventListener("click", onClick);
-  document.addEventListener("change", onChange);
   refresh();
 }
 
@@ -100,33 +99,10 @@ export function resyncInbox() {
   refresh(true);
 }
 
-/* ===== Actions ===== */
-
-async function act(path: string, body: unknown) {
-  try {
-    const res = await api<{ request: InboxRequest; agent: { name: string } | null }>(path, { body });
-    if (res.request.status === "done") {
-      ctx.toast(res.agent ? `แจ้ง ${res.agent.name} แล้ว — ทำงานต่อได้` : `เสร็จแล้ว: ${res.request.title}`);
-    }
-  } catch (err) {
-    ctx.toast(errorText(err));
-  }
-  await refresh();
-}
-
 /** The pile's "คัดลอก path" buttons (pile.ts). */
 function onClick(e: MouseEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-inbox-copy]");
   if (!el) return;
   const text = el.dataset.inboxCopy ?? "";
   navigator.clipboard?.writeText(text).then(() => ctx.toast(`คัดลอก ${text} แล้ว`));
-}
-
-/** The pile's checklist on a manual todo (pile.ts). */
-function onChange(e: Event) {
-  const el = e.target as HTMLInputElement;
-  const key = el.dataset?.inboxCheck;
-  if (!key) return;
-  const [id, i] = key.split(":");
-  act(`/api/requests/${id}/checklist/${i}`, { done: el.checked });
 }
