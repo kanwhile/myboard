@@ -170,7 +170,7 @@ function renderDialog() {
         <div class="row">
           ${avatar(plan.agent?.kind ?? "custom", { name: who })}
           <b>${esc(who)}</b>
-          <span class="muted small">ส่งแผน${plan.newProject ? "ระบบใหม่" : ""} · ${ago(plan.createdAt)}${plan.updatedAt !== plan.createdAt ? ` · แก้ล่าสุด ${ago(plan.updatedAt)}` : ""}</span>
+          <span class="muted small">ส่งแผน${plan.newProject ? "ระบบใหม่" : ""} · ${ago(plan.createdAt)}${plan.updatedAt !== plan.createdAt ? ` · แก้ล่าสุด ${ago(plan.updatedAt)}` : ""} · ${roundLabel(plan)}</span>
           <span class="grow"></span>
           ${pill("neutral", `${plan.project}${plan.newProject ? " · ระบบใหม่ เฟส Idea" : ""}`)}
         </div>
@@ -337,6 +337,11 @@ function approveDraft(ref: string, planId: number | null) {
 }
 
 /* ===== Helpers ===== */
+
+/** "รอบที่ N": 1 for the first send, +1 each time the Agent answers a send-back. */
+export function roundLabel(plan: Plan): string {
+  return `รอบที่ ${plan.round}`;
+}
 
 function ago(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
