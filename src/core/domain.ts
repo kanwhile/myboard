@@ -144,6 +144,17 @@ export type TicketRun = {
   stopRequestedAt: string | null;
 };
 
+/** `GET /api/tickets/:ref/run/log`: OpenCode's log of the latest run as lines; `note` says why there are none. */
+export type RunLog = {
+  ref: string;
+  machine: string;
+  state: TicketRun["state"];
+  startedAt: string;
+  endedAt: string | null;
+  lines: string[];
+  note: string;
+};
+
 export type TicketEvent = {
   at: string;
   actor: Actor;

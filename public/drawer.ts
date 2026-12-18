@@ -4,15 +4,15 @@ import {
   isImageType,
   prNeedsFix,
   type Project,
+  type RunLog,
   type Ticket,
   type TicketAttachment,
   type TicketStatus,
 } from "../src/core/domain.ts";
-import type { ActivityEntry, AgentKind } from "../src/core/agent-domain.ts";
+import type { AgentKind } from "../src/core/agent-domain.ts";
 import type { PublishedChange } from "../src/core/changes.ts";
 import { SERVER_MACHINE, type RunPlacement } from "../src/core/machine-domain.ts";
 import type { InboxRequest } from "../src/core/request-domain.ts";
-import { renderActivityEntry } from "./agents.ts";
 import {
   STATUS_LABEL,
   api,
@@ -428,7 +428,7 @@ function runSection(t: Ticket): string {
   const failed = r.state === "failed" ? `${pill("danger", "รันไม่สำเร็จ")} ` : "";
   return `
     <section class="dw-sec">
-      <h4>การรัน ${PHASE_PILL[phase]}</h4>
+      <h4>การรัน ${PHASE_PILL[phase]}${r.stopRequestedAt && (phase === "running" || phase === "lost") ? ` ${pill("warning", "กำลังหยุด")}` : ""}</h4>
       <dl class="dw-kv">
         ${row("เครื่อง", `<wa-icon name="server" aria-hidden="true"></wa-icon> ${esc(machineName(r.machine))}`)}
         ${row("Session", `<code>${esc(r.sessionId || "—")}</code>`)}
@@ -809,16 +809,15 @@ function runControls(t: Ticket, label = runLabel(t)): string {
   const p = state.placement;
   const unknown = t.status === "in-progress" && !t.run ? "data-run-unknown" : "";
   if (!p) return runButton(t, "accent");
+  // Why it cannot run now (another run of the ระบบ, its machine not connected …) is the board's answer, word for word.
+  if (p.cannotRun) return disabledRun(label, p.cannotRun);
   const connected = p.targets.filter((x) => x.connected);
   if (p.pinned) {
-    const pinned = p.targets.find((x) => x.name.toLowerCase() === p.pinned!.toLowerCase());
     const where = `<span class="dw-machine" title="ต้องรันต่อบนเครื่องเดิม เพราะ session และงานที่ยังไม่ push อยู่ที่นั่น"><wa-icon name="server" aria-hidden="true"></wa-icon> ${esc(machineName(p.pinned))} · เครื่องเดิม</span>`;
-    if (pinned && !pinned.connected) return disabledRun(label, `${machineName(p.pinned)} ไม่ได้ต่ออยู่ — รันต่อได้เฉพาะเครื่องเดิม`);
     return `<wa-button variant="brand" data-run="${esc(t.ref)}" ${unknown}><wa-icon slot="start" name="play"></wa-icon>${esc(label)}</wa-button>${where}`;
   }
   // No machine has the repo yet: รัน asks for the server's path (queue.ts), as before.
-  if (!p.targets.length) return runButton(t, "accent");
-  if (!connected.length) return disabledRun(label, "ไม่มีเครื่องที่ต่ออยู่ — เปิด devboard runner ที่เครื่องที่มี repo ก่อน");
+  if (!p.targets.length || !connected.length) return runButton(t, "accent");
   if (!p.choose) {
     return `${runButton(t, "accent")}<span class="dw-machine muted small"><wa-icon name="server" aria-hidden="true"></wa-icon> ${esc(machineName(connected[0]!.name))}</span>`;
   }
@@ -829,6 +828,17 @@ function runControls(t: Ticket, label = runLabel(t)): string {
     <wa-select size="s" class="dw-machine-select sr-label" label="รันที่เครื่อง" data-dw-machine value="${optionValue(preset)}">
       ${p.targets.map((x) => `<wa-option value="${optionValue(x.name)}" ${x.connected ? "" : "disabled"}>${esc(machineName(x.name))}${x.connected ? "" : " (ไม่ได้ต่อ)"}</wa-option>`).join("")}
     </wa-select>`;
+}
+
+/** หยุด for a run that has not ended; once asked, what the board is waiting for. */
+function stopControl(t: Ticket): string {
+  const r = t.run;
+  if (!r || (r.state !== "running" && r.state !== "lost")) return "";
+  if (r.stopRequestedAt) {
+    const wait = r.machine === SERVER_MACHINE ? "" : `<span class="muted small dw-why">รอ${esc(machineLabel(r.machine))}รับคำสั่งหยุด</span>`;
+    return `<wa-button appearance="outlined" disabled loading>กำลังหยุด</wa-button>${wait}`;
+  }
+  return `<wa-button appearance="outlined" variant="danger" data-dw-stop><wa-icon slot="start" name="stop"></wa-icon>หยุด</wa-button>`;
 }
 
 function actions(t: Ticket): string {
@@ -857,10 +867,10 @@ function actions(t: Ticket): string {
     default: {
       // in-progress / unclear
       if (stuck(t)) {
-        return `<wa-button variant="brand" href="#/inbox">ไปเคลียร์ todo<wa-icon slot="end" name="arrow-right"></wa-icon></wa-button>${unplug}${t.run ? log : ""}`;
+        return `<wa-button variant="brand" href="#/inbox">ไปเคลียร์ todo<wa-icon slot="end" name="arrow-right"></wa-icon></wa-button>${unplug}${stopControl(t)}${t.run ? log : ""}`;
       }
       if (phase === "running") {
-        return `<wa-button variant="brand" data-dw-session><wa-icon slot="start" name="terminal"></wa-icon>เปิด session</wa-button>${log}`;
+        return `<wa-button variant="brand" data-dw-session><wa-icon slot="start" name="terminal"></wa-icon>เปิด session</wa-button>${stopControl(t)}${log}`;
       }
       if (phase === "stopped") return `${runControls(t, "รันต่อ")}${log}`;
       return `${runControls(t)}${t.run ? log : ""}`;
@@ -879,22 +889,43 @@ function openSession(t: Ticket) {
   );
 }
 
-/** The ระบบ's activity about this Ticket: runner reports, Agent progress, moves. */
+/** OpenCode's log of the latest run, as the board reads it (`GET /api/tickets/:ref/run/log`). */
 async function openLog(t: Ticket) {
-  let activity: ActivityEntry[];
+  let log: RunLog;
   try {
-    ({ activity } = await api<{ activity: ActivityEntry[] }>(`/api/activity?project=${encodeURIComponent(t.project)}`));
+    log = await api<RunLog>(`/api/tickets/${encodeURIComponent(t.ref)}/run/log`);
   } catch (err) {
     return toast(errorText(err), "danger");
   }
-  const mine = new RegExp(`\\b${t.ref.replace(/[-]/g, "\\-")}\\b`, "i");
-  const lines = activity.filter((e) => mine.test(e.text));
+  const where = `${esc(machineName(log.machine))} · เริ่ม ${esc(at(log.startedAt))}${log.endedAt ? ` · จบ ${esc(at(log.endedAt))}` : ""}`;
   showDialog(
     `log ของ ${t.ref}`,
-    `<div class="panel feed dw-log">${lines.map((e) => renderActivityEntry(e)).join("") || '<div class="empty-sm muted">ยังไม่มีความเคลื่อนไหวของ Ticket นี้</div>'}</div>
+    `<p class="muted small">${where}</p>
+     ${log.note ? `<wa-callout variant="neutral" size="small"><span class="small">${esc(log.note)}</span></wa-callout>` : ""}
+     ${log.lines.length ? `<pre class="panel dw-log dw-log-lines">${log.lines.map((l) => esc(l)).join("\n")}</pre>` : ""}
      <wa-button slot="footer" variant="brand" data-dialog="close" autofocus>ปิด</wa-button>`,
-    { width: "640px" },
+    { width: "720px" },
   );
+}
+
+/** Ask the board to stop the run; on another machine it stops once that machine's runner hears. */
+async function stopRun(t: Ticket) {
+  const r = t.run;
+  if (!r) return;
+  const elsewhere = r.machine === SERVER_MACHINE ? "" : ` บน${machineLabel(r.machine)} (หยุดเมื่อตัวรันของเครื่องนั้นรับคำสั่ง)`;
+  const ok = await ask(`หยุด OpenCode ที่ทำ ${t.ref} อยู่${elsewhere}? งานที่ยังไม่ commit ใน worktree ยังอยู่ รันต่อได้ใน session เดิม`, {
+    confirmLabel: "หยุดการรัน",
+    danger: true,
+  });
+  if (ok === null) return;
+  try {
+    const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(t.ref)}/run/stop`, { body: {} });
+    toast(ticket.run?.state === "running" || ticket.run?.state === "lost" ? `ส่งคำสั่งหยุด ${t.ref} แล้ว` : `หยุด ${t.ref} แล้ว`, "success");
+    ctx.changed(ticket);
+  } catch (err) {
+    toast(errorText(err), "danger");
+  }
+  refreshDrawer(t.ref);
 }
 
 async function unplugMachine(name: string) {
@@ -975,6 +1006,7 @@ function onDrawerClick(e: MouseEvent) {
   }
   if (target.closest("[data-dw-session]")) return openSession(t);
   if (target.closest("[data-dw-log]")) return void openLog(t);
+  if (target.closest("[data-dw-stop]")) return void stopRun(t);
   const unplug = target.closest<HTMLElement>("[data-dw-unplug]");
   if (unplug) return void unplugMachine(unplug.dataset.dwUnplug!);
   if (target.closest("[data-dw-note]")) return openNew({ project: t.project, ticket: t.ref });

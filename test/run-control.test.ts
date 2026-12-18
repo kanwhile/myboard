@@ -7,6 +7,8 @@ import {
   eventually,
   makeRepo,
   makeTestHome,
+  addMachine,
+  runnerFetch,
   releaseFakes,
   runMachine,
   writeFake,
@@ -108,6 +110,20 @@ describe("why a Ticket cannot run yet", () => {
     expect(queued).toHaveLength(1);
     expect(queued[0]).toMatchObject({ ref: "POS-2" });
     expect(queued[0].cannotRun).toContain("รอ POS-1 จบก่อน");
+  });
+
+  test("several machines could take it but none is connected: that is the reason", async () => {
+    await setup();
+    for (const name of ["imac", "macbook"]) {
+      const { token } = await addMachine(board, name);
+      await runnerFetch(board, "/api/runner/repos", { token, method: "PUT", body: { repos: [{ code: "POS", repo: "" }] } });
+    }
+    await addTicket();
+
+    const p = await placement("POS-1");
+
+    expect(p).toMatchObject({ choose: true });
+    expect(p.cannotRun).toContain("ไม่มีเครื่องที่ต่ออยู่");
   });
 
   test("a machine the run must go back to that is not connected is the reason", async () => {
@@ -251,4 +267,15 @@ describe("the log of a run", () => {
     expect(body.lines).toContain("ติดที่ test ของ POS");
     expect(body.lines).toContain("bash · bun test");
   }, 20_000);
+});
+
+test("the page stops a run, opens its log and shows the board's reason, with no rule of its own", async () => {
+  await setup();
+
+  const { bundle } = await pageBundle(board);
+
+  for (const text of ["/run/stop", "/run/log", "data-dw-stop", "กำลังหยุด", "หยุดการรัน"]) expect(bundle).toContain(text);
+  expect(bundle).toMatch(/\.cannotRun\b/);
+  // The reasons are the board's words; the page does not repeat them.
+  for (const words of ["รันทีละงานต่อระบบ", "ไม่มีเครื่องที่ต่ออยู่", "ไม่ได้ต่ออยู่ — รันต่อได้เฉพาะเครื่องเดิม"]) expect(bundle).not.toContain(words);
 });

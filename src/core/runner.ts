@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDesk } from "./agents.ts";
 import { clip, type Board } from "./board.ts";
-import { BoardError, prNeedsFix, type Ticket, type TicketRun } from "./domain.ts";
+import { BoardError, prNeedsFix, type RunLog, type Ticket } from "./domain.ts";
 import { endedWithin, isAlive, launch, LaunchError, logTail, readableLog, runOutcome, START_GRACE_MS, stopProcess, WATCH_POLL_MS, type Launched } from "./launcher.ts";
 import { SERVER_MACHINE, type Machine, type RunPlacement, type RunTarget } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
@@ -38,16 +38,6 @@ export type RunOptions = {
 
 export type Runner = ReturnType<typeof createRunner>;
 
-/** `GET /api/tickets/:ref/run/log`: the latest run's log as lines; `note` says why there are none. */
-export type RunLog = {
-  ref: string;
-  machine: string;
-  state: TicketRun["state"];
-  startedAt: string;
-  endedAt: string | null;
-  lines: string[];
-  note: string;
-};
 
 type LiveRun = RunRow & { ref: string; project: string };
 
@@ -238,6 +228,9 @@ export function createRunner(
         if (!(err instanceof BoardError) || err.kind !== "conflict") throw err;
         cannotRun = err.message;
       }
+    }
+    if (!cannotRun && choose && !targets.some((t) => t.connected)) {
+      cannotRun = `ไม่มีเครื่องที่ต่ออยู่ — เปิด devboard runner ที่เครื่องที่มี repo ของระบบ ${project.code} ก่อน`;
     }
     return { project: project.code, pinned, targets, choose, cannotRun };
   }
