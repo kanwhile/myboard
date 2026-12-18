@@ -250,7 +250,8 @@ const mainView = $("mainView");
 mainView.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
   const ticket = target.closest<HTMLElement>(".ticket-card");
-  if (ticket) return openTicket(ticket.dataset.ref!, { from: ticket });
+  // A PR or staging link on the card opens in its own tab, not the Ticket.
+  if (ticket && !target.closest("a")) return openTicket(ticket.dataset.ref!, { from: ticket });
   const phase = target.closest<HTMLElement>("[data-set-phase]");
   if (phase) return void patchProject({ phase: phase.dataset.setPhase as Phase }, `เปลี่ยนเฟสเป็น ${phase.dataset.setPhase}`);
   if (target.closest("[data-clear-blocker]")) {

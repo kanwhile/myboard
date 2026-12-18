@@ -17,9 +17,15 @@ import { runPrompt } from "./run-prompt.ts";
 export type RunJob = {
   ref: string;
   title: string;
-  /** The Ticket's recorded branch; used only with `pr` (a PR may sit on another branch than `task/<ref>`). */
+  /**
+   * The branch to work on: the PR's (a PR may sit on another branch than `task/<ref>`), or a
+   * fix round's after UAT on staging (`<branch>-uat<n>`, chosen by the board). Null = `task/<ref>`.
+   */
   branch: string | null;
-  /** The PR this run repairs, or null for ordinary work on the Ticket's own branch. */
+  /**
+   * The PR this run repairs, or null for ordinary work. A MERGED one = UAT on staging asked
+   * for changes and the round's new PR is not linked yet: the prompt asks for a new PR.
+   */
   pr: TicketPr | null;
   /** The Ticket's latest run on this machine: the same worktree continues the same session. */
   previous: { worktree: string; sessionId: string } | null;
@@ -72,11 +78,19 @@ export async function launch(job: RunJob, repo: string, options: LaunchOptions):
   if (!bin || !existsSync(bin)) throw new LaunchError("ไม่พบคำสั่ง opencode ในเครื่องนี้");
 
   const name = job.ref.toLowerCase();
-  // A PR opened by pick-task may sit on another branch, in another worktree.
-  const branch = (job.pr && job.branch) || `task/${name}`;
-  const own = join(repo, WORKTREES, name);
-  const worktree = job.pr ? await preparePrWorktree(repo, own, branch) : own;
-  if (!job.pr) await prepareWorktree(repo, worktree, branch);
+  let branch: string;
+  let worktree: string;
+  const round = uatRound(job);
+  if (round) {
+    branch = round.branch;
+    worktree = await prepareUatWorktree(repo, join(repo, WORKTREES, `${name}-uat${round.n}`), branch);
+  } else {
+    // A PR opened by pick-task may sit on another branch, in another worktree.
+    branch = (job.pr && job.branch) || `task/${name}`;
+    const own = join(repo, WORKTREES, name);
+    worktree = job.pr ? await preparePrWorktree(repo, own, branch) : own;
+    if (!job.pr) await prepareWorktree(repo, worktree, branch);
+  }
 
   // The same worktree means the same conversation; a session belongs to its folder.
   const sessionId =
@@ -204,6 +218,49 @@ async function preparePrWorktree(repo: string, own: string, branch: string): Pro
     await git(repo, ["fetch", "--quiet", "origin"], FETCH_TIMEOUT_MS);
     if (!(await has(`refs/remotes/origin/${branch}`))) throw new LaunchError(`ไม่พบ branch ${branch} ของ PR ใน repo`);
     args = ["--track", "-b", branch, own, `origin/${branch}`];
+  }
+  const added = await git(repo, ["worktree", "add", ...args]);
+  if (!added.ok) throw new LaunchError(`สร้าง worktree ไม่ได้: ${clip(added.err, 300)}`);
+  return own;
+}
+
+const UAT_ROUND = /-uat(\d+)$/;
+
+/** The job is a fix round after UAT on staging: on its `-uat<n>` branch, before its PR or with it open. */
+function uatRound(job: RunJob): { branch: string; n: number } | null {
+  if (job.pr && job.pr.state !== "MERGED") return null; // a PR to fix: its branch, as any PR's
+  const n = job.branch ? UAT_ROUND.exec(job.branch)?.[1] : undefined;
+  if (job.branch && n) return { branch: job.branch, n: Number(n) };
+  if (job.pr) throw new LaunchError("PR ของ Ticket นี้ merge แล้ว แต่บอร์ดไม่ได้บอก branch ของรอบแก้หลัง UAT");
+  return null;
+}
+
+/**
+ * Fixes after UAT on staging, on the round's branch the board chose: go on in the worktree
+ * that holds it, or make one — from the branch here or on origin if the round began
+ * elsewhere, else new from origin's latest main (the merged PR's work is there).
+ */
+async function prepareUatWorktree(repo: string, own: string, branch: string): Promise<string> {
+  if (existsSync(join(own, ".git")) && (await git(own, ["branch", "--show-current"])).out === branch) return own;
+  await git(repo, ["worktree", "prune"]);
+  const [main, ...others] = (await git(repo, ["worktree", "list", "--porcelain"])).out.split("\n\n").map((entry) => ({
+    path: /^worktree (.+)$/m.exec(entry)?.[1] ?? "",
+    branch: /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1] ?? "",
+  }));
+  if (main?.branch === branch) throw new LaunchError(`branch ${branch} เปิดอยู่ใน checkout หลัก — สลับ branch ก่อนแล้วรันใหม่`);
+  const holder = others.find((w) => w.branch === branch);
+  if (holder) return holder.path;
+  if (existsSync(own)) throw new LaunchError(`มีโฟลเดอร์ ${own} อยู่แล้ว แต่ไม่ได้อยู่บน branch ${branch}`);
+
+  await ignoreWorktrees(repo);
+  const has = async (ref: string) => (await git(repo, ["show-ref", "--verify", "--quiet", ref])).ok;
+  let args: string[];
+  if (await has(`refs/heads/${branch}`)) args = [own, branch];
+  else {
+    const from = await baseRef(repo); // fetches origin
+    args = (await has(`refs/remotes/origin/${branch}`))
+      ? ["--track", "-b", branch, own, `origin/${branch}`]
+      : ["--no-track", "-b", branch, own, from];
   }
   const added = await git(repo, ["worktree", "add", ...args]);
   if (!added.ok) throw new LaunchError(`สร้าง worktree ไม่ได้: ${clip(added.err, 300)}`);

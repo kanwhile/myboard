@@ -340,6 +340,15 @@ export function prPill(pr: TicketPr | null): string {
   return pr.url ? `<a class="badge-link" href="${esc(pr.url)}" target="_blank" rel="noreferrer">${tag}</a>` : tag;
 }
 
+/** "เปิด staging" for a Ticket waiting for the owner's UAT (ADR-0008); a link only when it is a URL. */
+export function stagingLink(staging: string | undefined): string {
+  if (!staging) return "";
+  const tag = pill("brand", "เปิด staging", { icon: "arrow-right" });
+  return /^https?:\/\//i.test(staging)
+    ? `<a class="badge-link" href="${esc(staging)}" target="_blank" rel="noreferrer" title="${esc(staging)}">${tag}</a>`
+    : `<span title="staging: ${esc(staging)}">${tag}</span>`;
+}
+
 /** "CI ไม่ผ่าน" pill coloured by CI_MEANING; nothing while the board has not read the CI. */
 export function ciPill(ci: CiState | null): string {
   return ci ? meaningPill(CI_MEANING[ci], CI_LABEL[ci], { dot: ci === "pending" }) : "";
@@ -358,19 +367,20 @@ const NEXT_LABEL: Record<ReviewNext, string> = {
 function renderQueue(): string {
   if (state.error) return `<div class="panel empty"><h2>โหลดคิวไม่สำเร็จ</h2><p class="muted">${esc(state.error)}</p></div>`;
   if (!state.view) return `<div class="panel empty"><wa-spinner aria-hidden="true"></wa-spinner><p class="muted">กำลังโหลดคิว…</p></div>`;
-  const { running, queued, review, quotaStopped } = state.view;
+  const { running, queued, review, staging, quotaStopped } = state.view;
   const head = pageHead({
     eyebrow: `คิว · ${running.length + queued.length} Ticket`,
     title: `Agent ทำอยู่ ${hl("mint", `${running.length} ใบ`)} และมีอีก ${hl("sun", `${queued.length} ใบ`)} รอหยิบ`,
     lede: "Ticket ที่อนุมัติแล้วจากทุกระบบ เรียงตามลำดับที่จะหยิบ",
     size: "m",
   });
-  const empty = !running.length && !queued.length && !review.length && !quotaStopped.length;
+  const empty = !running.length && !queued.length && !review.length && !staging.length && !quotaStopped.length;
   const main = empty
     ? `<div class="panel empty queue-empty"><h2>คิวว่าง</h2><p class="muted">ไม่มี Ticket ที่อนุมัติแล้วรอหยิบ ไม่มีงานที่กำลังรัน และไม่มี PR ค้าง — อนุมัติแผนจากกองรอคุณเพื่อเติมคิว</p></div>`
     : `<div class="stack queue-main" data-ticket-list>
         ${running.length ? group("กำลังรัน", running.length, running.map(runningCard).join("")) : ""}
         ${review.length ? group("PR ค้าง", review.length, `<div class="panel queue-list">${review.map(reviewRow).join("")}</div>`) : ""}
+        ${staging.length ? group("รอทดสอบบน staging", staging.length, `<div class="panel queue-list">${staging.map(stagingRow).join("")}</div>`) : ""}
         ${quotaStopped.length ? group("หยุดเพราะโควตา", quotaStopped.length, `<div class="panel queue-list">${quotaStopped.map(quotaRow).join("")}</div>`) : ""}
         ${group(
           "รอหยิบ",
@@ -477,6 +487,22 @@ function reviewRow(t: QueueView["review"][number]): string {
       <span class="mono small muted">${esc(t.ref)}${t.pr ? ` · PR #${t.pr.number}` : ""}</span>
       ${t.pr?.url ? `<wa-button size="s" appearance="outlined" href="${esc(t.pr.url)}" target="_blank" rel="noreferrer">เปิด PR</wa-button>` : ""}
       ${t.cannotRun && canRun(t) ? cannotRunNote(t.cannotRun) : runButton(t, "filled")}
+    </div>`;
+}
+
+/** Merged and waiting for the owner to try it on staging: ผ่าน / ขอแก้ is the UAT todo in รอคุณ. */
+function stagingRow(t: QueueView["staging"][number]): string {
+  return `
+    <div class="queue-row is-slim" data-open-ticket="${esc(t.ref)}" tabindex="0">
+      ${pill("brand", "ทดสอบบน staging")}
+      <span class="queue-title">${esc(t.title)}</span>
+      <span class="mono small muted">${esc(t.ref)}${t.pr ? ` · PR #${t.pr.number}` : ""}</span>
+      ${
+        /^https?:\/\//i.test(t.staging)
+          ? `<wa-button size="s" appearance="outlined" href="${esc(t.staging)}" target="_blank" rel="noreferrer">เปิด staging</wa-button>`
+          : ""
+      }
+      <span class="small waiting-text">รอคุณทดสอบ — ผ่าน / ขอแก้ ที่ todo ในรอคุณ</span>
     </div>`;
 }
 

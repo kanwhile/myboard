@@ -94,3 +94,20 @@ test("รอคุณ is a pile of sheets with an answer for every kind of todo 
   const phrases = ["ใส่ค่าที่ปลายทางแล้ว", "ส่งคำตอบ", "ล็อกอินแล้ว", "ขอแก้", "อนุมัติทั้งหมดเข้าคิว", "ทำแล้ว", "Agent รออยู่", "ข้ามไปก่อน", "ไม่มีอะไรรอคุณแล้ว", "เสร็จวันนี้"];
   expect(phrases.filter((p) => !bundle.includes(p))).toEqual([]);
 });
+
+test("the page shows ทดสอบบน staging: its lane, staging link, คิว section and UAT todo", async () => {
+  board = await startTestBoard();
+
+  const { bundle } = await pageBundle(board);
+
+  // Lanes in order: …รอรีวิว PR, ทดสอบบน staging, เสร็จ.
+  const lanes = [...bundle.matchAll(/\{status:"([a-z-]+)",label:"[^"]*",shows:\[/g)].map((m) => m[1]);
+  expect(lanes).toEqual(["queued", "in-progress", "in-review", "on-staging", "done"]);
+  const wanted = [
+    '"on-staging":"ทดสอบบน staging"', // one label for the lane's status, pill and status picker
+    "เปิด staging", // a card on staging links to the ระบบ's staging (next to its PR)
+    "รอทดสอบบน staging", // the คิว tab's section
+    "ไม่ผ่าน — ขอแก้", // the UAT todo in รอคุณ: ผ่าน / ไม่ผ่าน — ขอแก้
+  ];
+  expect(wanted.filter((s) => !bundle.includes(s))).toEqual([]);
+});

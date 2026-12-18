@@ -5,6 +5,7 @@ import {
   PICK_STEP_LABELS,
   PICK_STEPS,
   PR_STATES,
+  nextUatBranch,
   prNeedsFix,
   SECTION,
   TICKET_STATUSES,
@@ -16,22 +17,26 @@ import {
 } from "./domain.ts";
 import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
+import { UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
 import { taskQueueConfig } from "./task-queue-config.ts";
 import { TOO_LARGE, attachmentNoun } from "./attachments.ts";
-import { MAX_ATTACHMENT_BYTES } from "./domain.ts";
+import { MAX_ATTACHMENT_BYTES, UAT_CHANGES } from "./domain.ts";
 
 /**
  * Where an Agent may move a Ticket (spec: State machine ของ Ticket).
  * Everything else — approving drafts, answering unclear, re-queueing, closing — is the owner's.
- * `in-review → done` happens only when the owner approves the "รีวิวและ merge PR" todo,
- * or merged the PR on GitHub (pr-sync.ts).
+ * A merged PR (the owner approves the "รีวิวและ merge PR" todo, or merged it on GitHub —
+ * pr-sync.ts) moves `in-review` to `on-staging`, or to `done` for a ระบบ without a staging link;
+ * only the owner's UAT todo takes a Ticket out of `on-staging` (ADR-0008).
  */
 export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
   draft: [],
   queued: ["in-progress"],
   "in-progress": ["in-review", "unclear"],
   "in-review": [],
+  // UAT is the owner's: a merge brings a Ticket here, the owner's ผ่าน / ขอแก้ takes it out.
+  "on-staging": [],
   // pick-task writes `## รอเจ้าของตัดสิน` during self-review and still opens its PR.
   unclear: ["in-review"],
   done: [],
@@ -39,6 +44,10 @@ export const AGENT_MOVES: Record<TicketStatus, TicketStatus[]> = {
 
 /** `source` of the "รีวิวและ merge PR" todo filed for a Ticket in review. */
 export const REVIEW_PR = "review-pr";
+
+
+/** The UAT todo's detail when the Agent wrote no `## วิธีทดสอบบน staging`. */
+const NO_UAT_STEPS = "ไม่มีวิธีทดสอบ — ทดสอบตาม acceptance criteria";
 
 /**
  * Board Core — the `devboard` tracker of /run-task-queue and /pick-task:
@@ -122,7 +131,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
       project: card.project,
       ticket: card.ref,
       title: `รีวิวและ merge PR #${card.pr.number} · ${card.ref} ${card.title}`,
-      detail: `ผ่าน = merge ใน GitHub แล้วบอร์ดปิด ${card.ref} ให้เอง (หรือติ๊กหลัง merge) · ไม่ผ่าน = กดขอแก้ แล้วกดรันให้ Agent แก้ใน PR เดิม`,
+      detail: `ผ่าน = merge ใน GitHub แล้วบอร์ดย้าย ${card.ref} ไปทดสอบบน staging (ระบบที่ไม่มี staging ปิดเป็น done) — หรือติ๊กหลัง merge · ไม่ผ่าน = กดขอแก้ แล้วกดรันให้ Agent แก้ใน PR เดิม`,
       where: card.pr.url ? { url: card.pr.url } : {},
       source: REVIEW_PR,
       once: true,
@@ -144,10 +153,39 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     }
   });
 
+  /**
+   * The one place a merged PR moves its Ticket, whether GitHub said so (pr-sync) or the
+   * owner ticked the review todo: a ระบบ with a staging link → on-staging + a UAT todo,
+   * one without → done (ADR-0008).
+   */
   function closeMerged(card: Ticket, pr: TicketPr) {
-    board.recordTicketWork(card.ref, { pr: { ...pr, state: "MERGED" } });
-    board.updateTicket(card.ref, { status: "done" }, "owner");
+    // The fix round after UAT, if one was open, ends with its PR merged.
+    board.recordTicketWork(card.ref, { pr: { ...pr, state: "MERGED" }, uatBranch: "" });
     desk.recordActivity({ project: card.project, text: `${card.ref} PR #${pr.number} → MERGED` });
+    const staging = board.getProject(card.project).links.staging;
+    if (!staging) {
+      board.updateTicket(card.ref, { status: "done" }, "owner");
+      return;
+    }
+    board.updateTicket(card.ref, { status: "on-staging" }, "owner");
+    desk.recordActivity({ project: card.project, text: `${card.ref} → ทดสอบบน staging` });
+    fileUat(board.getTicket(card.ref), staging);
+  }
+
+  /** One "ทดสอบบน staging" todo per merge, filed by the board with the Agent's test steps. */
+  function fileUat(card: Ticket, staging: string) {
+    const steps = card.sections.filter((s) => s.heading === SECTION.uatSteps).at(-1)?.body;
+    inbox.fileForBoard({
+      type: "approve",
+      project: card.project,
+      ticket: card.ref,
+      title: `ทดสอบบน staging · ${card.ref} ${card.title}`,
+      detail: steps || NO_UAT_STEPS,
+      where: /^https?:\/\//i.test(staging) ? { url: staging } : { place: staging },
+      source: UAT,
+      once: true,
+      toast: `${card.ref} merge แล้ว — ทดสอบบน staging`,
+    });
   }
 
   /** GitHub says the PR was merged: close its review todo and the Ticket, unless either moved on meanwhile. */
@@ -158,6 +196,36 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     if (todo) inbox.resolve(todo.id, {});
     else closeMerged(card, card.pr);
   }
+
+  // The owner tried it on staging: ผ่าน → done; ขอแก้ → their words under ขอแก้จากเจ้าของ, back to in-progress.
+  // Only while the Ticket still waits for UAT.
+  inbox.onResolved((request, verdict) => {
+    if (request.source !== UAT || !request.ticket) return;
+    const card = board.getTicket(request.ticket);
+    if (card.status !== "on-staging") return;
+    if (verdict.approved) {
+      board.updateTicket(card.ref, { status: "done" }, "owner");
+      desk.recordActivity({ project: card.project, text: `${card.ref} UAT ผ่าน` });
+    } else {
+      const words = (request.answer ?? "").replace(/^ขอแก้:\s*/, "");
+      const pr = card.pr ? ` (PR #${card.pr.number})` : "";
+      board.appendTicketSection(card.ref, SECTION.changes, `${UAT_CHANGES}${pr}: ${words}`, "owner");
+      // The fix round is the Ticket's from now on, whatever its status meanwhile (ADR-0008).
+      board.recordTicketWork(card.ref, { uatBranch: nextUatBranch(card) });
+      board.updateTicket(card.ref, { status: "in-progress" }, "owner");
+      desk.recordActivity({ project: card.project, text: `${card.ref} UAT ขอแก้` });
+    }
+  });
+
+  // A Ticket out of on-staging (the owner moved it by hand) leaves no UAT todo behind.
+  board.changes.subscribe((change) => {
+    if (change.type !== "ticket.updated") return;
+    const card = change.data as Ticket;
+    if (card.status === "on-staging") return;
+    for (const todo of inbox.openForTicket(card.ref)) {
+      if (todo.source === UAT) inbox.dismiss(todo.id, `ปิดเอง — ${card.ref} ย้ายออกจากทดสอบบน staging แล้ว`);
+    }
+  });
 
   /**
    * `report_card`: pick-task says where it works (branch, worktree, herdr tab,
@@ -353,7 +421,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     return { ticket, command };
   }
 
-  /** The คิว tab: running sessions, the queue (blocked ones last) and PRs waiting for review. */
+  /** The คิว tab: running sessions, the queue (blocked ones last), PRs waiting for review and Tickets on staging. */
   function queue(): QueueView {
     const queued = board.listTicketsByStatus("queued").map((t) => ({ ...t, waitingOn: waitingOn(t), cannotRun: cannotRun(t.ref) }));
     const working = [...board.listTicketsByStatus("in-progress"), ...board.listTicketsByStatus("in-review")];
@@ -364,6 +432,9 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
         .listTicketsByStatus("in-review")
         .filter((t) => !t.quotaStop)
         .map((t) => ({ ...t, next: reviewNext(t), cannotRun: prNeedsFix(t) ? cannotRun(t.ref) : null })),
+      staging: board
+        .listTicketsByStatus("on-staging")
+        .map((t) => ({ ...t, staging: board.getProject(t.project).links.staging })),
       quotaStopped: working.filter((t) => t.quotaStop),
     };
   }

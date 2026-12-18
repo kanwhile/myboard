@@ -273,6 +273,11 @@ const MIGRATIONS: string[] = [
   // The Agent that holds a Ticket: the last one that wrote on it through the tracker. A message
   // on the Ticket goes to it — not to whoever shares the name in the free-text ผู้ทำ (\`assignee\`).
   `ALTER TABLE tickets ADD COLUMN agent_id TEXT`,
+  // staging-uat: the branch of the fix round UAT on staging asked for, set when the owner asks
+  // ('' = none open), and the branch each run worked on — what tells the round's runs and
+  // worktrees from the merged PR's, whatever the Ticket's status meanwhile.
+  `ALTER TABLE tickets ADD COLUMN uat_branch TEXT NOT NULL DEFAULT '';
+   ALTER TABLE ticket_runs ADD COLUMN branch TEXT NOT NULL DEFAULT ''`,
 ];
 
 export function openDatabase(path: string): Database {

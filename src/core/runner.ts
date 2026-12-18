@@ -46,6 +46,8 @@ type Pending = {
   job: RunnerJob;
   machine: Machine;
   card: Ticket;
+  /** A new round of fixes after UAT: a new branch and worktree, no earlier session. */
+  fresh: boolean;
   /** The runner has it: its report decides. Until then a poll may take it. */
   taken: boolean;
   timer: ReturnType<typeof setTimeout>;
@@ -153,6 +155,22 @@ export function createRunner(
   const ticketId = (ref: string) => (db.query("SELECT id FROM tickets WHERE ref = ?").get(ref) as { id: number }).id;
 
   /**
+   * How this run works on the Ticket's PR, and on which branch. `fix` = repair the open PR
+   * on its branch. A fix round after UAT on staging (`card.uatBranch`, recorded when the
+   * owner asked — ADR-0008) always works on the round's branch; `uat` = its new PR is not
+   * linked yet, so the job carries the MERGED one and the work goes towards a new PR;
+   * `fresh` = no run of the round has begun yet (the Ticket's branch is still the merged
+   * one) — not tied to the machine of the last run, and its step starts over.
+   * `branch` = what the job hands the launcher: the round's, or the Ticket's with a PR to fix.
+   */
+  function prWork(card: Ticket): { fix: boolean; uat: boolean; fresh: boolean; branch: string | null } {
+    const fix = prNeedsFix(card);
+    const round = card.uatBranch;
+    if (!round) return { fix, uat: false, fresh: false, branch: fix ? card.branch || null : null };
+    return { fix, uat: card.pr?.state === "MERGED", fresh: card.branch !== round, branch: round };
+  }
+
+  /**
    * Start (or resume) work on a Ticket. It must be queued and not blocked, or
    * in-progress with nothing running, or in-review with a PR to fix (then it
    * goes back to in-progress, on the PR's branch). Resolves once OpenCode is up
@@ -226,7 +244,8 @@ export function createRunner(
    * progress that ran before is pinned to the machine of its last run — its
    * session and unpushed commits are in that worktree. A removed เครื่อง no
    * longer holds the Ticket (one added again under the same name is another
-   * machine), and a PR to fix is not pinned: its branch is pushed.
+   * machine), and a PR to fix is not pinned: its branch is pushed. Neither is a new
+   * round of fixes after UAT: what came before is merged.
    */
   function candidates(card: Ticket, code: string, repoPath: string) {
     const remote = machines.machinesFor(code);
@@ -234,7 +253,7 @@ export function createRunner(
       ...(repoPath ? [{ name: SERVER_MACHINE, connected: true }] : []),
       ...remote.map((m) => ({ name: m.name, connected: m.connected })),
     ];
-    const last = card.status === "in-progress" ? latestRunRow(db, ticketId(card.ref)) : null;
+    const last = card.status === "in-progress" && !prWork(card).fresh ? latestRunRow(db, ticketId(card.ref)) : null;
     const lastMachine = last && last.machine_id !== null ? machines.machineById(last.machine_id) : null;
     const pinned = last ? (last.machine_id === null ? SERVER_MACHINE : lastMachine && !lastMachine.removed ? lastMachine.machine.name : null) : null;
     return { pinned, targets, remote };
@@ -307,16 +326,16 @@ export function createRunner(
   /** Run on the server machine: this process makes the worktree and starts OpenCode. */
   async function run(card: Ticket, repo: string): Promise<{ ticket: Ticket }> {
     const id = ticketId(card.ref);
-    const fix = prNeedsFix(card);
-    const previous = latestRunOn(db, id, null);
+    const { fix, uat, fresh, branch } = prWork(card);
+    const previous = fresh ? null : latestRunOn(db, id, null);
     let proc: Launched;
     try {
       proc = await launch(
         {
           ref: card.ref,
           title: card.title,
-          branch: card.branch || null,
-          pr: fix ? card.pr : null,
+          branch,
+          pr: fix || uat ? card.pr : null,
           previous: previous && { worktree: previous.worktree, sessionId: previous.session_id },
         },
         repo,
@@ -330,9 +349,9 @@ export function createRunner(
     const runId = Number(
       db
         .query(
-          "INSERT INTO ticket_runs (ticket_id, session_id, worktree, log_path, pid, started_at) VALUES (?, ?, ?, ?, ?, ?)",
+          "INSERT INTO ticket_runs (ticket_id, session_id, worktree, branch, log_path, pid, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(id, proc.sessionId, proc.worktree, proc.logPath, proc.pid, now().toISOString()).lastInsertRowid,
+        .run(id, proc.sessionId, proc.worktree, proc.branch, proc.logPath, proc.pid, now().toISOString()).lastInsertRowid,
     );
 
     const early = await endedWithin(proc, graceMs);
@@ -343,13 +362,13 @@ export function createRunner(
       throw new BoardError("conflict", `เริ่มรัน ${card.ref} ไม่สำเร็จ: ${note}`);
     }
 
-    began(card, proc.branch, proc.worktree, null);
+    began(card, proc.branch, proc.worktree, null, fresh);
     void proc.exited.then((code) => settle(runId, card.ref, runOutcome(proc.logPath, code)));
     return { ticket: board.getTicket(card.ref) };
   }
 
   /** OpenCode is up: Activity, where it works, and the Ticket moves to in-progress. */
-  function began(card: Ticket, branch: string, worktree: string, machine: Machine | null) {
+  function began(card: Ticket, branch: string, worktree: string, machine: Machine | null, fresh: boolean) {
     const fix = prNeedsFix(card);
     desk.recordActivity({
       project: card.project,
@@ -357,7 +376,7 @@ export function createRunner(
     });
     // The Agent may have moved it already.
     const current = board.getTicket(card.ref);
-    const step = !current.step ? "worktree" : fix && current.step === card.step ? "code" : null;
+    const step = !current.step || fresh ? "worktree" : fix && current.step === card.step ? "code" : null;
     board.recordTicketWork(card.ref, { branch, worktree, ...(step ? { step } : {}) });
     if (current.status === "queued" || (current.status === "in-review" && prNeedsFix(current))) {
       board.updateTicket(card.ref, { status: "in-progress", ...(current.by ? {} : { by: "opencode" }) }, "owner");
@@ -372,15 +391,15 @@ export function createRunner(
    * gone — a runner that asks later does not get it.
    */
   function dispatch(card: Ticket, machine: Machine): Promise<{ ticket: Ticket }> {
-    const fix = prNeedsFix(card);
-    const previous = latestRunOn(db, ticketId(card.ref), machine.id);
+    const { fix, uat, fresh, branch } = prWork(card);
+    const previous = fresh ? null : latestRunOn(db, ticketId(card.ref), machine.id);
     const job: RunnerJob = {
       id: crypto.randomUUID(),
       project: card.project,
       ref: card.ref,
       title: card.title,
-      branch: card.branch || null,
-      pr: fix && card.pr ? { number: card.pr.number, state: card.pr.state, url: card.pr.url } : null,
+      branch,
+      pr: (fix || uat) && card.pr ? { number: card.pr.number, state: card.pr.state, url: card.pr.url } : null,
       previousSessionId: previous?.session_id || null,
     };
     return new Promise((resolve, reject) => {
@@ -388,7 +407,7 @@ export function createRunner(
         () => callOff(entry, `เครื่อง ${machine.name} ไม่ตอบว่าเริ่มรัน ${card.ref} ได้ภายใน ${Math.round(startTimeoutMs / 1000)} วินาที — ยกเลิกแล้ว ตรวจ devboard runner ที่เครื่องนั้น แล้วกดรันใหม่`),
         startTimeoutMs,
       );
-      const entry: Pending = { job, machine, card, taken: false, timer, resolve, reject };
+      const entry: Pending = { job, machine, card, fresh, taken: false, timer, resolve, reject };
       pending.set(job.id, entry);
       const waiter = waiters.get(machine.id);
       if (waiter) {
@@ -488,9 +507,9 @@ export function createRunner(
     noLongerWaiting(entry);
     try {
       db.query(
-        "INSERT INTO ticket_runs (ticket_id, session_id, worktree, started_at, machine_id, job_id) VALUES (?, ?, ?, ?, ?, ?)",
-      ).run(ticketId(entry.card.ref), sessionId, worktree, now().toISOString(), machine.id, jobId);
-      began(entry.card, branch, worktree, machine);
+        "INSERT INTO ticket_runs (ticket_id, session_id, worktree, branch, started_at, machine_id, job_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).run(ticketId(entry.card.ref), sessionId, worktree, branch, now().toISOString(), machine.id, jobId);
+      began(entry.card, branch, worktree, machine, entry.fresh);
       entry.resolve({ ticket: board.getTicket(entry.card.ref) });
     } catch (err) {
       entry.reject(err instanceof Error ? err : new Error(String(err)));

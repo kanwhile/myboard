@@ -2,7 +2,7 @@ import type { AgentKind } from "../src/core/agent-domain.ts";
 import type { Project } from "../src/core/domain.ts";
 import type { Note } from "../src/core/note-domain.ts";
 import type { Plan } from "../src/core/plan-domain.ts";
-import { REQUEST_TYPE_LABELS, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
+import { REQUEST_TYPE_LABELS, UAT, type InboxRequest, type RequestType } from "../src/core/request-domain.ts";
 import { inboxError, inboxRequests, inboxSummary, onInboxRefreshed, resyncInbox } from "./inbox.ts";
 import { onPlansRefreshed, pendingPlans, resyncPlans, roundLabel } from "./plans.ts";
 import { liftButton } from "./notes.ts";
@@ -266,7 +266,7 @@ function sheetHtml(s: Sheet, o: { closed: boolean; enter: boolean; at: number; t
           ${s.where ? `<span>·</span><span class="mono">${esc(s.where)}</span>` : ""}
           ${o.closed ? "" : corner}
         </div>
-        <div class="sheet-from">${from}<span>จาก <b>${esc(s.from?.name ?? "คุณ")}</b> · ${ago(s.createdAt)}</span></div>
+        <div class="sheet-from">${from}<span>จาก <b>${esc(s.from?.name ?? (s.request?.source === UAT ? "บอร์ด" : "คุณ"))}</b> · ${ago(s.createdAt)}</span></div>
         <h2>${esc(s.title)}</h2>
         ${s.body ? `<div class="letter">${esc(s.body)}</div>` : ""}
         <div class="answer">
@@ -346,6 +346,14 @@ function answer(s: Sheet): string {
         ${w.file ? `<div class="dest"><span class="mono">${esc(w.file)}</span>${fileButtons(w.file)}</div>` : ""}
         ${w.place ? `<div class="muted">ที่ ${esc(w.place)}</div>` : ""}`;
     case "approve":
+      if (r!.source === UAT) {
+        // ADR-0008: ผ่าน closes the Ticket as done; ไม่ผ่าน — ขอแก้ sends it back to กำลังทำ.
+        return `
+        <div class="answer-label">ทดสอบบน staging ตามขั้นด้านบน</div>
+        ${w.url ? linkButton(w.url, "เปิด staging") : ""}
+        ${w.place ? `<div class="muted">staging: ${esc(w.place)}</div>` : ""}
+        ${textArea(d, "comment", "ไม่ผ่านตรงไหน (กดไม่ผ่าน — ขอแก้ต้องใส่)", "เช่น กดตัดสต็อกแล้วจำนวนไม่ลด")}`;
+      }
       return `
         <div class="answer-label">ตรวจก่อนอนุมัติ</div>
         ${w.url ? linkButton(w.url, /\/pull\//.test(w.url) ? "เปิด PR ใน GitHub" : "เปิดดู") : ""}
@@ -403,7 +411,9 @@ function actions(s: Sheet, closed: boolean): string {
     plan: "อนุมัติทั้งหมดเข้าคิว",
     manual: "ทำแล้ว",
   };
-  const secondary: Partial<Record<Kind, string>> = { approve: "ขอแก้", plan: agent ? `ส่งกลับให้ ${agent} แก้` : "ส่งกลับให้แก้" };
+  const uat = s.request?.source === UAT;
+  if (uat) primary.approve = "ผ่าน";
+  const secondary: Partial<Record<Kind, string>> = { approve: uat ? "ไม่ผ่าน — ขอแก้" : "ขอแก้", plan: agent ? `ส่งกลับให้ ${agent} แก้` : "ส่งกลับให้แก้" };
   const off = closed || !ready(s) ? "disabled" : "";
   const keep =
     s.kind === "decision"
@@ -585,7 +595,8 @@ async function sendTodo(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
     noteReason = reply.noteReason;
     note = reply.label;
   }
-  if (r.type === "approve" && which === "primary") {
+  // UAT ผ่าน is the bare answer: the board reads anything else as ขอแก้ (ADR-0008).
+  if (r.type === "approve" && which === "primary" && r.source !== UAT) {
     const comment = String(d.comment ?? "").trim();
     if (comment) body = { comment };
   }
@@ -613,7 +624,11 @@ async function sendTodo(s: Sheet, which: "primary" | "secondary"): Promise<Sent>
     agent: res.agent?.name ?? null,
     title: r.title,
     note,
-    toast: prReview ? "ส่งคำขอแก้แล้ว — กด “รันแก้ตามรีวิว” ในแท็บคิวให้ Agent แก้ต่อ" : undefined,
+    toast: prReview
+      ? "ส่งคำขอแก้แล้ว — กด “รันแก้ตามรีวิว” ในแท็บคิวให้ Agent แก้ต่อ"
+      : r.source === UAT && "changes" in body
+        ? "ส่งคำขอแก้แล้ว — Ticket กลับไปกำลังทำ กดรันให้ Agent แก้บน branch ใหม่"
+        : undefined,
   };
 }
 

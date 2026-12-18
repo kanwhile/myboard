@@ -7,7 +7,7 @@ import { kindOf } from "./drawer.ts";
 import { openTodos } from "./inbox.ts";
 import { liftButton, projectNotes } from "./notes.ts";
 import { draftApproveButton, projectPlans } from "./plans.ts";
-import { ciPill, prPill, runStatus } from "./queue.ts";
+import { ciPill, prPill, runStatus, stagingLink } from "./queue.ts";
 import { renderRunTargets } from "./machines.ts";
 import { NOTE_KIND_MEANING, avatar, meaningPill, optionValue, pill, stepBar, type Meaning } from "./kit.ts";
 import { healthHue, meaningHue } from "./meaning.ts";
@@ -37,6 +37,7 @@ export const COLUMNS: { status: TicketStatus; label: string; shows: TicketStatus
   { status: "queued", label: "ต้องทำ", shows: ["queued"] },
   { status: "in-progress", label: "กำลังทำ", shows: ["in-progress", "unclear"] },
   { status: "in-review", label: "รอรีวิว PR", shows: ["in-review"] },
+  { status: "on-staging", label: "ทดสอบบน staging", shows: ["on-staging"] },
   { status: "done", label: "เสร็จ", shows: ["done"] },
 ];
 
@@ -67,7 +68,7 @@ export function renderProjectView(d: ProjectPageData): string {
             ${tab("timeline", "ไทม์ไลน์", d.activity.length)}
             ${tab("notes", "โน้ต", notes.length)}
             ${tab("agents", "Agent", agents.length)}
-            <wa-tab-panel name="tickets">${renderKanban(p.code, d.tickets, agents, d.openRef)}</wa-tab-panel>
+            <wa-tab-panel name="tickets">${renderKanban(p, d.tickets, agents, d.openRef)}</wa-tab-panel>
             <wa-tab-panel name="timeline">${renderTimeline(d.activity)}</wa-tab-panel>
             <wa-tab-panel name="notes">${renderNotes(p.code, notes)}</wa-tab-panel>
             <wa-tab-panel name="agents">${renderAgents(d.tickets, agents)}</wa-tab-panel>
@@ -104,9 +105,10 @@ function renderBand(p: Project): string {
 
 /* ===== Tickets: the Kanban ===== */
 
-function renderKanban(code: string, tickets: Ticket[], agents: Agent[], openRef: string | null): string {
+function renderKanban(p: Project, tickets: Ticket[], agents: Agent[], openRef: string | null): string {
+  const code = p.code;
   const drafts = tickets.filter((t) => t.status === "draft");
-  const card = (t: Ticket) => renderCard(t, agents, openRef);
+  const card = (t: Ticket) => renderCard(t, agents, openRef, p.links.staging);
   return `
     <div class="kanban">
       ${COLUMNS.map((col) => {
@@ -134,7 +136,7 @@ function renderKanban(code: string, tickets: Ticket[], agents: Agent[], openRef:
     </div>`;
 }
 
-function renderCard(t: Ticket, agents: Agent[], openRef: string | null): string {
+function renderCard(t: Ticket, agents: Agent[], openRef: string | null, staging: string): string {
   const waiting = t.blocked && t.status !== "done";
   const cls = [
     "ticket-card",
@@ -151,6 +153,7 @@ function renderCard(t: Ticket, agents: Agent[], openRef: string | null): string 
     t.quotaStop ? pill("danger", "หยุดเพราะโควตา", { icon: "gauge" }) : "",
     t.priority === "P1" && t.status !== "done" ? pill("danger", "P1") : "",
     prPill(t.pr),
+    t.status === "on-staging" ? stagingLink(staging) : "",
     t.status === "done" ? "" : ciPill(t.ci),
   ].filter(Boolean).join("");
   return `

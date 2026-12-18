@@ -15,7 +15,7 @@
  * Bump RUNNER_PROTOCOL whenever a runner built before the change could not
  * work with a board built after it (or the other way round).
  */
-export const RUNNER_PROTOCOL = 5;
+export const RUNNER_PROTOCOL = 7;
 
 /**
  * Runs (since protocol 2). The runner asks; the board never calls a machine.
@@ -57,14 +57,27 @@ export const RUNNER_PROTOCOL = 5;
  *        nothing is known about the report — say it again later. A `started`
  *        may have been taken, so OpenCode goes on meanwhile.
  * Protocol 2 runners took a 5xx for a final answer and dropped the run.
+ *
+ * Protocol 6: a job's `pr` may be MERGED — UAT on staging asked for changes, and the
+ * runner starts `<branch>-uat<n>` from origin's main (or goes on with the round its
+ * previous session began). A runner before protocol 6 would have pushed to the merged PR.
+ *
+ * Protocol 7: the board names the fix round's branch (`<branch>-uat<n>`, recorded on the
+ * Ticket when the owner asks for changes) in `branch`, with `pr` MERGED before the round's
+ * PR is linked and with `pr` null after — the runner works on that branch either way, in the
+ * worktree that holds it or a new one (from the branch, else from origin's main). A protocol 6
+ * runner would number the round itself (a second `-uat` branch after a failed start) and,
+ * once the new PR was linked, go back to `task/<ref>`.
  */
 
 /**
  * Worktrees of merged Tickets (since protocol 4, ticket 20). The runner asks
  * now and then; the board answers with refs only, never a path.
  *
- *   GET  /api/runner/cleanup          → { refs: string[] }  Tickets done with their PR merged whose
- *                                      runs on this machine left a worktree to deal with (none still running)
+ *   GET  /api/runner/cleanup          → { refs: string[] }  Tickets with their PR merged, whatever their
+ *                                      status (`on-staging` too, staging-uat 02), whose runs on this machine
+ *                                      left a worktree to deal with (none still running) — and whose latest
+ *                                      run here was the merged PR's, not a fix round after UAT (409 if told)
  *   POST /api/runner/cleanup/:ref     CleanupReport          what became of this machine's worktree of it
  *
  * The runner finds the worktree in its own record of the Ticket (`runner-runs.json`)
@@ -92,9 +105,9 @@ export type RunnerJob = {
   project: string;
   ref: string;
   title: string;
-  /** The Ticket's recorded branch; only meaningful with `pr`. */
+  /** The branch to work on: the PR's to fix, or a fix round's after UAT (protocol 7); null = `task/<ref>`. */
   branch: string | null;
-  /** The PR this run repairs, or null. */
+  /** The PR this run repairs, or null. MERGED = a new PR after UAT on staging asked for changes (protocol 6). */
   pr: { number: number; state: string; url: string } | null;
   /** Session of the Ticket's latest run on this same machine, to continue it; the runner knows the worktree. */
   previousSessionId: string | null;

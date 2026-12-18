@@ -43,7 +43,11 @@ export type Project = {
   tickets: TicketSummary;
 };
 
-export const TICKET_STATUSES = ["draft", "queued", "in-progress", "in-review", "unclear", "done"] as const;
+/**
+ * `on-staging` (ทดสอบบน staging): the PR is merged and the owner tries it on staging
+ * before the Ticket is done (ADR-0008). Only the owner moves a Ticket out of it.
+ */
+export const TICKET_STATUSES = ["draft", "queued", "in-progress", "in-review", "on-staging", "unclear", "done"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export const PRIORITIES = ["P1", "P2", "P3"] as const;
@@ -83,6 +87,7 @@ export type CiState = (typeof CI_STATES)[number];
  * Write-back headings pick-task uses (stored without the leading `## `).
  * - `คำถาม` / `รอเจ้าของตัดสิน` → a decision todo; an in-progress Ticket goes unclear
  * - `หยุดเพราะโควตา` → quotaStop, shown in Attention and the คิว tab
+ * - `วิธีทดสอบบน staging` → the steps (ทำอะไร → ควรเห็นอะไร) the UAT todo shows; optional
  * The board writes back the owner's side under `คำตอบเจ้าของ` and `ขอแก้จากเจ้าของ`.
  */
 export const SECTION = {
@@ -91,6 +96,7 @@ export const SECTION = {
   quotaStop: "หยุดเพราะโควตา",
   answer: "คำตอบเจ้าของ",
   changes: "ขอแก้จากเจ้าของ",
+  uatSteps: "วิธีทดสอบบน staging",
 } as const;
 
 /** One write-back on a Ticket. `by` is the Agent's name or "owner". */
@@ -199,6 +205,11 @@ export type Ticket = {
   model: string;
   /** Current pick-task step, or null before the Agent reports one. */
   step: PickStep | null;
+  /**
+   * The branch of the fix round UAT on staging asked for (`<branch>-uat<n>`, ADR-0008), from
+   * the owner's ขอแก้ until that round's PR is merged or the Ticket is done; null = none open.
+   */
+  uatBranch: string | null;
   pr: TicketPr | null;
   /** CI of `pr` as the board last read it from GitHub; null until read, and again for a new PR. */
   ci: CiState | null;
@@ -217,7 +228,7 @@ export type Ticket = {
 };
 
 /**
- * Buckets for display: ทำอยู่ = in-progress + in-review + unclear · รอทำ = queued ·
+ * Buckets for display: ทำอยู่ = in-progress + in-review + on-staging + unclear · รอทำ = queued ·
  * เสร็จ = done · Draft = draft. `total` and `progress` leave drafts out.
  */
 export type TicketSummary = {
@@ -251,6 +262,29 @@ export function prNeedsFix(t: { pr: TicketPr | null }): boolean {
   return t.pr?.state === "CHANGES_REQUESTED" || t.pr?.state === "DIRTY";
 }
 
+/** How the board starts the owner's words under `ขอแก้จากเจ้าของ` when UAT on staging asked for changes. */
+export const UAT_CHANGES = "UAT บน staging";
+
+const UAT_ROUND = /-uat(\d+)$/;
+
+/**
+ * The branch of the next fix round after UAT on staging, recorded on the Ticket when the
+ * owner asks for changes: `<branch>-uat<n>`, one after the merged branch's own round.
+ */
+export function nextUatBranch(t: Pick<Ticket, "ref" | "branch">): string {
+  const merged = t.branch || `task/${t.ref.toLowerCase()}`;
+  const round = UAT_ROUND.exec(merged);
+  return round ? merged.replace(UAT_ROUND, `-uat${Number(round[1]) + 1}`) : `${merged}-uat1`;
+}
+
+/**
+ * A run on the Ticket that worked on `branch` was not the fix round now open, so it was the
+ * merged PR's (or an earlier one's): its worktree may go once the PR is merged.
+ */
+export function outsideUatRound(t: Pick<Ticket, "uatBranch">, branch: string): boolean {
+  return t.uatBranch === null || branch !== t.uatBranch;
+}
+
 /**
  * What the next /run-task-queue round does with a Ticket in review:
  * fix-conflict (PR DIRTY) · address-review (CHANGES_REQUESTED) ·
@@ -270,6 +304,8 @@ export type QueueView = {
   queued: (Ticket & { waitingOn: string[]; cannotRun: string | null })[];
   /** in-review Tickets and what the next round does; `cannotRun` as above, for a PR to fix. */
   review: (Ticket & { next: ReviewNext; cannotRun: string | null })[];
+  /** on-staging Tickets waiting for the owner's UAT, with their ระบบ's staging link (ADR-0008). */
+  staging: (Ticket & { staging: string })[];
   /** in-progress / in-review Tickets stopped for quota, waiting for "ใส่กลับเข้าคิว". */
   quotaStopped: Ticket[];
 };

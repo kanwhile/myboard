@@ -31,7 +31,7 @@ import { machineLabel } from "./machines.ts";
 import { imageMarkdown, linkMarkdown, renderMarkdown } from "./markdown.ts";
 import { openNew, projectNotes } from "./notes.ts";
 import { draftApproveButton } from "./plans.ts";
-import { canRun, ciPill, pickTicket, prPill, requeueButton, runButton, runCommand, runLabel, runTicket } from "./queue.ts";
+import { canRun, ciPill, pickTicket, prPill, requeueButton, runButton, runCommand, runLabel, runTicket, stagingLink } from "./queue.ts";
 import { hashWithTicket, hashWithoutTicket, ticketInHash } from "./ticket-route.ts";
 
 /**
@@ -353,6 +353,7 @@ function props(t: Ticket): string {
       ${row("Branch", t.branch ? `<code>${esc(t.branch)}</code>` : none("ยังไม่รายงาน"))}
       ${work}
       ${row("PR", t.pr ? prPill(t.pr) + ciPill(t.ci) : none("ยังไม่เปิด"))}
+      ${t.status === "on-staging" ? row("Staging", stagingLink(state.project?.links.staging) || none("ระบบยังไม่มีลิงก์ staging")) : ""}
       ${row("สร้างโดย", `${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}${t.planId ? ` <span class="muted">· แผน #${t.planId}</span>` : ""}`)}
       ${row("Priority", `<wa-select size="s" class="dw-control dw-narrow sr-label" label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>`)}
       ${row(
@@ -855,6 +856,8 @@ function actions(t: Ticket): string {
       return t.planId
         ? `<wa-button variant="brand" data-open-plan="${t.planId}">ตรวจในแผน<wa-icon slot="end" name="arrow-right"></wa-icon></wa-button>`
         : draftApproveButton(t);
+    case "on-staging":
+      return `<a class="dw-go" href="#/inbox">ผ่าน / ขอแก้ ที่ todo ในรอคุณ</a>`;
     case "done":
       return `<wa-button appearance="outlined" data-dw-status="queued"><wa-icon slot="start" name="rotate-left"></wa-icon>เปิดใหม่</wa-button>`;
     case "in-review":

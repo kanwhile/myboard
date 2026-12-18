@@ -378,3 +378,172 @@ describe("list_cards", () => {
     expect((await toolError(token, "list_cards", { status: "queued", project: "NOPE" })).kind).toBe("not-found");
   });
 });
+
+/** staging-uat 01 — a merged PR goes to ทดสอบบน staging when the ระบบ has a staging link. */
+describe("ทดสอบบน staging (on-staging)", () => {
+  const STAGING = "https://staging.pos.example";
+
+  /** POS-1 in review with PR #7 open; `staging` is the ระบบ's staging link ("" = none). */
+  async function inReview(staging = STAGING) {
+    board = await startTestBoard();
+    await addProject("POS", { links: { staging } });
+    const agent = await connectAgent(board, { name: "cc-1" });
+    await addTicket("POS", { title: "ตัดสต็อก" });
+    await tool(agent.token, "set_card_status", { ref: "POS-1", status: "in-progress" });
+    await tool(agent.token, "set_card_pr", { ref: "POS-1", number: 7, url: "https://github.com/o/r/pull/7", state: "OPEN" });
+    await tool(agent.token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    return agent.token;
+  }
+  const openTodos = async () => (await (await board.get("/api/requests?status=open")).json()).requests;
+  const ticket = async () => (await (await board.get("/api/tickets/POS-1")).json()).ticket;
+  const tick = (id: number, body = {}) => board.post(`/api/requests/${id}/resolve`, body);
+  /** The owner approves the review todo (gh cannot be asked in tests, so the tick counts as merged). */
+  async function merge() {
+    const review = (await openTodos()).find((r: any) => r.source === "review-pr");
+    expect((await tick(review.id)).status).toBe(200);
+  }
+  const uatTodo = async () => (await openTodos()).find((r: any) => r.source === "uat");
+
+  test("an Agent can neither move a Ticket into on-staging nor out of it", async () => {
+    const token = await inReview();
+    expect((await toolError(token, "set_card_status", { ref: "POS-1", status: "on-staging" })).kind).toBe("conflict");
+    await merge();
+    expect((await ticket()).status).toBe("on-staging");
+    for (const status of ["done", "in-progress", "in-review"]) {
+      const err = await toolError(token, "set_card_status", { ref: "POS-1", status });
+      expect(err.kind).toBe("conflict");
+      expect(err.message).toContain("รอเจ้าของ");
+    }
+    expect((await ticket()).status).toBe("on-staging");
+  });
+
+  test("a merge files one UAT todo for the owner with the staging link and the Agent's test steps", async () => {
+    const token = await inReview();
+    await tool(token, "append_card_section", {
+      ref: "POS-1",
+      heading: "## วิธีทดสอบบน staging",
+      body: "1. เปิดหน้าขาย → เห็นปุ่มตัดสต็อก",
+    });
+    await merge();
+    const todos = await openTodos();
+    expect(todos).toHaveLength(1);
+    expect(todos[0]).toMatchObject({
+      type: "approve",
+      source: "uat",
+      ticket: "POS-1",
+      project: "POS",
+      title: "ทดสอบบน staging · POS-1 ตัดสต็อก",
+      where: { url: STAGING },
+      detail: "1. เปิดหน้าขาย → เห็นปุ่มตัดสต็อก",
+      agent: null,
+      blocking: false,
+    });
+    const { activity } = await (await board.get("/api/activity?project=POS")).json();
+    expect(activity.some((a: any) => a.text === "POS-1 → ทดสอบบน staging")).toBe(true);
+  });
+
+  test("without test steps the UAT todo warns the owner to test by the acceptance criteria", async () => {
+    await inReview();
+    await merge();
+    expect((await uatTodo()).detail).toContain("ไม่มีวิธีทดสอบ — ทดสอบตาม acceptance criteria");
+  });
+
+  test("a ระบบ without a staging link closes the Ticket as done on merge, with no UAT todo", async () => {
+    await inReview("");
+    await merge();
+    expect((await ticket()).status).toBe("done");
+    expect(await openTodos()).toEqual([]);
+  });
+
+  test("the staging link counts from the merge on: adding it later sends the next merge to UAT", async () => {
+    await inReview("");
+    await board.patch("/api/projects/POS", { links: { staging: STAGING } });
+    await merge();
+    expect((await ticket()).status).toBe("on-staging");
+  });
+
+  test("ผ่าน closes the Ticket as done", async () => {
+    await inReview();
+    await merge();
+    expect((await tick((await uatTodo()).id)).status).toBe(200);
+    const card = await ticket();
+    expect(card.status).toBe("done");
+    expect(card.history.at(-1)).toMatchObject({ actor: "owner", from: "on-staging", to: "done" });
+    expect(await openTodos()).toEqual([]);
+    const { activity } = await (await board.get("/api/activity?project=POS")).json();
+    expect(activity.some((a: any) => a.text === "POS-1 UAT ผ่าน")).toBe(true);
+  });
+
+  test("ผ่าน with a comment still closes the Ticket as done", async () => {
+    await inReview();
+    await merge();
+    expect((await tick((await uatTodo()).id, { comment: "ใช้ได้ แต่ปุ่มสีจางไปนิด" })).status).toBe(200);
+    const card = await ticket();
+    expect(card.status).toBe("done");
+    expect(card.sections.some((s: any) => s.heading === "ขอแก้จากเจ้าของ")).toBe(false);
+  });
+
+  test("ขอแก้ sends the Ticket back to in-progress with the owner's words under ขอแก้จากเจ้าของ", async () => {
+    await inReview();
+    await merge();
+    expect((await tick((await uatTodo()).id, { changes: "ปุ่มตัดสต็อกกดแล้วไม่เกิดอะไร" })).status).toBe(200);
+    const card = await ticket();
+    expect(card.status).toBe("in-progress");
+    expect(card.pr).toMatchObject({ number: 7, state: "MERGED" });
+    expect(card.sections.at(-1)).toMatchObject({
+      heading: "ขอแก้จากเจ้าของ",
+      by: "owner",
+      body: "UAT บน staging (PR #7): ปุ่มตัดสต็อกกดแล้วไม่เกิดอะไร",
+    });
+    const { activity } = await (await board.get("/api/activity?project=POS")).json();
+    expect(activity.some((a: any) => a.text === "POS-1 UAT ขอแก้")).toBe(true);
+  });
+
+  test("a fixed PR merged again comes back to ทดสอบบน staging with a new UAT todo", async () => {
+    const token = await inReview();
+    await merge();
+    await tick((await uatTodo()).id, { changes: "ยังไม่ตัดสต็อก" });
+    await tool(token, "set_card_pr", { ref: "POS-1", number: 8, url: "https://github.com/o/r/pull/8", state: "OPEN" });
+    await tool(token, "set_card_status", { ref: "POS-1", status: "in-review" });
+    await merge();
+    expect(await ticket()).toMatchObject({ status: "on-staging", pr: { number: 8, state: "MERGED" } });
+    const uat = (await openTodos()).filter((r: any) => r.source === "uat");
+    expect(uat).toHaveLength(1);
+  });
+
+  test("the owner moving the Ticket out of on-staging by hand closes its UAT todo and nothing else", async () => {
+    await inReview();
+    await merge();
+    const todo = await uatTodo();
+    await ownerSetStatus("POS-1", "done");
+    expect(await openTodos()).toEqual([]);
+    const { request } = await (await board.get(`/api/requests/${todo.id}`)).json();
+    expect(request.status).toBe("done");
+    expect(request.answer).toContain("ย้ายออกจากทดสอบบน staging");
+    const card = await ticket();
+    expect(card.status).toBe("done");
+    expect(card.sections.some((s: any) => s.heading === "ขอแก้จากเจ้าของ")).toBe(false);
+  });
+
+  test("a UAT todo ticked after the Ticket moved on changes nothing", async () => {
+    await inReview();
+    await merge();
+    const todo = await uatTodo();
+    // the owner moves it while staying on another status that is not on-staging; the todo is closed with it
+    await ownerSetStatus("POS-1", "in-progress");
+    expect((await tick(todo.id, { changes: "x" })).status).toBe(409);
+    expect((await ticket()).status).toBe("in-progress");
+  });
+
+  test("GET /api/queue lists Tickets on staging with the ระบบ's staging link and their PR", async () => {
+    await inReview();
+    await merge();
+    const queue = await (await board.get("/api/queue")).json();
+    expect(queue.review).toEqual([]);
+    expect(queue.staging.map((t: any) => [t.ref, t.staging, t.pr.number, t.pr.state])).toEqual([
+      ["POS-1", STAGING, 7, "MERGED"],
+    ]);
+    await tick((await uatTodo()).id);
+    expect((await (await board.get("/api/queue")).json()).staging).toEqual([]);
+  });
+});
