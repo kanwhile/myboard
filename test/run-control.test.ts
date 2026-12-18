@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MAX_LOG_TAIL } from "../src/core/runner-protocol.ts";
 import { pageBundle, startTestBoard, type TestBoard } from "./helpers.ts";
 import {
   eventually,
+  fakeCalls,
+  faultyBoard,
   makeRepo,
   makeTestHome,
   addMachine,
+  rawMachine,
   runnerFetch,
   releaseFakes,
   runMachine,
@@ -27,10 +31,13 @@ import {
 let board: TestBoard;
 let dir = "";
 const homes: TestHome[] = [];
+let link: ReturnType<typeof faultyBoard> | null = null;
 
 afterEach(async () => {
   if (dir) releaseFakes(dir);
   await Promise.all(homes.splice(0).map((h) => h.cleanup()));
+  await link?.stop();
+  link = null;
   await board?.stop();
   if (dir) rmSync(dir, { recursive: true, force: true });
   dir = "";
@@ -47,8 +54,8 @@ async function setup(opts: { server?: boolean; fake?: Fake; quickOffline?: boole
   await board.post("/api/projects", { code: "POS", name: "POS", ...(opts.server ? { repoPath: makeRepo(dir, "server-repo") } : {}) });
 }
 
-async function machine(name: string, fake: Fake = { hold: true }): Promise<TestMachine> {
-  const m = await runMachine(board, dir, name, { fake });
+async function machine(name: string, fake: Fake = { hold: true }, boardUrl?: string): Promise<TestMachine> {
+  const m = await runMachine(board, dir, name, { fake, boardUrl });
   homes.push(m.home);
   return m;
 }
@@ -267,6 +274,70 @@ describe("the log of a run", () => {
     expect(body.lines).toContain("ติดที่ test ของ POS");
     expect(body.lines).toContain("bash · bun test");
   }, 20_000);
+
+  test("on another machine: the runner sends readable lines, with that machine's repo, worktree and HOME taken out", async () => {
+    await setup();
+    link = faultyBoard(board);
+    const m = await machine("macbook", { hold: true }, link.url);
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+    const [call] = await eventually(async () => fakeCalls(dir, "macbook").length > 0 && fakeCalls(dir, "macbook"));
+    const worktree = call!.cwd;
+    // What OpenCode printed there names that machine's own folders.
+    writeFileSync(
+      join(dir, "macbook-output"),
+      JSON.stringify({ type: "step_start", sessionID: "x", part: { cwd: worktree } }) + "\n" +
+        said(`แก้ ${worktree}/src/a.ts แล้ว`) +
+        `plain ${m.repo}/README.md\n` +
+        said(`ค่าอยู่ที่ ${m.home.home}/.config/pos`),
+    );
+
+    releaseFakes(dir);
+    await runState("POS-1", "ended");
+
+    const [sent] = link.sent(/\/ended$/);
+    for (const path of [worktree, m.repo, m.home.home]) expect(sent).not.toContain(path);
+    expect(JSON.parse(sent!).log).not.toContain("step_start");
+    const body = await (await log("POS-1")).json();
+    expect(body.lines).toEqual(["แก้ <worktree>/src/a.ts แล้ว", "plain <repo>/README.md", "ค่าอยู่ที่ ~/.config/pos"]);
+  }, 20_000);
+
+  test("on another machine: the runner sends at most MAX_LOG_TAIL bytes, whole lines only", async () => {
+    await setup();
+    link = faultyBoard(board);
+    // 3-byte characters: fewer UTF-16 chars than bytes.
+    const lines = Array.from({ length: 1500 }, (_, i) => `บรรทัด ${i} ${"ก".repeat(20)}`);
+    await machine("macbook", { output: lines.join("\n") + "\n" }, link.url);
+    await addTicket();
+    expect((await run("POS-1")).status).toBe(200);
+    await runState("POS-1", "ended");
+
+    const sent = JSON.parse(link.sent(/\/ended$/)[0]!).log as string;
+    expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(MAX_LOG_TAIL);
+    const got = sent.trim().split("\n");
+    expect(got.length).toBeGreaterThan(100);
+    expect(got.every((l) => lines.includes(l))).toBe(true);
+    expect(got.at(-1)).toBe(lines.at(-1));
+  }, 20_000);
+
+  test("the board keeps at most MAX_LOG_TAIL bytes of a reported log, cut at a line start", async () => {
+    await setup();
+    const m = await rawMachine(board, "imac");
+    await addTicket();
+    const running = run("POS-1");
+    const job = await m.take({ sessionId: "ses_abc", worktree: "/w", branch: "pos-1" });
+    expect((await running).status).toBe(200);
+    const lines = Array.from({ length: 1500 }, (_, i) => `บรรทัด ${i} ${"ก".repeat(20)}`);
+
+    const res = await m.report(job.id, "ended", { failed: false, note: "", log: lines.join("\n") + "\n" });
+
+    expect(res.status).toBe(200);
+    const body = await (await log("POS-1")).json();
+    expect(Buffer.byteLength(body.lines.join("\n"))).toBeLessThanOrEqual(MAX_LOG_TAIL);
+    expect(body.lines.length).toBeGreaterThan(100);
+    expect(body.lines.every((l: string) => lines.includes(l))).toBe(true);
+    expect(body.lines.at(-1)).toBe(lines.at(-1));
+  });
 });
 
 test("the page stops a run, opens its log and shows the board's reason, with no rule of its own", async () => {

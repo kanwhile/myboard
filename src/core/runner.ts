@@ -6,7 +6,7 @@ import { endedWithin, isAlive, launch, LaunchError, logTail, readableLog, runOut
 import { SERVER_MACHINE, type Machine, type RunPlacement, type RunTarget } from "./machine-domain.ts";
 import type { Machines } from "./machines.ts";
 import { latestRunOn, latestRunRow, type RunRow } from "./runs.ts";
-import { isBranchName, isSessionId, MAX_LOG_TAIL, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
+import { isBranchName, isSessionId, lastLines, MAX_LOG_TAIL, POLL_HOLD_MS, START_TIMEOUT_MS, type RunnerJob } from "./runner-protocol.ts";
 
 /**
  * Board Core — "รัน" (ADR-0006, ADR-0007): start OpenCode on a Ticket.
@@ -487,7 +487,7 @@ export function createRunner(
     record(run.id, run.ref, {
       failed: input.failed === true,
       note: typeof input.note === "string" ? clip(input.note, 1000) : "",
-      ...(typeof input.log === "string" ? { log: input.log.slice(-MAX_LOG_TAIL) } : {}),
+      ...(typeof input.log === "string" ? { log: lastLines(input.log, MAX_LOG_TAIL) } : {}),
     });
   }
 
@@ -570,13 +570,13 @@ export function createRunner(
     const row = latestRunRow(db, ticketId(card.ref));
     if (!row || !card.run) throw new BoardError("not-found", `${card.ref} ยังไม่เคยรันจากบอร์ด — ยังไม่มี log`);
     const { machine, state } = card.run;
-    let raw = "";
+    let lines: string[] = [];
     let note = "";
-    if (row.machine_id === null) raw = row.log_path ? logTail(row.log_path, MAX_LOG_TAIL) : "";
-    else if (row.log_tail !== null) raw = row.log_tail;
+    if (row.machine_id === null) lines = readableLog(row.log_path ? logTail(row.log_path, MAX_LOG_TAIL) : "");
+    // A เครื่อง sends lines that are readable already (runner-protocol.ts).
+    else if (row.log_tail !== null) lines = row.log_tail.split("\n").filter((line) => line.trim());
     else if (row.ended_at === null) note = `log อยู่ที่เครื่อง ${machine} — บอร์ดได้ท้าย log เมื่อการรันจบ ระหว่างนี้เปิด session ที่เครื่องนั้นเพื่อดูสด`;
     else note = `เครื่อง ${machine} ไม่ได้ส่ง log มากับรายงานว่าจบ — log อยู่ที่เครื่องนั้น`;
-    const lines = readableLog(raw);
     if (!lines.length && !note) note = "ยังไม่มีอะไรใน log";
     return { ref: card.ref, machine, state, startedAt: row.started_at, endedAt: row.ended_at, lines, note };
   }

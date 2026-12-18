@@ -22,7 +22,7 @@ export type RunRow = {
   job_id: string | null;
   /** When the owner asked to stop it; NULL = nobody did. */
   stop_requested_at: string | null;
-  /** The end of OpenCode's log, sent by a เครื่อง's runner with the end of the run. NULL on the server (its log file is here). */
+  /** The end of OpenCode's log as lines to read (its paths hidden), sent by a เครื่อง's runner with the end of the run. NULL on the server (its log file is here). */
   log_tail: string | null;
 };
 

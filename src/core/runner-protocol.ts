@@ -26,7 +26,13 @@ export const RUNNER_PROTOCOL = 4;
  *   POST /api/runner/jobs/:id/started { sessionId, worktree, branch }   OpenCode is up
  *   POST /api/runner/jobs/:id/failed  { reason }                        it could not start
  *   POST /api/runner/jobs/:id/ended   { failed, note, log? }            the run is over (note ≤ 1000 chars;
- *                                                                        log = the end of OpenCode's log, ≤ MAX_LOG_TAIL bytes, since protocol 4)
+ *                                                                        log = the end of OpenCode's log as lines to read, since protocol 4)
+ *
+ * `log` is what `readableLog` makes of OpenCode's `--format json` log, one line
+ * each, at most MAX_LOG_TAIL UTF-8 bytes and cut at a line start (`lastLines`).
+ * The runner replaces its own repo and worktree paths and its HOME in `log` and
+ * `note` before it sends them (`<repo>`, `<worktree>`, `~`): the board never
+ * holds a path of another machine's repo.
  *
  * A report is accepted only from the เครื่อง the job went to.
  *
@@ -86,8 +92,21 @@ export function isSessionId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 200 && /^ses_[A-Za-z0-9]+$/.test(value);
 }
 
-/** How much of the end of OpenCode's log a runner sends with `ended`, and the board keeps. */
+/** How much of the end of OpenCode's log a runner sends with `ended`, and the board keeps, in UTF-8 bytes. */
 export const MAX_LOG_TAIL = 32 * 1024;
+
+/**
+ * The end of `text` that fits in `maxBytes` UTF-8 bytes, starting at a line
+ * start: no half line (or half character) is left at the top. Both sides cut
+ * a log with it: the runner before it sends, the board before it keeps.
+ */
+export function lastLines(text: string, maxBytes: number): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= maxBytes) return text;
+  const tail = new TextDecoder().decode(bytes.subarray(bytes.length - maxBytes));
+  const start = tail.indexOf("\n");
+  return start === -1 ? "" : tail.slice(start + 1);
+}
 
 /** How long the board holds a poll with no job. */
 export const POLL_HOLD_MS = 25_000;
