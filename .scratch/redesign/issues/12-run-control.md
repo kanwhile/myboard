@@ -6,7 +6,7 @@
 
 **Blocked by:** —
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Board Core + REST: หยุดการรันของ Ticket (ในเครื่อง: หยุด process OpenCode ที่บอร์ดเปิด; เครื่องอื่น: ส่งคำสั่งหยุดผ่านสัญญาบอร์ด↔ตัวรัน `src/core/runner-protocol.ts` และตัวรันหยุดงาน) การรันที่หยุดแล้วบันทึกผลและ Activity
 - [x] `GET /api/tickets/:ref/run` ตอบเหตุผลที่รันไม่ได้เป็นข้อความจากบอร์ด (กฎอยู่ใน Board Core ที่เดียว) หน้าเว็บแสดงเหตุผลนั้นใน drawer และหน้าคิว โดยไม่คิดกฎเอง
@@ -21,3 +21,5 @@
 - protocol ตัวรันเป็น 4: `jobs/next` ตอบ `stop: [jobId]`, `ended` รับ `log` (ท้าย log ≤ 32 KB, `MAX_LOG_TAIL`) · migration ใหม่ใน `src/db.ts` (`stop_requested_at`, `log_tail`) — ถ้า ticket อื่นเพิ่ม migration พร้อมกัน ต้องเรียงต่อท้ายตอน merge
 - หน้าเว็บ: drawer ปุ่ม "หยุด" / "กำลังหยุด", ปุ่มรันที่ปิดอยู่แสดง `cannotRun` ตามคำของบอร์ด, "ดู log" เปิด log ของ OpenCode · คิวแสดง `cannotRun` แทนปุ่มรัน
 - ตรวจด้วยมือ (seed, HOME ชั่วคราว, fake opencode, ธีมสว่าง): drawer ขณะรัน → ดู log → หยุด → "เจ้าของหยุดการรัน" + "รันต่อ"; หน้าคิวแสดง "รอ INV-POS-3 จบก่อน · รันทีละงานต่อระบบ" — ไม่ได้ตรวจธีมมืด และไม่ได้ตรวจการหยุดบนเครื่องอื่นใน browser (มี test ผ่านตัวรันจริง)
+
+- 2026-12-18: Merged into redesign/daily-brief (591473d, merge fa3348c). Closed by the coordinator. The runner protocol is now 4, so runners on other machines need `devboard update`. Not checked by hand: the dark theme, and stopping on another machine in the browser (a test with a real runner process covers it).
