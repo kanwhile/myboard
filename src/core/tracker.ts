@@ -328,7 +328,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox) {
   /** `get_card_pr`: the Ticket's PR (or null) and where the Ticket stands. */
   function getCardPr(ref: unknown) {
     const card = board.getTicket(requireRef(ref));
-    return { ref: card.ref, status: card.status, pr: card.pr };
+    return { ref: card.ref, status: card.status, pr: card.pr, ci: card.ci };
   }
 
   /**

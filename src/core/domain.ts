@@ -73,6 +73,13 @@ export type PrState = (typeof PR_STATES)[number];
 export type TicketPr = { number: number; state: PrState; url: string };
 
 /**
+ * CI of the Ticket's PR as GitHub last said: pass (every check passed or was skipped) ·
+ * fail (any check failed) · pending (a check still runs) · none (the PR has no checks).
+ */
+export const CI_STATES = ["pass", "fail", "pending", "none"] as const;
+export type CiState = (typeof CI_STATES)[number];
+
+/**
  * Write-back headings pick-task uses (stored without the leading `## `).
  * - `คำถาม` / `รอเจ้าของตัดสิน` → a decision todo; an in-progress Ticket goes unclear
  * - `หยุดเพราะโควตา` → quotaStop, shown in Attention and the คิว tab
@@ -175,6 +182,8 @@ export type Ticket = {
   /** Current pick-task step, or null before the Agent reports one. */
   step: PickStep | null;
   pr: TicketPr | null;
+  /** CI of `pr` as the board last read it from GitHub; null until read, and again for a new PR. */
+  ci: CiState | null;
   /** What pick-task (or the owner) wrote back under a heading, oldest first. */
   sections: TicketSection[];
   /** Images attached by the owner or an Agent, oldest first; the detail links them by `url`. */

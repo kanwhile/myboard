@@ -221,6 +221,7 @@ describe("a PR in review", () => {
       ref,
       status: "done",
       pr: { number: 12, state: "MERGED", url: PR_URL },
+      ci: null,
     });
     expect((await ticket(ref)).history.at(-1)).toMatchObject({ actor: "owner", from: "in-review", to: "done" });
   });

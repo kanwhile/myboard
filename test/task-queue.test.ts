@@ -144,6 +144,7 @@ describe("the five actions with the sample's values", () => {
       ref,
       status: status["in-review"],
       pr: { number: 7, state: "OPEN", url: "https://github.com/team/inv-pos/pull/7" },
+      ci: null,
     });
 
     const review = ((await (await board.get("/api/requests?status=open")).json()).requests as any[]).find(

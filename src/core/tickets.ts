@@ -8,6 +8,7 @@ import {
   TICKET_STATUSES,
   type AcItem,
   type Actor,
+  type CiState,
   type PickStep,
   type PrState,
   type Priority,
@@ -73,6 +74,7 @@ type TicketRow = {
   pr_number: number | null;
   pr_state: PrState | null;
   pr_url: string;
+  pr_ci: CiState | null;
   quota_stop_at: string | null;
 };
 
@@ -133,6 +135,7 @@ export function createTicketRules(
       model: row.model,
       step: row.step,
       pr: row.pr_number === null ? null : { number: row.pr_number, state: row.pr_state!, url: row.pr_url },
+      ci: row.pr_number === null ? null : row.pr_ci,
       sections,
       attachments: attachmentsOf(db, row.id),
       quotaStop: row.quota_stop_at ? { at: row.quota_stop_at, note: quotaNote } : null,
@@ -304,6 +307,8 @@ export function createTicketRules(
       columns.pr_number = work.pr.number;
       columns.pr_state = work.pr.state;
       columns.pr_url = work.pr.url;
+      // The CI read for another PR says nothing about this one.
+      if (work.pr.number !== row.pr_number) columns.pr_ci = null;
     }
     const stamp = now().toISOString();
     columns.updated_at = stamp;
@@ -316,6 +321,16 @@ export function createTicketRules(
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
     })();
+    return getTicket(row.ref);
+  }
+
+  /**
+   * Store the CI of the Ticket's PR as pr-sync read it from GitHub. Not the Ticket's
+   * own work, so `updated_at` and the ระบบ's last activity stay as they are.
+   */
+  function recordCi(ref: string, ci: CiState): Ticket {
+    const row = requireRow(ref);
+    db.query("UPDATE tickets SET pr_ci = ? WHERE id = ?").run(ci, row.id);
     return getTicket(row.ref);
   }
 
@@ -393,6 +408,7 @@ export function createTicketRules(
     createTicket,
     updateTicket,
     recordWork,
+    recordCi,
     appendSection,
     setQuotaStop,
     deleteDraft,

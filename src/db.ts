@@ -244,6 +244,8 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      PRIMARY KEY (machine_id, project_id)
    )`,
+  // CI of the Ticket's PR as pr-sync last read it from GitHub (redesign 13).
+  `ALTER TABLE tickets ADD COLUMN pr_ci TEXT`,
 ];
 
 export function openDatabase(path: string): Database {
