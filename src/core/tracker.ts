@@ -16,7 +16,7 @@ import {
   type TicketPr,
   type TicketStatus,
 } from "./domain.ts";
-import { fieldChanges, type WorkReport } from "./tickets.ts";
+import type { WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
@@ -106,8 +106,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
       else patch[key] = input[key];
     }
     if (Object.keys(patch).length === 0) throw new BoardError("invalid", `ส่งอย่างน้อยหนึ่งช่อง: ${CARD_FIELDS.join(", ")}`);
-    const after = board.updateTicket(before.ref, patch, agent.name);
-    for (const line of fieldChanges(before, after)) desk.logProgress(agent.id, after.project, line);
+    const after = desk.updateTicketAs(agent, before.ref, patch);
     return { card: board.getTicket(after.ref) };
   }
 
@@ -153,6 +152,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     }
     const patch: { status: typeof to; by?: string } = { status: to };
     if (to === "in-progress" && !card.by) patch.by = agent.name;
+    // Picking up an unassigned Ticket makes the Agent its Assignee; that is part of the move, so it gets no Activity line of its own.
     const moved = board.updateTicket(card.ref, patch, agent.name);
     desk.logProgress(agent.id, card.project, `${card.ref} ${card.status} → ${to}`);
     if (to === "in-progress") desk.setWorkState(agent.id, "working", `${card.ref} ${card.title}`);

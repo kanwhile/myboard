@@ -185,7 +185,7 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
         for (const key of FIELD_KEYS) if (t[key] !== undefined) Object.assign(fields, { [key]: t[key] });
         if (t.by !== undefined) fields.by = t.by;
         const ticket = t.ref
-          ? board.updateTicket(t.ref, fields, agent.name)
+          ? desk.updateTicketAs(agent, t.ref, fields)
           : board.createTicket(plan.project, { ...fields, status: "draft" }, agent.name, plan.id);
         refs.push(ticket.ref);
       }

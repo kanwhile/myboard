@@ -334,7 +334,8 @@ export function createTicketRules(
       }
       const project = db.query("SELECT project_id FROM tickets WHERE id = ?").get(row.id) as { project_id: number };
       touchProject(project.project_id, stamp);
-      // Only the owner's edits are logged here; an Agent's moves are logged by the tracker as that Agent.
+      // Only the owner's edits are logged here; an Agent's are logged in its name
+      // by the tracker (moves) and `desk.updateTicketAs` (field changes).
       if (actor === "owner") {
         if (status !== undefined && status !== row.status) {
           recordActivity({ project: row.project_code, text: `ย้าย ${row.ref} ${row.status} → ${status}` });

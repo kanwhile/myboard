@@ -230,6 +230,25 @@ describe("plans carry the new fields", () => {
     expect(revised.tickets[0]).toMatchObject({ sprint: null, severity: "Critical", type: "Bug", by: "" });
   });
 
+  test("revise_plan writes one Activity line in the Agent's name per field it changes on a draft", async () => {
+    const { token } = await setup();
+    await createSprint({ name: "Sprint 5", start: "2026-12-21", end: "2026-12-27" });
+    const { plan } = await tool(token, "create_plan", { project: "POS", title: "แผน", tickets: [{ title: "งาน", type: "Bug" }] });
+    const ref = plan.tickets[0].ref;
+
+    await tool(token, "revise_plan", {
+      planId: plan.id,
+      tickets: [{ ref, title: "งาน", sprint: "Sprint 5", severity: "High", type: "Bug", assignee: "OpenCode" }],
+    });
+
+    const { activity } = await (await board.get("/api/activity?project=POS&actor=agent")).json();
+    const texts: string[] = activity.map((a: { text: string }) => a.text);
+    expect(texts.filter((t) => t.startsWith(`${ref} `))).toEqual(
+      expect.arrayContaining([`${ref} → Sprint 5`, `${ref} Severity → High`, `${ref} Assignee → OpenCode`]),
+    );
+    expect(texts.filter((t) => t.startsWith(`${ref} `))).toHaveLength(3);
+  });
+
   test("a bad field in a plan refuses the whole plan", async () => {
     const { token } = await setup();
     const err = await toolError(token, "create_plan", {
