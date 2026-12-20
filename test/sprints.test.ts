@@ -24,6 +24,12 @@ async function addTicket(code: string, body: Record<string, unknown> = {}) {
 const ticket = async (ref: string) => (await (await board.get(`/api/tickets/${ref}`)).json()).ticket;
 const sprints = async () => (await (await board.get("/api/sprints")).json());
 
+/** Only an active Sprint can close. */
+async function startAndClose(id: number) {
+  expect((await board.post(`/api/sprints/${id}/start`, {})).status).toBe(200);
+  expect((await board.post(`/api/sprints/${id}/close`, { moveTo: null })).status).toBe(200);
+}
+
 describe("creating and editing Sprints", () => {
   test("a new Sprint is planned and named Sprint N (d–d MMM), counting on from the highest N", async () => {
     board = await startTestBoard();
@@ -78,6 +84,7 @@ describe("starting and closing", () => {
     await addTicket("POS", { sprint: a.id, status: "done" });
     await addTicket("POS", { sprint: a.id, status: "in-review" });
     await addTicket("POS", { sprint: "Sprint 1 (21–27 ธ.ค.)" });
+    await board.post(`/api/sprints/${a.id}/start`, {});
 
     const res = await board.post(`/api/sprints/${a.id}/close`, { moveTo: b.id });
     expect(res.status).toBe(200);
@@ -95,8 +102,9 @@ describe("starting and closing", () => {
     await board.post("/api/projects", { code: "POS", name: "POS" });
     const a = await createSprint({ start: "2026-12-21", end: "2026-12-27" });
     const old = await createSprint({ start: "2026-12-14", end: "2026-12-20" });
-    await board.post(`/api/sprints/${old.id}/close`, { moveTo: null });
+    await startAndClose(old.id);
     await addTicket("POS", { sprint: a.id });
+    await board.post(`/api/sprints/${a.id}/start`, {});
 
     expect((await board.post(`/api/sprints/${a.id}/close`, {})).status).toBe(400);
     expect((await board.post(`/api/sprints/${a.id}/close`, { moveTo: old.id })).status).toBe(409);
@@ -106,11 +114,32 @@ describe("starting and closing", () => {
     expect((await board.post(`/api/sprints/${a.id}/close`, { moveTo: null })).status).toBe(409);
   });
 
+  test("a planned Sprint cannot be closed: it goes planned → active → closed", async () => {
+    board = await startTestBoard();
+    const s = await createSprint({ start: "2026-12-21", end: "2026-12-27" });
+
+    const res = await board.post(`/api/sprints/${s.id}/close`, { moveTo: null });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toContain("ยังไม่เริ่ม");
+    expect((await sprints()).sprints[0].state).toBe("planned");
+  });
+
+  test("a closed Sprint cannot be edited", async () => {
+    board = await startTestBoard();
+    const s = await createSprint({ start: "2026-12-21", end: "2026-12-27" });
+    await startAndClose(s.id);
+
+    const res = await board.patch(`/api/sprints/${s.id}`, { name: "ชื่อใหม่" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toContain("ปิดแล้ว");
+    expect((await sprints()).sprints[0].name).toBe(s.name);
+  });
+
   test("a Ticket cannot be put in a closed Sprint", async () => {
     board = await startTestBoard();
     await board.post("/api/projects", { code: "POS", name: "POS" });
     const a = await createSprint({ start: "2026-12-21", end: "2026-12-27" });
-    await board.post(`/api/sprints/${a.id}/close`, { moveTo: null });
+    await startAndClose(a.id);
     await addTicket("POS");
 
     expect((await board.patch("/api/tickets/POS-1", { sprint: a.id })).status).toBe(409);

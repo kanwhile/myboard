@@ -43,10 +43,11 @@ export function createSprints(db: Database, board: Board, desk: AgentDesk, now: 
     return publish(sprint);
   }
 
-  /** The owner renames a Sprint or moves its dates. */
+  /** The owner renames a Sprint or moves its dates, until it is closed. */
   function update(id: unknown, patch: Record<string, unknown>): Sprint {
     rejectUnknownKeys(patch, ["name", "start", "end"]);
     const row = byId(id);
+    if (row.state === "closed") throw new BoardError("conflict", `${row.name} ปิดแล้ว — แก้ไม่ได้`);
     const name = patch.name === undefined ? row.name : optionalText(patch.name, "name", MAX_NAME);
     if (!name) throw new BoardError("invalid", "ต้องระบุ name");
     const start = patch.start === undefined ? row.start_date : requireDate(patch.start, "start");
@@ -86,13 +87,14 @@ export function createSprints(db: Database, board: Board, desk: AgentDesk, now: 
   }
 
   /**
-   * Close a Sprint. Done Tickets stay in it; every other Ticket goes to `moveTo`
+   * Close the active Sprint (a planned one is refused). Done Tickets stay in it; every other Ticket goes to `moveTo`
    * (a Sprint that is not closed) or, with `moveTo: null`, out of any Sprint.
    */
   function close(id: unknown, body: Record<string, unknown>): { sprint: Sprint; moved: string[] } {
     rejectUnknownKeys(body, ["moveTo"]);
     const row = byId(id);
     if (row.state === "closed") throw new BoardError("conflict", `${row.name} ปิดแล้ว`);
+    if (row.state === "planned") throw new BoardError("conflict", `${row.name} ยังไม่เริ่ม — ปิดได้เฉพาะ Sprint ปัจจุบัน`);
     if (!("moveTo" in body)) {
       throw new BoardError("invalid", "ระบุ moveTo: id ของ Sprint ที่จะรับ Ticket ที่ยังไม่ done หรือ null เพื่อถอดออกจาก Sprint");
     }

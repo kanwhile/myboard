@@ -91,6 +91,7 @@ describe("set_card_fields", () => {
   test("refuses status, an empty call, a closed Sprint, bad values and a read-only Agent", async () => {
     const { token } = await setup();
     const s = await createSprint({ start: "2026-12-21", end: "2026-12-27" });
+    await board.post(`/api/sprints/${s.id}/start`, {});
     await board.post(`/api/sprints/${s.id}/close`, { moveTo: null });
     await addTicket("POS");
 
