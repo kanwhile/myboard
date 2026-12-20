@@ -26,6 +26,41 @@ _Avoid_: card (คำของ `trackers.md`; บนบอร์ดเรีย�
 ขั้นหลัง PR merge ที่เจ้าของลองใช้ Ticket บน staging ของระบบ (สถานะ `on-staging`) แล้วกดผ่าน → done หรือขอแก้ → กลับไปกำลังทำ; done จึงแปลว่าผ่าน UAT ไม่ใช่แค่ merge — ระบบที่ไม่มีลิงก์ staging ข้ามขั้นนี้ (ADR-0008)
 _Avoid_: QA, deploy (บอร์ดไม่ตรวจ deploy — ถือว่า merge = ขึ้น staging)
 
+**Backlog / Ready**:
+ชื่อบนบอร์ด Sprint ของสถานะเดิม: Backlog = `draft` (ยังไม่พร้อม เจ้าของยังไม่อนุมัติ) · Ready = `queued` (อนุมัติแล้ว รอหยิบ) — ไม่ใช่สถานะใหม่
+_Avoid_: todo (ใช้กับรอคุณ), icebox
+
+**Sprint**:
+รอบการทำงานที่มีชื่อ วันเริ่ม และวันจบ (เช่น "Sprint 5 (21–27 ธ.ค.)") ใช้ร่วมทั้งบอร์ดข้ามทุกระบบ; Ticket อยู่ได้ไม่เกินหนึ่ง Sprint; ชีวิตของ Sprint: วางแผน → กำลังใช้ → ปิด — เจ้าของเท่านั้นที่สร้าง เริ่ม และปิด
+_Avoid_: iteration, รอบ (ใช้กับรอบ UAT / รอบ Prod)
+
+**Sprint ปัจจุบัน (Current Sprint)**:
+Sprint ที่กำลังใช้ มีได้ทีละหนึ่ง — ตัดสินจากสถานะของ Sprint ไม่ใช่จากวันที่
+_Avoid_: active sprint ตามวันที่
+
+**ปิด Sprint**:
+จบ Sprint: Ticket ที่ done อยู่กับ Sprint เดิม ส่วนที่ยังไม่ done เจ้าของเลือกว่าย้ายไป Sprint ไหนหรือถอดออก
+
+**รอบ UAT (UAT Release)**:
+ชุดของที่ปล่อยขึ้น UAT ด้วยกัน ชื่อรูปแบบ `uat-YYYY.MM.DD-N`; เป็นป้ายบน Ticket ไม่เปลี่ยนสถานะ — รอบไม่ผ่านก็ออกรอบใหม่แล้วย้าย Ticket ที่ผ่านไปรอบใหม่
+_Avoid_: ทดสอบบน staging (นั่นคือเจ้าของลอง Ticket ทีละใบ — สถานะ `on-staging`), deploy
+
+**รอบ Prod (Prod Release)**:
+ชุดของที่ปล่อยขึ้น production ชื่อรูปแบบ `vYYYY.MM.DD-N`; เป็นป้ายบน Ticket ไม่เปลี่ยนสถานะ
+_Avoid_: version, tag
+
+**Type**:
+ชนิดของ Ticket: Bug · Feature · Task · Question · Docs; ว่างได้
+_Avoid_: kind (ใช้กับโน้ต), category (ใช้กับระบบ)
+
+**Severity**:
+ความรุนแรงของปัญหา: Critical · High · Medium · Low — ใช้กับ Bug เป็นหลัก แต่ไม่ผูกกับ Type; ต่างจาก priority ที่บอกลำดับการทำ
+_Avoid_: priority
+
+**Assignee (ผู้รับงาน)**:
+คนหรือ Agent ที่ Ticket ถูกมอบให้ ระบุเองได้ตั้งแต่ก่อนหยิบ; ถ้ายังว่างตอน Agent หยิบ ชื่อ Agent นั้นกลายเป็น Assignee — ต่างจาก Agent ที่ถือ Ticket อยู่จริง (คนที่เขียนลง Ticket ล่าสุด)
+_Avoid_: ผู้ทำ, owner (ใช้กับเจ้าของบอร์ด)
+
 **ขั้นตอน pick-task (Pick step)**:
 ขั้นที่ `/pick-task` ทำ Ticket อยู่: worktree → TDD → แก้โค้ด → verify → เปิด PR → self-review → CI
 
