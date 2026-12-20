@@ -106,6 +106,29 @@ export function nextRelease(kind: ReleaseKind, date: string, existing: readonly 
   return `${RELEASE_PREFIX[kind]}${date.replaceAll("-", ".")}-${top + 1}`;
 }
 
+/**
+ * The Sprint Board's order inside a column: priority (P1 first), then severity
+ * (Critical first, none last), then ref (ระบบ code, then number).
+ */
+export function compareBoardOrder(
+  a: { priority: string; severity: Severity | null; ref: string },
+  b: { priority: string; severity: Severity | null; ref: string },
+): number {
+  const rank = (s: Severity | null) => (s ? SEVERITIES.indexOf(s) : SEVERITIES.length);
+  const split = (ref: string) => {
+    const m = /^(.*)-(\d+)$/.exec(ref);
+    return m ? { code: m[1]!, n: Number(m[2]) } : { code: ref, n: 0 };
+  };
+  const ra = split(a.ref);
+  const rb = split(b.ref);
+  return (
+    a.priority.localeCompare(b.priority) ||
+    rank(a.severity) - rank(b.severity) ||
+    (ra.code < rb.code ? -1 : ra.code > rb.code ? 1 : 0) ||
+    ra.n - rb.n
+  );
+}
+
 /** Who changed a Ticket: `"owner"`, or the name of the Agent that did it. */
 export type Actor = "owner" | (string & {});
 

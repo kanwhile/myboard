@@ -57,6 +57,20 @@ export function restRoutes(board: Board, runner: Pick<Runner, "deleteTicket">) {
           return Response.json({ ticket }, { status: 201 });
         }),
     },
+    "/api/tickets": {
+      /** Every ระบบ's Tickets for the หน้า Sprint: `?project=&sprint=&type=&assignee=` */
+      GET: (req: Request) =>
+        handle(() => {
+          const q = new URL(req.url).searchParams;
+          const tickets = board.listBoardTickets({
+            project: q.get("project"),
+            sprint: q.get("sprint"),
+            type: q.get("type"),
+            assignee: q.get("assignee"),
+          });
+          return Response.json({ tickets });
+        }),
+    },
     "/api/tickets/:ref": {
       GET: (req: RefRequest) => handle(() => Response.json({ ticket: board.getTicket(req.params.ref) })),
       PATCH: (req: RefRequest) =>

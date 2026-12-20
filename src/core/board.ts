@@ -6,6 +6,8 @@ import {
   BoardError,
   HEALTHS,
   PHASES,
+  TICKET_TYPES,
+  compareBoardOrder,
   matchesFilter,
   type Actor,
   type Health,
@@ -272,6 +274,41 @@ export function createBoard(
     return project;
   }
 
+  /**
+   * The หน้า Sprint's list: every Ticket of every ระบบ in board order
+   * (`compareBoardOrder`). Filters, each optional: `project` (code), `sprint`
+   * (id, exact name, "current" or "none"; "current" with no active Sprint lists
+   * nothing), `type` (a Type or "none"), `assignee` (the whole name in any case, or "none").
+   */
+  function listBoardTickets(filter: { project?: string | null; sprint?: string | null; type?: string | null; assignee?: string | null }): Ticket[] {
+    const has = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "";
+    let sprint: number | null | undefined; // undefined = any, null = none
+    if (has(filter.sprint)) {
+      const ref = filter.sprint.trim();
+      if (ref === "none") sprint = null;
+      else if (ref === "current") {
+        const row = currentSprintRow(db);
+        if (!row) return [];
+        sprint = row.id;
+      } else sprint = findSprintRow(db, ref).id;
+    }
+    let type: string | null | undefined;
+    if (has(filter.type)) {
+      type = filter.type.trim();
+      if (type === "none") type = null;
+      else if (!(TICKET_TYPES as readonly string[]).includes(type)) {
+        throw new BoardError("invalid", `type ต้องเป็นหนึ่งใน ${TICKET_TYPES.join(", ")} หรือ none`);
+      }
+    }
+    const assignee = has(filter.assignee) ? filter.assignee.trim().toLowerCase() : undefined;
+    return tickets
+      .listAll(has(filter.project) ? filter.project.trim() : null)
+      .filter((t) => sprint === undefined || (t.sprint?.id ?? null) === sprint)
+      .filter((t) => type === undefined || t.type === type)
+      .filter((t) => assignee === undefined || (assignee === "none" ? t.by === "" : t.by.toLowerCase() === assignee))
+      .sort(compareBoardOrder);
+  }
+
   /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
   function ticketChanged(type: "ticket.created" | "ticket.updated" | "ticket.deleted", ticket: Ticket): Ticket {
     changes.publish({ type, project: ticket.project, data: ticket });
@@ -288,6 +325,7 @@ export function createBoard(
     unblock,
     listTickets: tickets.listTickets,
     listTicketsByStatus: tickets.listByStatus,
+    listBoardTickets,
     getTicket: tickets.getTicket,
     createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
       ticketChanged("ticket.created", tickets.createTicket(...args)),

@@ -200,6 +200,15 @@ export function createTicketRules(
     return toTicket(requireRow(ref));
   }
 
+  /** Every Ticket of every ระบบ (or one), oldest first. */
+  function listAll(code?: string | null): Ticket[] {
+    const project = code ? projectRow(code) : null;
+    const rows = db
+      .query(`${SELECT_TICKET} WHERE ($project IS NULL OR t.project_id = $project) ORDER BY t.id`)
+      .all({ project: project?.id ?? null }) as TicketRow[];
+    return rows.map(toTicket);
+  }
+
   function listTickets(code: string): Ticket[] {
     const project = projectRow(code);
     const rows = db.query(`${SELECT_TICKET} WHERE t.project_id = ? ORDER BY t.id`).all(project.id) as TicketRow[];
@@ -533,6 +542,7 @@ export function createTicketRules(
 
   return {
     listTickets,
+    listAll,
     listByStatus,
     getTicket,
     createTicket,
