@@ -1149,3 +1149,6 @@ wa-radio-group.choice wa-radio {
 wa-radio-group.choice wa-radio:hover { border-color: var(--ink-3); }
 wa-radio-group.choice wa-radio[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .queue-cannot-run { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inline-add-ticket { display: flex; gap: 6px; align-items: center; }
+.inline-add-ticket wa-input { flex: 1; min-width: 0; }
+.inline-add-ticket wa-select { width: 96px; flex: none; }

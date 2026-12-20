@@ -126,8 +126,12 @@ function renderKanban(p: Project, tickets: Ticket[], agents: Agent[], openRef: s
             </div>
             ${
               col.status === "queued"
-                ? `<form class="inline-add" data-add-ticket>
+                ? `<form class="inline-add inline-add-ticket" data-add-ticket>
                      <wa-input name="title" size="s" class="sr-label dashed" label="เพิ่ม Ticket" placeholder="＋ เพิ่ม Ticket แล้วกด Enter" autocomplete="off"></wa-input>
+                     <wa-select name="status" size="s" class="sr-label" label="เพิ่มเข้า" value="queued" title="Ready = เข้าคิวให้ Agent หยิบ · Backlog = เก็บไว้ก่อน (draft)">
+                       <wa-option value="queued">Ready</wa-option>
+                       <wa-option value="draft">Backlog</wa-option>
+                     </wa-select>
                    </form>`
                 : ""
             }

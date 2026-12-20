@@ -341,13 +341,14 @@ mainView.addEventListener("submit", async (e) => {
   const title = inputValue(form);
   if (!title) return;
   const code = state.page.code;
+  // Ready (queued, the default) goes straight into the queue; Backlog keeps it as a draft.
+  const status = (form.querySelector('wa-select[name="status"]') as unknown as { value: string } | null)?.value === "draft" ? "draft" : "queued";
   try {
-    // A Ticket added by hand goes straight into the queue.
     const { ticket } = await api<{ ticket: Ticket }>(`/api/projects/${encodeURIComponent(code)}/tickets`, {
       method: "POST",
-      body: { title, status: "queued" },
+      body: { title, status },
     });
-    toast(`เพิ่ม ${ticket.ref} เข้าคิวแล้ว`, "success");
+    toast(status === "draft" ? `เพิ่ม ${ticket.ref} เข้า Backlog แล้ว` : `เพิ่ม ${ticket.ref} เข้าคิวแล้ว`, "success");
   } catch (err) {
     toast(errorText(err), "danger");
     return;
