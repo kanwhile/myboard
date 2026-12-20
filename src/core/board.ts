@@ -299,6 +299,15 @@ export function createBoard(
       ticketChanged("ticket.updated", tickets.appendSection(...args)),
     setTicketQuotaStop: (...args: Parameters<typeof tickets.setQuotaStop>) =>
       ticketChanged("ticket.updated", tickets.setQuotaStop(...args)),
+    /** The owner's "ย้ายไปรอบ…" on the UAT Release view: many Tickets to one รอบ UAT. */
+    moveTicketsToUatRelease: (refs: string[], to: unknown) =>
+      tickets.moveToUatRelease(refs, to).map((t) => ticketChanged("ticket.updated", t)),
+    /** Only through `sprints.close`, which records the Activity. */
+    moveUnfinishedOutOfSprint: (sprintId: number, to: number | null) => {
+      const refs = tickets.moveUnfinishedOutOfSprint(sprintId, to);
+      for (const ref of refs) ticketChanged("ticket.updated", tickets.getTicket(ref));
+      return refs;
+    },
     setTicketAgent: tickets.setAgent,
     ticketAgent: tickets.agentOf,
     deleteDraftTicket: (...args: Parameters<typeof tickets.deleteDraft>) =>

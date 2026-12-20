@@ -3,10 +3,16 @@ import { BoardError, clip, type ActivityRecorder } from "./board.ts";
 import {
   optionalText,
   requireText,
+  parseRelease,
   PRIORITIES,
   SECTION,
+  SEVERITIES,
   TICKET_STATUSES,
+  TICKET_TYPES,
   type AcItem,
+  type ReleaseKind,
+  type Severity,
+  type TicketType,
   type Actor,
   type CiState,
   type PickStep,
@@ -21,6 +27,7 @@ import {
 } from "./domain.ts";
 import { attachmentsOf } from "./attachments.ts";
 import { latestRunOf } from "./runs.ts";
+import { openSprintRow } from "./sprint-lookup.ts";
 
 /**
  * Ticket rules for Board Core: refs, fields, status changes and the
@@ -35,9 +42,24 @@ export type TicketInput = {
   blockedBy?: string[];
   status?: TicketStatus;
   by?: string;
+  /** Sprint id, exact name or "current"; null = in no Sprint. A closed Sprint is refused. */
+  sprint?: number | string | null;
+  uatRelease?: string | null;
+  prodRelease?: string | null;
+  severity?: Severity | null;
+  type?: TicketType | null;
 };
 
 export type TicketPatch = Partial<TicketInput>;
+
+/** The Sprint Board fields of a Ticket, as columns, for the ones present in `input` (null clears). */
+type FieldColumns = {
+  sprint_id?: number | null;
+  uat_release?: string | null;
+  prod_release?: string | null;
+  severity?: Severity | null;
+  type?: TicketType | null;
+};
 
 /** pick-task's report on its work; absent fields stay as they are. */
 export type WorkReport = {
@@ -79,11 +101,18 @@ type TicketRow = {
   pr_ci: CiState | null;
   quota_stop_at: string | null;
   uat_branch: string;
+  sprint_id: number | null;
+  sprint_name: string | null;
+  uat_release: string | null;
+  prod_release: string | null;
+  severity: Severity | null;
+  type: TicketType | null;
 };
 
 type EventRow = { at: string; actor: Actor; from_status: TicketStatus | null; to_status: TicketStatus };
 
-const SELECT_TICKET = `SELECT t.*, p.code AS project_code FROM tickets t JOIN projects p ON p.id = t.project_id`;
+const SELECT_TICKET = `SELECT t.*, p.code AS project_code, s.name AS sprint_name
+  FROM tickets t JOIN projects p ON p.id = t.project_id LEFT JOIN sprints s ON s.id = t.sprint_id`;
 
 export function createTicketRules(
   db: Database,
@@ -132,6 +161,11 @@ export function createTicketRules(
       plannedBy: row.planned_by,
       planId: row.plan_id,
       by: row.assignee,
+      sprint: row.sprint_id === null || row.sprint_name === null ? null : { id: row.sprint_id, name: row.sprint_name },
+      uatRelease: row.uat_release,
+      prodRelease: row.prod_release,
+      severity: row.severity,
+      type: row.type,
       branch: row.branch,
       worktree: row.worktree,
       tab: row.tab,
@@ -227,6 +261,7 @@ export function createTicketRules(
     const priority = input.priority === undefined ? DEFAULT_PRIORITY : normalizePriority(input.priority);
     const status = input.status === undefined ? "queued" : normalizeStatus(input.status);
     const by = optionalText(input.by, "by");
+    const fields = fieldColumns(input);
 
     return db.transaction(() => {
       const n = project.ticket_seq + 1;
@@ -237,11 +272,13 @@ export function createTicketRules(
       const { lastInsertRowid } = db
         .query(
           `INSERT INTO tickets (project_id, ref, title, detail, ac, priority, blocked_by, status,
-                                planned_by, assignee, created_at, updated_at, plan_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                planned_by, assignee, created_at, updated_at, plan_id,
+                                sprint_id, uat_release, prod_release, severity, type)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(project.id, ref, title, detail, JSON.stringify(ac), priority, JSON.stringify(blockedBy), status,
-          actor, by, stamp, stamp, planId);
+          actor, by, stamp, stamp, planId, fields.sprint_id ?? null, fields.uat_release ?? null,
+          fields.prod_release ?? null, fields.severity ?? null, fields.type ?? null);
       // New Tickets go to the end of their plan; reordering rewrites plan_order.
       db.query("UPDATE tickets SET plan_order = id WHERE id = ?").run(lastInsertRowid);
       recordStatus(Number(lastInsertRowid), actor, null, status, stamp);
@@ -259,7 +296,7 @@ export function createTicketRules(
       if (patch[fixed] !== undefined) throw new BoardError("invalid", `แก้ ${fixed} ของ Ticket ไม่ได้`);
     }
 
-    const columns: Record<string, string> = {};
+    const columns: Record<string, string | number | null> = { ...fieldColumns(patch) };
     if (patch.title !== undefined) columns.title = requireText(patch.title, "title");
     if (patch.detail !== undefined) columns.detail = optionalText(patch.detail, "detail");
     if (patch.ac !== undefined) columns.ac = JSON.stringify(normalizeAc(patch.ac));
@@ -269,6 +306,7 @@ export function createTicketRules(
     const status = patch.status === undefined ? undefined : normalizeStatus(patch.status);
     if (status !== undefined) columns.status = status;
 
+    const before = actor === "owner" ? toTicket(row) : null;
     const stamp = now().toISOString();
     columns.updated_at = stamp;
     db.transaction(() => {
@@ -294,6 +332,9 @@ export function createTicketRules(
         }
         const edited = describeTicketEdit(row, columns);
         if (edited) recordActivity({ project: row.project_code, text: `แก้ ${row.ref}: ${edited}` });
+        for (const text of fieldChanges(before!, toTicket(requireRow(row.ref)))) {
+          recordActivity({ project: row.project_code, text });
+        }
       }
     })();
     return getTicket(row.ref);
@@ -428,6 +469,51 @@ export function createTicketRules(
     return ticket;
   }
 
+  /** Check the Sprint Board fields present in `input`; null (or "") clears one. */
+  function fieldColumns(input: TicketPatch): FieldColumns {
+    const out: FieldColumns = {};
+    if (input.sprint !== undefined) out.sprint_id = cleared(input.sprint) ? null : openSprintRow(db, input.sprint).id;
+    if (input.uatRelease !== undefined) out.uat_release = normalizeRelease("uat", input.uatRelease, "uatRelease");
+    if (input.prodRelease !== undefined) out.prod_release = normalizeRelease("prod", input.prodRelease, "prodRelease");
+    if (input.severity !== undefined) out.severity = cleared(input.severity) ? null : oneOf(input.severity, SEVERITIES, "severity");
+    if (input.type !== undefined) out.type = cleared(input.type) ? null : oneOf(input.type, TICKET_TYPES, "type");
+    return out;
+  }
+
+  /**
+   * The owner moves many Tickets to one รอบ UAT (null = out of any): one Activity line per ระบบ.
+   * Statuses stay as they are.
+   */
+  function moveToUatRelease(refs: string[], release: unknown): Ticket[] {
+    const to = normalizeRelease("uat", release, "to");
+    const rows = refs.map(requireRow);
+    const stamp = now().toISOString();
+    db.transaction(() => {
+      for (const row of rows) {
+        db.query("UPDATE tickets SET uat_release = ?, updated_at = ? WHERE id = ?").run(to, stamp, row.id);
+      }
+      for (const code of new Set(rows.map((r) => r.project_code))) {
+        const moved = rows.filter((r) => r.project_code === code).map((r) => r.ref);
+        touchProject(projectRow(code).id, stamp);
+        recordActivity({ project: code, text: to ? `ย้าย ${moved.join(", ")} ไปรอบ UAT ${to}` : `ถอดรอบ UAT ของ ${moved.join(", ")}` });
+      }
+    })();
+    return rows.map((r) => getTicket(r.ref));
+  }
+
+  /**
+   * Closing a Sprint: every Ticket in it that is not done goes to `to` (null = out of any
+   * Sprint). Done ones stay. Activity is the Sprint's; returns the refs that moved.
+   */
+  function moveUnfinishedOutOfSprint(sprintId: number, to: number | null): string[] {
+    const rows = db
+      .query("SELECT id, ref FROM tickets WHERE sprint_id = ? AND status <> 'done' ORDER BY id")
+      .all(sprintId) as { id: number; ref: string }[];
+    const stamp = now().toISOString();
+    for (const r of rows) db.query("UPDATE tickets SET sprint_id = ?, updated_at = ? WHERE id = ?").run(to, stamp, r.id);
+    return rows.map((r) => r.ref);
+  }
+
   function normalizeBlockedBy(value: unknown, selfRef: string): string[] {
     if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
       throw new BoardError("invalid", "blockedBy ต้องเป็นรายการ ref ของ Ticket");
@@ -455,20 +541,57 @@ export function createTicketRules(
     deleteDraft,
     deleteTicket,
     summarize,
+    moveToUatRelease,
+    moveUnfinishedOutOfSprint,
   };
 }
 
-/** Which non-status fields of a Ticket changed, in words; "" if none did. */
-function describeTicketEdit(before: TicketRow, columns: Record<string, string>): string {
+/**
+ * One Activity line per Sprint Board field that differs between `before` and `after`
+ * (Sprint, รอบ UAT, รอบ Prod, Severity, Type, Assignee), e.g. `DEVBOARD-5 → Sprint 5`.
+ */
+export function fieldChanges(before: Ticket, after: Ticket): string[] {
+  const ref = after.ref;
+  const lines: string[] = [];
+  if (before.sprint?.id !== after.sprint?.id) lines.push(after.sprint ? `${ref} → ${after.sprint.name}` : `${ref} ออกจาก ${before.sprint!.name}`);
+  if (before.uatRelease !== after.uatRelease) lines.push(after.uatRelease ? `${ref} → รอบ UAT ${after.uatRelease}` : `${ref} ถอดรอบ UAT`);
+  if (before.prodRelease !== after.prodRelease) lines.push(after.prodRelease ? `${ref} → รอบ Prod ${after.prodRelease}` : `${ref} ถอดรอบ Prod`);
+  if (before.severity !== after.severity) lines.push(after.severity ? `${ref} Severity → ${after.severity}` : `${ref} ล้าง Severity`);
+  if (before.type !== after.type) lines.push(after.type ? `${ref} Type → ${after.type}` : `${ref} ล้าง Type`);
+  if (before.by !== after.by) lines.push(after.by ? `${ref} Assignee → ${clip(after.by, 80)}` : `${ref} ล้าง Assignee`);
+  return lines;
+}
+
+function cleared(value: unknown): boolean {
+  return value === null || value === "";
+}
+
+/** A release label of `kind` (trimmed), or null to clear it. */
+function normalizeRelease(kind: ReleaseKind, value: unknown, field: string): string | null {
+  if (cleared(value)) return null;
+  const label = typeof value === "string" ? value.trim() : "";
+  if (!parseRelease(kind, label)) {
+    const shape = kind === "uat" ? "uat-YYYY.MM.DD-N" : "vYYYY.MM.DD-N";
+    throw new BoardError("invalid", `${field} ต้องเป็น ${shape} (วันที่จริง, N ตั้งแต่ 1) เช่น ${kind === "uat" ? "uat-" : "v"}2026.12.20-1`);
+  }
+  return label;
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+  if (!allowed.includes(value as T)) throw new BoardError("invalid", `${field} ต้องเป็นหนึ่งใน: ${allowed.join(", ")} หรือ null`);
+  return value as T;
+}
+
+/** Which non-status fields of a Ticket changed, in words; "" if none did. The Sprint Board fields have their own lines. */
+function describeTicketEdit(before: TicketRow, columns: Record<string, string | number | null>): string {
   const labels: [keyof TicketRow, string][] = [
     ["title", "ชื่อ"],
     ["detail", "รายละเอียด"],
     ["priority", "priority"],
     ["blocked_by", "Blocked by"],
-    ["assignee", "ผู้ทำ"],
   ];
   const parts = labels.filter(([col]) => columns[col] !== undefined && columns[col] !== before[col]).map(([, l]) => l);
-  if (columns.ac !== undefined && columns.ac !== before.ac) {
+  if (typeof columns.ac === "string" && columns.ac !== before.ac) {
     const ac: AcItem[] = JSON.parse(columns.ac);
     parts.push(`AC ${ac.filter((a) => a.done).length}/${ac.length}`);
   }
