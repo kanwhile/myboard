@@ -279,7 +279,7 @@ export type Ticket = {
   /** แผน (Plan) the Ticket came from, or null for one added by hand. */
   planId: number | null;
   /**
-   * Assignee (ผู้ทำ) — who the Ticket is given to, free text; may be set before anyone picks it up.
+   * Assignee — who the Ticket is given to, free text; may be set before anyone picks it up.
    * An Agent that picks it up while it is "" becomes the Assignee.
    */
   by: string;
