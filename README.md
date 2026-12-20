@@ -104,6 +104,29 @@ devboard setup                ตั้งค่าหลังติดตั�
 OpenCode รันแบบไม่ถามสิทธิ์ (`--auto`) และ worktree ไม่ใช่ sandbox — ดู ADR-0006
 พอ PR merge และ Ticket ปิดแล้ว บอร์ด (หรือตัวรันของเครื่องที่รัน) ลบ worktree ใต้ `.claude/worktrees/` และ branch ในเครื่องให้เอง แต่ไม่ลบถ้ายังมีไฟล์ที่ไม่ commit หรือ commit ที่ยังไม่ push — Activity บอกเหตุผลและ path ให้ลบเอง · ไฟล์ที่ git ignore ใน worktree (เช่น `.env`) หายไปด้วย
 
+### หน้า Sprint
+
+เมนู "Sprint" รวม Ticket ทุกระบบ กรองด้วยระบบ / Type / Assignee ได้ทุกแท็บ มี 4 แท็บ:
+
+- **Sprint Board** (`#/sprint`): 7 คอลัมน์ Backlog · Ready · in-progress · unclear · in-review · on-staging · done ในคอลัมน์เรียง priority → severity → ref · done แสดง 20 ใบล่าสุดและมีปุ่ม "ดูทั้งหมด" · ลากการ์ดได้ตามกฎเดียวกับหน้าระบบ · กรอง Sprint ได้
+- **Current Sprint** (`#/sprint/current`): บอร์ดเดียวกันแต่แสดงเฉพาะ Sprint ปัจจุบัน และเป็นที่สร้าง แก้ เริ่ม และปิด Sprint · ตอนปิด Ticket ที่ done อยู่กับ Sprint เดิม ใบที่ยังไม่ done ย้ายไป Sprint ที่เลือกหรือถอดออกจาก Sprint
+- **UAT Release** (`#/sprint/uat`): ตารางจัดกลุ่มตามรอบ UAT ใหม่สุดอยู่บน แสดงรอบ Prod ด้วย · เลือกหลายใบแล้วกด "ย้ายไปรอบ…" ได้ · Ticket ที่ไม่มีรอบ UAT ไม่แสดง
+- **Agent Queue** (`#/sprint/queue`): Ticket ที่ queued จัดกลุ่มตาม Assignee เรียงตามคิว ใบที่ถูกบล็อกอยู่ท้ายกลุ่ม
+
+Backlog และ Ready ไม่ใช่สถานะใหม่: Backlog คือ `draft` และ Ready คือ `queued` ฟอร์มเพิ่ม Ticket ในหน้าระบบเลือกได้ว่าลง Backlog หรือ Ready (ค่าเริ่มต้น Ready)
+แก้ Sprint, Type, Severity, รอบ UAT (`uat-YYYY.MM.DD-N`) และรอบ Prod (`vYYYY.MM.DD-N`) ได้ใน drawer ของ Ticket · ปุ่ม "รอบใหม่วันนี้" เติมเลข N ถัดไปของวันนี้ · ตั้งรอบ UAT หรือรอบ Prod ไม่เปลี่ยนสถานะของ Ticket
+Agent ตั้งช่องเหล่านี้ได้ด้วย MCP `set_card_fields` และดู Sprint ด้วย `list_sprints` แต่สร้าง เริ่ม หรือปิด Sprint ไม่ได้
+
+ช่องเหล่านี้มาจาก migration 24 (ตาราง `sprints` และคอลัมน์ใหม่ใน `tickets` ว่างได้ทั้งหมด) ซึ่งรันเองตอน start
+ถ้าต้องย้อนกลับ ให้หยุดบอร์ดก่อน แล้วรันสคริปต์จาก repo นี้ (ต้องมี Bun) โดยชี้ `devboard.sqlite` ในโฟลเดอร์ข้อมูล (ดูตารางใน "ติดตั้ง" หรือ `devboard status`):
+
+```sh
+devboard stop
+bun scripts/rollback-sprint-fields.ts "$HOME/Library/Application Support/devboard/devboard.sqlite"   # macOS
+```
+
+สคริปต์ทำงานเฉพาะฐานข้อมูลที่ schema เป็น 24 สำรองไฟล์ไว้ข้างกันเป็น `<file>.before-sprint-rollback-<เวลา>.sqlite` ก่อน แล้วลบตารางและคอลัมน์ของ Sprint Board และลด `user_version` เป็น 23 · ข้อมูล Sprint และช่องใหม่ทั้งหมดหายไป (ยังอยู่ในไฟล์สำรอง) · ต้องใช้ binary เวอร์ชันก่อน Sprint Board ต่อ ไม่งั้นบอร์ดจะ migrate กลับเป็น 24 ตอน start
+
 ### ดู todo จากมือถือ (กระจกอ่านอย่างเดียว)
 
 ปิดเป็นค่าเริ่มต้น เมื่อเปิด บอร์ดส่งเฉพาะ todo ที่ยังเปิดอยู่ (ชื่อ ประเภท รหัสระบบ ref Agent blocking เวลา ชื่อเครื่อง — ไม่มี detail / path / URL / ตัวเลือก) ออกไปที่ Todo Mirror บน Cloudflare Workers ของคุณเอง

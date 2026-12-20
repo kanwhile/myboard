@@ -278,7 +278,29 @@ const MIGRATIONS: string[] = [
   // worktrees from the merged PR's, whatever the Ticket's status meanwhile.
   `ALTER TABLE tickets ADD COLUMN uat_branch TEXT NOT NULL DEFAULT '';
    ALTER TABLE ticket_runs ADD COLUMN branch TEXT NOT NULL DEFAULT ''`,
+  // Sprint Board: Sprints shared by every ระบบ, and the Ticket fields the Sprint page groups by.
+  // Every new column is nullable with no REFERENCES, so scripts/rollback-sprint-fields.ts can DROP them.
+  `CREATE TABLE sprints (
+     id         INTEGER PRIMARY KEY AUTOINCREMENT,
+     name       TEXT NOT NULL,
+     start_date TEXT NOT NULL,
+     end_date   TEXT NOT NULL,
+     state      TEXT NOT NULL DEFAULT 'planned',
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+   ALTER TABLE tickets ADD COLUMN sprint_id INTEGER;
+   ALTER TABLE tickets ADD COLUMN uat_release TEXT;
+   ALTER TABLE tickets ADD COLUMN prod_release TEXT;
+   ALTER TABLE tickets ADD COLUMN severity TEXT;
+   ALTER TABLE tickets ADD COLUMN type TEXT`,
 ];
+
+/**
+ * The schema version whose migration added Sprints and the Sprint Board Ticket fields.
+ * scripts/rollback-sprint-fields.ts takes a database at exactly this version back to the one before.
+ */
+export const SPRINT_FIELDS_VERSION = 24;
 
 export function openDatabase(path: string): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });

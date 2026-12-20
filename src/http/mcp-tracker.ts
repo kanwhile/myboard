@@ -1,5 +1,22 @@
-import { PICK_STEPS, PR_STATES, TICKET_STATUSES, isImageType } from "../core/domain.ts";
+import { PICK_STEPS, PR_STATES, SEVERITIES, TICKET_STATUSES, TICKET_TYPES, isImageType } from "../core/domain.ts";
+import type { CARD_FIELDS } from "../core/tickets.ts";
 import type { ToolDef } from "./mcp.ts";
+
+/** A Sprint as an Agent names it. */
+export const sprintArg = (what: string) => ({
+  type: ["string", "integer"],
+  description: `${what}: id, ชื่อ Sprint ตรงทั้งคำ หรือ "current" (Sprint ปัจจุบัน)`,
+});
+
+/** The schema of each of CARD_FIELDS, for set_card_fields and the Tickets of a แผน; null clears one. */
+export const cardFieldProperties = {
+  sprint: { ...sprintArg("Sprint ที่ยังไม่ปิด"), type: ["string", "integer", "null"] },
+  uatRelease: { type: ["string", "null"], description: "รอบ UAT เช่น uat-2026.12.20-1" },
+  prodRelease: { type: ["string", "null"], description: "รอบ Prod เช่น v2026.12.21-1" },
+  severity: { type: ["string", "null"], enum: [...SEVERITIES, null] },
+  type: { type: ["string", "null"], enum: [...TICKET_TYPES, null] },
+  assignee: { type: ["string", "null"], description: "ผู้รับงาน (คนหรือชื่อ Agent) — null = ว่าง" },
+} satisfies Record<(typeof CARD_FIELDS)[number], object>;
 
 /**
  * MCP tools of the `devboard` tracker (the five actions of trackers.md plus
@@ -19,12 +36,45 @@ export const TRACKER_TOOLS: ToolDef[] = [
       properties: {
         status: { type: "string", enum: [...TICKET_STATUSES] },
         project: { type: "string", description: "รหัสระบบ เช่น INV-POS (ไม่ใส่ = ทุกระบบ)" },
+        sprint: sprintArg("กรองเฉพาะ Sprint นี้ — current ที่ยังไม่มี Sprint ปัจจุบันได้รายการว่าง"),
+        assignee: { type: "string", description: "กรองตาม Assignee (ชื่อเต็ม ไม่สนตัวพิมพ์)" },
+        type: { type: "string", enum: [...TICKET_TYPES], description: "กรองตาม Type" },
       },
       required: ["status"],
       additionalProperties: false,
     },
     readOnly: true,
-    run: (args, { tracker }) => ({ cards: tracker.listCards(args.status, args.project) }),
+    run: (args, { tracker }) => ({
+      cards: tracker.listCards(args.status, args.project, { sprint: args.sprint, assignee: args.assignee, type: args.type }),
+    }),
+  },
+  {
+    name: "set_card_fields",
+    group: "tracker",
+    description:
+      "ตั้งหรือล้าง (null) ช่องของ Ticket: sprint, uatRelease (uat-YYYY.MM.DD-N), prodRelease (vYYYY.MM.DD-N), severity, type, assignee " +
+      "— ส่งเฉพาะช่องที่เปลี่ยน; ไม่แตะสถานะ (รอบ UAT / Prod เป็นป้ายเท่านั้น) — เปลี่ยนสถานะใช้ set_card_status; ห้ามใส่ key หรือรหัสผ่าน",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: refArg,
+        ...cardFieldProperties,
+      },
+      required: ["ref"],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (args, { agent, tracker }) => tracker.setCardFields(agent.id, args.ref, args),
+  },
+  {
+    name: "list_sprints",
+    group: "tracker",
+    description:
+      "อ่าน Sprint ทั้งหมด (ใช้ร่วมทุกระบบ): { sprints: [{ id, name, start, end, state: planned | active | closed }], current } " +
+      "— current คือ Sprint ที่ active (null ถ้ายังไม่มี); สร้าง เริ่ม ปิด Sprint เป็นของเจ้าของ",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    readOnly: true,
+    run: (_args, { sprints }) => sprints.list(),
   },
   {
     name: "get_card",

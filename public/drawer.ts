@@ -1,6 +1,13 @@
 import {
   PRIORITIES,
+  SEVERITIES,
   TICKET_STATUSES,
+  TICKET_TYPES,
+  nextRelease,
+  releaseField,
+  releaseLabels,
+  type ReleaseKind,
+  type Sprint,
   isImageType,
   prNeedsFix,
   type Project,
@@ -70,6 +77,10 @@ const state = {
   todos: [] as InboxRequest[],
   /** The board's answer to "where may it run", for a Ticket that may run. */
   placement: null as RunPlacement | null,
+  /** Sprints a Ticket may be put in (the ข้อมูล tab's Sprint picker). */
+  sprints: [] as Sprint[],
+  /** รอบ UAT / Prod labels already on the board, for "รอบใหม่วันนี้". */
+  releases: { uat: [] as string[], prod: [] as string[] },
   /** The refs the drawer was opened from, for J / K. */
   list: [] as string[],
   /** The drawer added a history entry: closing goes Back to it. */
@@ -159,13 +170,16 @@ async function load(ref: string, live = false) {
   try {
     const { ticket } = await api<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(ref)}`);
     const code = encodeURIComponent(ticket.project);
-    const [{ project }, { requests }, placement] = await Promise.all([
+    const [{ project }, { requests }, placement, { sprints }, { tickets }] = await Promise.all([
       api<{ project: Project }>(`/api/projects/${code}`),
       api<{ requests: InboxRequest[] }>(`/api/requests?status=open&project=${code}`).catch(() => ({ requests: [] })),
       mayRun(ticket) ? api<RunPlacement>(`/api/tickets/${encodeURIComponent(ref)}/run`).catch(() => null) : null,
+      api<{ sprints: Sprint[] }>("/api/sprints").catch(() => ({ sprints: [] as Sprint[] })),
+      api<{ tickets: Ticket[] }>("/api/tickets").catch(() => ({ tickets: [] as Ticket[] })),
     ]);
     if (seq !== loadSeq || state.ref !== ref) return;
-    Object.assign(state, { ticket, project, todos: requests, placement, error: "" });
+    const releases = { uat: releaseLabels(tickets, "uat"), prod: releaseLabels(tickets, "prod") };
+    Object.assign(state, { ticket, project, todos: requests, placement, sprints, releases, error: "" });
   } catch (err) {
     if (seq !== loadSeq || state.ref !== ref) return;
     state.error = errorText(err);
@@ -334,7 +348,7 @@ function options(values: readonly string[], label: (v: string) => string = (v) =
   return values.map((v) => `<wa-option value="${optionValue(v)}">${esc(label(v))}</wa-option>`).join("");
 }
 
-/** The Agent kind a ผู้ทำ name points at, for its avatar. */
+/** The Agent kind an Assignee name points at, for its avatar. */
 export function kindOf(by: string): AgentKind {
   const s = by.toLowerCase();
   if (s.includes("opencode")) return "opencode";
@@ -374,14 +388,15 @@ function infoList(t: Ticket): string {
   return `
     <dl class="dw-info">
       ${row(
-        "ผู้ทำ",
-        `${t.by ? avatar(kindOf(t.by), { size: "s", name: t.by }) : ""}<wa-input size="s" class="dw-control sr-label" label="ผู้ทำ" data-tfield="by" value="${esc(t.by)}" placeholder="ยังไม่มีคนหยิบ"></wa-input>`,
+        "Assignee",
+        `${t.by ? avatar(kindOf(t.by), { size: "s", name: t.by }) : ""}<wa-input size="s" class="dw-control sr-label" label="Assignee" data-tfield="by" value="${esc(t.by)}" placeholder="ยังไม่มีคนรับ"></wa-input>`,
       )}
       ${row(
         "Priority",
         `<wa-select size="s" class="dw-control dw-narrow sr-label" label="Priority" data-tfield="priority" value="${optionValue(t.priority)}">${options(PRIORITIES)}</wa-select>
          <span class="dw-info-side muted small">สร้างโดย ${esc(t.plannedBy === "owner" ? "คุณ" : t.plannedBy)}${plan}${created}</span>`,
       )}
+      ${sprintFields(t)}
       ${row(
         "Blocked by",
         `<wa-input size="s" class="dw-control code-input sr-label" label="Blocked by (ref คั่นด้วยจุลภาค)" data-tfield="blockedBy" value="${esc(t.blockedBy.join(", "))}" placeholder="ไม่มี"></wa-input>
@@ -402,6 +417,41 @@ function infoList(t: Ticket): string {
         "is-group",
       )}
     </dl>`;
+}
+
+/** Value of the "ไม่มี" choice in the Sprint, Type and Severity pickers. */
+const NO_VALUE = "__none";
+
+/** The Sprint Board fields (Sprint Board spec "ช่องใหม่บน Ticket"): each may be empty. */
+function sprintFields(t: Ticket): string {
+  const pick = (field: string, label: string, value: string | null, choices: [string, string][]) =>
+    `<wa-select size="s" class="dw-control ${field === "sprint" ? "" : "dw-narrow "}sr-label" label="${label}" data-tfield="${field}" value="${value ? optionValue(value) : NO_VALUE}">
+      <wa-option value="${NO_VALUE}">ไม่มี</wa-option>
+      ${choices.map(([v, l]) => `<wa-option value="${optionValue(v)}">${esc(l)}</wa-option>`).join("")}
+    </wa-select>`;
+  // Closed Sprints cannot take a Ticket; the Ticket's own Sprint stays listed so the picker shows it.
+  const sprints = state.sprints.filter((s) => s.state !== "closed" || s.id === t.sprint?.id);
+  const sprintChoices: [string, string][] = sprints.map((s) => [String(s.id), `${s.name}${s.state === "active" ? " · ปัจจุบัน" : s.state === "closed" ? " · ปิดแล้ว" : ""}`]);
+  if (t.sprint && !sprints.some((s) => s.id === t.sprint!.id)) sprintChoices.push([String(t.sprint.id), t.sprint.name]);
+  const release = (kind: ReleaseKind, label: string, placeholder: string) => {
+    const field = releaseField(kind);
+    return `<span class="dw-release">
+      <wa-input size="s" class="dw-control dw-release-input sr-label" label="${label}" data-tfield="${field}" value="${esc(t[field] ?? "")}" placeholder="${placeholder}" autocomplete="off"></wa-input>
+      <wa-button size="xs" appearance="outlined" data-dw-release="${kind}" title="เติมรอบถัดไปของวันนี้">รอบใหม่วันนี้</wa-button>
+    </span>`;
+  };
+  return `
+    ${row("Sprint", pick("sprint", "Sprint", t.sprint ? String(t.sprint.id) : null, sprintChoices), "is-group")}
+    ${row("Type", pick("type", "Type", t.type, TICKET_TYPES.map((v) => [v, v])))}
+    ${row("Severity", pick("severity", "Severity", t.severity, SEVERITIES.map((v) => [v, v])))}
+    ${row("รอบ UAT", release("uat", "รอบ UAT", "uat-YYYY.MM.DD-N"))}
+    ${row("รอบ Prod", release("prod", "รอบ Prod", "vYYYY.MM.DD-N"))}`;
+}
+
+/** Today as YYYY-MM-DD on this machine. */
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** Open todos the Agent left on this Ticket; open blocking ones are what "ถูกบล็อก" means here. */
@@ -1058,6 +1108,12 @@ function onDrawerClick(e: MouseEvent) {
   if (target.closest("[data-dw-stop]")) return void stopRun(t);
   const unplug = target.closest<HTMLElement>("[data-dw-unplug]");
   if (unplug) return void unplugMachine(unplug.dataset.dwUnplug!);
+  const release = target.closest<HTMLElement>("[data-dw-release]");
+  if (release) {
+    const kind = release.dataset.dwRelease as ReleaseKind;
+    const label = nextRelease(kind, localToday(), state.releases[kind]);
+    return void patchTicket(t.ref, { [releaseField(kind)]: label }, `${t.ref} → ${label}`);
+  }
   if (target.closest("[data-dw-note]")) return openNew({ project: t.project, ticket: t.ref });
   if (target.closest("[data-dw-delete]")) return void deleteTicket(t);
 }
@@ -1122,6 +1178,18 @@ function onDrawerChangeEvent(e: Event) {
   if (field === "blockedBy") {
     const refs = el.value.split(",").map((s) => s.trim()).filter(Boolean);
     return void patchTicket(t.ref, { blockedBy: refs }, `อัปเดต Blocked by ของ ${t.ref}`);
+  }
+  if (field === "sprint" || field === "type" || field === "severity") {
+    const picked = fromOptionValue(el.value);
+    const value = picked === NO_VALUE ? null : field === "sprint" ? Number(picked) : picked;
+    const now = field === "sprint" ? (t.sprint?.id ?? null) : t[field];
+    if (value === now) return;
+    return void patchTicket(t.ref, { [field]: value });
+  }
+  if (field === "uatRelease" || field === "prodRelease") {
+    const value = el.value.trim() || null;
+    if (value === t[field]) return;
+    return void patchTicket(t.ref, { [field]: value });
   }
   // The title is a growing textarea; it stays one line.
   const value = field === "status" || field === "priority" ? fromOptionValue(el.value) : field === "title" ? el.value.replace(/\s*\n\s*/g, " ").trim() : el.value;

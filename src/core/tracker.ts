@@ -1,4 +1,4 @@
-import { BoardError, type Board } from "./board.ts";
+import { BoardError, hasValue, type Board, type RawTicketFilter } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox } from "./inbox.ts";
 import {
@@ -15,7 +15,7 @@ import {
   type TicketPr,
   type TicketStatus,
 } from "./domain.ts";
-import type { WorkReport } from "./tickets.ts";
+import { CARD_FIELDS, cardFieldPatch, type WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
@@ -62,12 +62,34 @@ export type Tracker = ReturnType<typeof createTracker>;
  * (runner.ts), handed in so the คิว shows the board's words.
  */
 export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, cannotRun: (ref: string) => string | null = () => null) {
-  /** `list_cards`: Tickets in one status. The queue leaves out Tickets still blocked. */
-  function listCards(status: unknown, project?: unknown): Ticket[] {
+  /**
+   * `list_cards`: Tickets in one status. The queue leaves out Tickets still blocked.
+   * Optional filters: `sprint` (id, exact name or "current"; "current" with no active
+   * Sprint lists nothing), `assignee` (the whole name, any case) and `type`.
+   */
+  function listCards(status: unknown, project?: unknown, filters: RawTicketFilter = {}): Ticket[] {
     const s = oneOf(status, TICKET_STATUSES, "status");
-    const code = project === undefined || project === null || project === "" ? null : String(project);
-    const cards = board.listTicketsByStatus(s, code);
+    const code = hasValue(project) ? String(project) : null;
+    const cards = board.filterTickets(board.listTicketsByStatus(s, code), filters, { none: false });
     return s === "queued" ? cards.filter((t) => !t.blocked) : cards;
+  }
+
+  /**
+   * `set_card_fields`: an Agent sets or clears (null) the Sprint, รอบ UAT, รอบ Prod,
+   * Severity, Type or Assignee of a Ticket. Never the status. One Activity line per change.
+   */
+  function setCardFields(agentId: string, ref: unknown, input: Record<string, unknown>) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const extra = Object.keys(input).filter((k) => k !== "ref" && !CARD_FIELDS.includes(k as (typeof CARD_FIELDS)[number]));
+    if (extra.length) {
+      throw new BoardError("invalid", `set_card_fields ไม่รับ ${extra.join(", ")} (รับ: ${CARD_FIELDS.join(", ")}) — เปลี่ยนสถานะใช้ set_card_status`);
+    }
+    const before = board.getTicket(requireRef(ref));
+    const patch = cardFieldPatch(input);
+    if (Object.keys(patch).length === 0) throw new BoardError("invalid", `ส่งอย่างน้อยหนึ่งช่อง: ${CARD_FIELDS.join(", ")}`);
+    const after = desk.updateTicketAs(agent, before.ref, patch);
+    return { card: board.getTicket(after.ref) };
   }
 
   /**
@@ -112,6 +134,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     }
     const patch: { status: typeof to; by?: string } = { status: to };
     if (to === "in-progress" && !card.by) patch.by = agent.name;
+    // Picking up an unassigned Ticket makes the Agent its Assignee; that is part of the move, so it gets no Activity line of its own.
     const moved = board.updateTicket(card.ref, patch, agent.name);
     desk.logProgress(agent.id, card.project, `${card.ref} ${card.status} → ${to}`);
     if (to === "in-progress") desk.setWorkState(agent.id, "working", `${card.ref} ${card.title}`);
@@ -468,6 +491,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
   return {
     sampleConfig,
     listCards,
+    setCardFields,
     getCard,
     setCardStatus: holding(setCardStatus),
     reportCard: holding(reportCard),

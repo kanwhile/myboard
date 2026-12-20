@@ -28,6 +28,7 @@ import { initDrawer, markOpenCard, onDrawerChange, openTicket, openTicketRef, re
 import { initPile, pileViews } from "./pile.ts";
 import { initPlans, onPlanChange, renderPlanBars, resyncPlans } from "./plans.ts";
 import { ask, choiceChips, countBadge, fromOptionValue, optionValue, toast, toggleTheme } from "./kit.ts";
+import { initSprint, onSprintChange, resyncSprint, sprintViews } from "./sprint.ts";
 import { initQueue, onQueueChange, pickTicket, queueViews, resyncQueue } from "./queue.ts";
 import { STATUS_LABEL, api, errorText, esc, refProject } from "./format.ts";
 
@@ -63,6 +64,7 @@ const VIEWS: View[] = [
   ...attentionViews,
   systemsViews.roadmap,
   ...queueViews,
+  ...sprintViews,
   ...notesViews,
   ...agentViews,
 ];
@@ -109,7 +111,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 type TabGroup = HTMLElement & { active: string };
 
-/* The top menu: seven menus, each holding one or more views as sub-tabs (nav.ts). */
+/* The top menu: eight menus, each holding one or more views as sub-tabs (nav.ts). */
 const menuTabs = $<TabGroup>("menuTabs");
 menuTabs.innerHTML = MENUS.map(
   (m) => `<wa-tab slot="nav" panel="${m.id}">${esc(m.label)}<span class="menu-count" data-menu-count="${m.id}"></span></wa-tab>`,
@@ -341,13 +343,14 @@ mainView.addEventListener("submit", async (e) => {
   const title = inputValue(form);
   if (!title) return;
   const code = state.page.code;
+  // Ready (queued, the default) goes straight into the queue; Backlog keeps it as a draft.
+  const status = (form.querySelector('wa-select[name="status"]') as unknown as { value: string } | null)?.value === "draft" ? "draft" : "queued";
   try {
-    // A Ticket added by hand goes straight into the queue.
     const { ticket } = await api<{ ticket: Ticket }>(`/api/projects/${encodeURIComponent(code)}/tickets`, {
       method: "POST",
-      body: { title, status: "queued" },
+      body: { title, status },
     });
-    toast(`เพิ่ม ${ticket.ref} เข้าคิวแล้ว`, "success");
+    toast(status === "draft" ? `เพิ่ม ${ticket.ref} เข้า Backlog แล้ว` : `เพิ่ม ${ticket.ref} เข้าคิวแล้ว`, "success");
   } catch (err) {
     toast(errorText(err), "danger");
     return;
@@ -534,6 +537,7 @@ initSystems({
   banner: () => renderPlanBars(),
   reload: () => load(true),
 });
+initSprint({ render, liveRender: () => liveRender(), projects: () => state.projects, currentViewId: routeView });
 initDrawer({
   changed(ticket) {
     if (state.page?.code === ticket.project) loadProjectPage(ticket.project);
@@ -573,6 +577,7 @@ connectLive({
     onMachineChange(change);
     onInboxChange(change);
     onQueueChange(change);
+    onSprintChange(change);
     onPlanChange(change);
     onNoteChange(change);
     onDrawerChange(change);
@@ -585,6 +590,7 @@ connectLive({
     resyncMachines();
     resyncInbox();
     resyncQueue();
+    resyncSprint();
     resyncPlans();
     resyncNotes();
     resyncDrawer();

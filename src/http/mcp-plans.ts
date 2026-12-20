@@ -1,4 +1,5 @@
 import { PRIORITIES } from "../core/domain.ts";
+import { cardFieldProperties } from "./mcp-tracker.ts";
 import type { ToolDef } from "./mcp.ts";
 
 /** MCP tools for the planner (OpenBot): send a แผน, read the owner's comment, send a revision. */
@@ -16,6 +17,7 @@ const ticketSchema = (withRef: boolean) => ({
       items: { anyOf: [{ type: "string" }, { type: "integer", minimum: 1 }] },
       description: "ref ของ Ticket ที่มีอยู่ (เช่น PAY-GW-3) หรือตัวเลขลำดับ (เริ่มที่ 1) ของ Ticket ก่อนหน้าในรายการนี้",
     },
+    ...cardFieldProperties,
   },
   required: ["title"],
   additionalProperties: false,

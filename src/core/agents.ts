@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { BoardError, type Board } from "./board.ts";
-import { HEALTHS, optionalText, requireId, requireText, type Health } from "./domain.ts";
+import { HEALTHS, optionalText, requireId, requireText, type Health, type Ticket } from "./domain.ts";
+import { fieldChanges, type TicketPatch } from "./tickets.ts";
 import {
   ACTIVITY_ACTORS,
   AGENT_KINDS,
@@ -263,6 +264,18 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     return recordAgentUpdate(getAgent(agentId), projectCode, text.slice(0, MAX_TEXT));
   }
 
+  /**
+   * An Agent edits a Ticket. Each Sprint Board field that changes (`fieldChanges`)
+   * is one Activity line in the Agent's name; the Board logs only the owner's edits.
+   * Callers authorize first and log status moves themselves.
+   */
+  function updateTicketAs(agent: Agent, ref: string, patch: TicketPatch): Ticket {
+    const before = board.getTicket(ref);
+    const after = board.updateTicket(ref, patch, agent.name);
+    for (const line of fieldChanges(before, after)) recordAgentUpdate(agent, after.project, line);
+    return after;
+  }
+
   function recordAgentUpdate(agent: Agent, projectCode: string | null, text: string): ActivityEntry {
     db.query("UPDATE agents SET events = events + 1 WHERE id = ?").run(agent.id);
     const entry = insertActivity("agent", projectCode, agent.id, text);
@@ -380,6 +393,7 @@ export function createAgentDesk(db: Database, board: Board, now: () => Date = ()
     setHealth,
     recordActivity,
     recordAgentLine,
+    updateTicketAs,
     postActivity,
     projectWithActivity,
     recordWake,

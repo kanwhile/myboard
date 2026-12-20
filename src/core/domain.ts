@@ -55,6 +55,90 @@ export type Priority = (typeof PRIORITIES)[number];
 
 export type AcItem = { text: string; done: boolean };
 
+/** How bad the problem is; not tied to Type, and not the order of work (that is priority). Most severe first. */
+export const SEVERITIES = ["Critical", "High", "Medium", "Low"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const TICKET_TYPES = ["Bug", "Feature", "Task", "Question", "Docs"] as const;
+export type TicketType = (typeof TICKET_TYPES)[number];
+
+/** A Sprint's life: planned → active → closed. One Sprint at most is active: the current Sprint. */
+export const SPRINT_STATES = ["planned", "active", "closed"] as const;
+export type SprintState = (typeof SPRINT_STATES)[number];
+
+/** Sprint as returned by the API. `start` / `end` are YYYY-MM-DD. */
+export type Sprint = {
+  id: number;
+  name: string;
+  start: string;
+  end: string;
+  state: SprintState;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** The Sprint a Ticket is in, as the Ticket shows it. */
+export type TicketSprint = { id: number; name: string };
+
+/** A release label: รอบ UAT `uat-YYYY.MM.DD-N` or รอบ Prod `vYYYY.MM.DD-N` (N ≥ 1, a real date). */
+export const RELEASE_PREFIX = { uat: "uat-", prod: "v" } as const;
+export type ReleaseKind = keyof typeof RELEASE_PREFIX;
+
+/** The Ticket field that holds a release label of `kind`. */
+export function releaseField(kind: ReleaseKind): "uatRelease" | "prodRelease" {
+  return kind === "uat" ? "uatRelease" : "prodRelease";
+}
+
+/** The release labels of `kind` that `tickets` carry, repeats included; for `nextRelease`. */
+export function releaseLabels(tickets: readonly { uatRelease: string | null; prodRelease: string | null }[], kind: ReleaseKind): string[] {
+  return tickets.map((t) => t[releaseField(kind)]).filter((x): x is string => !!x);
+}
+
+/** The date and round number of a release label of `kind`, or null if it is not one. */
+export function parseRelease(kind: ReleaseKind, value: string): { date: string; n: number } | null {
+  const m = /^(\d{4})\.(\d{2})\.(\d{2})-([1-9]\d*)$/.exec(value.startsWith(RELEASE_PREFIX[kind]) ? value.slice(RELEASE_PREFIX[kind].length) : "");
+  if (!m) return null;
+  const [, y, mo, d, n] = m;
+  const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
+  if (date.getUTCFullYear() !== Number(y) || date.getUTCMonth() !== Number(mo) - 1 || date.getUTCDate() !== Number(d)) return null;
+  return { date: `${y}-${mo}-${d}`, n: Number(n) };
+}
+
+/**
+ * The next release label of `kind` on `date` (YYYY-MM-DD): N is one more than the
+ * highest N among `existing` labels of that kind and day ("รอบใหม่วันนี้").
+ */
+export function nextRelease(kind: ReleaseKind, date: string, existing: readonly (string | null)[]): string {
+  const top = existing.reduce((max, label) => {
+    const r = label ? parseRelease(kind, label) : null;
+    return r && r.date === date ? Math.max(max, r.n) : max;
+  }, 0);
+  return `${RELEASE_PREFIX[kind]}${date.replaceAll("-", ".")}-${top + 1}`;
+}
+
+/**
+ * The Sprint Board's order inside a column: priority (P1 first), then severity
+ * (Critical first, none last), then ref (ระบบ code, then number).
+ */
+export function compareBoardOrder(
+  a: { priority: string; severity: Severity | null; ref: string },
+  b: { priority: string; severity: Severity | null; ref: string },
+): number {
+  const rank = (s: Severity | null) => (s ? SEVERITIES.indexOf(s) : SEVERITIES.length);
+  const split = (ref: string) => {
+    const m = /^(.*)-(\d+)$/.exec(ref);
+    return m ? { code: m[1]!, n: Number(m[2]) } : { code: ref, n: 0 };
+  };
+  const ra = split(a.ref);
+  const rb = split(b.ref);
+  return (
+    a.priority.localeCompare(b.priority) ||
+    rank(a.severity) - rank(b.severity) ||
+    (ra.code < rb.code ? -1 : ra.code > rb.code ? 1 : 0) ||
+    ra.n - rb.n
+  );
+}
+
 /** Who changed a Ticket: `"owner"`, or the name of the Agent that did it. */
 export type Actor = "owner" | (string & {});
 
@@ -194,8 +278,19 @@ export type Ticket = {
   plannedBy: string;
   /** แผน (Plan) the Ticket came from, or null for one added by hand. */
   planId: number | null;
-  /** ผู้ทำ — who is working on the Ticket. */
+  /**
+   * Assignee — who the Ticket is given to, free text; may be set before anyone picks it up.
+   * An Agent that picks it up while it is "" becomes the Assignee.
+   */
   by: string;
+  /** The Sprint the Ticket is in, or null. */
+  sprint: TicketSprint | null;
+  /** รอบ UAT `uat-YYYY.MM.DD-N`, or null. A label only: it never moves the status. */
+  uatRelease: string | null;
+  /** รอบ Prod `vYYYY.MM.DD-N`, or null. Needs no รอบ UAT first. */
+  prodRelease: string | null;
+  severity: Severity | null;
+  type: TicketType | null;
   /** Reported by pick-task while it works; "" until reported. */
   branch: string;
   worktree: string;

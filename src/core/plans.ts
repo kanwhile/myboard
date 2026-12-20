@@ -4,7 +4,7 @@ import type { AgentDesk } from "./agents.ts";
 import type { AgentKind } from "./agent-domain.ts";
 import { optionalText, requireText, type Ticket } from "./domain.ts";
 import type { Plan, PlanStatus } from "./plan-domain.ts";
-import type { TicketInput } from "./tickets.ts";
+import { CARD_FIELDS, cardFieldPatch, type TicketInput } from "./tickets.ts";
 
 /**
  * Board Core — แผน (Plan). A planner Agent (OpenBot) sends a plan with
@@ -38,7 +38,7 @@ type PlannedTicket = TicketInput & { ref?: string; blockedByIndex: number[] };
 const MAX_TICKETS = 50;
 const MAX_TITLE = 200;
 const MAX_TEXT = 4000;
-const TICKET_KEYS = ["title", "detail", "ac", "priority", "blockedBy"];
+const TICKET_KEYS = ["title", "detail", "ac", "priority", "blockedBy", ...CARD_FIELDS];
 const NEW_PROJECT_KEYS = ["code", "name", "category", "nextFocus", "stack", "targetDate"];
 
 const SELECT = `
@@ -173,15 +173,10 @@ export function createPlans(db: Database, board: Board, desk: AgentDesk, now: ()
       }
       const refs: string[] = [];
       for (const t of tickets) {
-        const fields: TicketInput = { title: t.title };
-        if (t.blockedBy !== undefined) {
-          fields.blockedBy = [...t.blockedBy, ...t.blockedByIndex.map((i) => refs[i - 1]!)];
-        }
-        if (t.detail !== undefined) fields.detail = t.detail;
-        if (t.ac !== undefined) fields.ac = t.ac;
-        if (t.priority !== undefined) fields.priority = t.priority;
+        const { blockedByIndex, ref: _, ...fields } = t;
+        if (t.blockedBy !== undefined) fields.blockedBy = [...t.blockedBy, ...blockedByIndex.map((i) => refs[i - 1]!)];
         const ticket = t.ref
-          ? board.updateTicket(t.ref, fields, agent.name)
+          ? desk.updateTicketAs(agent, t.ref, fields)
           : board.createTicket(plan.project, { ...fields, status: "draft" }, agent.name, plan.id);
         refs.push(ticket.ref);
       }
@@ -294,6 +289,7 @@ function normalizeTickets(value: unknown, opts: { allowRef: boolean; min: number
     if (t.detail !== undefined) out.detail = optionalText(t.detail, `tickets[${i}].detail`, MAX_TEXT);
     if (t.ac !== undefined) out.ac = t.ac as TicketInput["ac"];
     if (t.priority !== undefined) out.priority = t.priority as TicketInput["priority"];
+    Object.assign(out, cardFieldPatch(t, `tickets[${i}].`));
     if (t.blockedBy !== undefined) {
       if (!Array.isArray(t.blockedBy)) throw new BoardError("invalid", `tickets[${i}].blockedBy ต้องเป็นรายการ`);
       const refs: string[] = [];
