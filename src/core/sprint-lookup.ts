@@ -33,12 +33,17 @@ export function currentSprintRow(db: Database): SprintRow | null {
   return db.query("SELECT * FROM sprints WHERE state = 'active' ORDER BY id LIMIT 1").get() as SprintRow | null;
 }
 
+/** A Sprint id as sent: a number or digits. */
+export function isSprintId(ref: unknown): ref is number | string {
+  return typeof ref === "number" || (typeof ref === "string" && /^\d+$/.test(ref.trim()));
+}
+
 /**
  * A Sprint by its id (number or digits), its exact name, or "current".
  * `not-found` when nothing matches, including "current" while no Sprint is active.
  */
 export function findSprintRow(db: Database, ref: unknown): SprintRow {
-  if (typeof ref === "number" || (typeof ref === "string" && /^\d+$/.test(ref.trim()))) {
+  if (isSprintId(ref)) {
     const row = db.query("SELECT * FROM sprints WHERE id = ?").get(Number(ref)) as SprintRow | null;
     if (!row) throw new BoardError("not-found", `ไม่พบ Sprint ${ref}`);
     return row;

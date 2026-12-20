@@ -4,6 +4,8 @@ import {
   optionalText,
   requireText,
   parseRelease,
+  releaseField,
+  RELEASE_PREFIX,
   PRIORITIES,
   SECTION,
   SEVERITIES,
@@ -506,8 +508,8 @@ export function createTicketRules(
   function fieldColumns(input: TicketPatch): FieldColumns {
     const out: FieldColumns = {};
     if (input.sprint !== undefined) out.sprint_id = cleared(input.sprint) ? null : openSprintRow(db, input.sprint).id;
-    if (input.uatRelease !== undefined) out.uat_release = normalizeRelease("uat", input.uatRelease, "uatRelease");
-    if (input.prodRelease !== undefined) out.prod_release = normalizeRelease("prod", input.prodRelease, "prodRelease");
+    if (input.uatRelease !== undefined) out.uat_release = normalizeRelease("uat", input.uatRelease, releaseField("uat"));
+    if (input.prodRelease !== undefined) out.prod_release = normalizeRelease("prod", input.prodRelease, releaseField("prod"));
     if (input.severity !== undefined) out.severity = cleared(input.severity) ? null : oneOf(input.severity, SEVERITIES, "severity");
     if (input.type !== undefined) out.type = cleared(input.type) ? null : oneOf(input.type, TICKET_TYPES, "type");
     return out;
@@ -610,8 +612,8 @@ function normalizeRelease(kind: ReleaseKind, value: unknown, field: string): str
   if (cleared(value)) return null;
   const label = typeof value === "string" ? value.trim() : "";
   if (!parseRelease(kind, label)) {
-    const shape = kind === "uat" ? "uat-YYYY.MM.DD-N" : "vYYYY.MM.DD-N";
-    throw new BoardError("invalid", `${field} ต้องเป็น ${shape} (วันที่จริง, N ตั้งแต่ 1) เช่น ${kind === "uat" ? "uat-" : "v"}2026.12.20-1`);
+    const prefix = RELEASE_PREFIX[kind];
+    throw new BoardError("invalid", `${field} ต้องเป็น ${prefix}YYYY.MM.DD-N (วันที่จริง, N ตั้งแต่ 1) เช่น ${prefix}2026.12.20-1`);
   }
   return label;
 }

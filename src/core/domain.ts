@@ -84,6 +84,16 @@ export type TicketSprint = { id: number; name: string };
 export const RELEASE_PREFIX = { uat: "uat-", prod: "v" } as const;
 export type ReleaseKind = keyof typeof RELEASE_PREFIX;
 
+/** The Ticket field that holds a release label of `kind`. */
+export function releaseField(kind: ReleaseKind): "uatRelease" | "prodRelease" {
+  return kind === "uat" ? "uatRelease" : "prodRelease";
+}
+
+/** The release labels of `kind` that `tickets` carry, repeats included; for `nextRelease`. */
+export function releaseLabels(tickets: readonly { uatRelease: string | null; prodRelease: string | null }[], kind: ReleaseKind): string[] {
+  return tickets.map((t) => t[releaseField(kind)]).filter((x): x is string => !!x);
+}
+
 /** The date and round number of a release label of `kind`, or null if it is not one. */
 export function parseRelease(kind: ReleaseKind, value: string): { date: string; n: number } | null {
   const m = /^(\d{4})\.(\d{2})\.(\d{2})-([1-9]\d*)$/.exec(value.startsWith(RELEASE_PREFIX[kind]) ? value.slice(RELEASE_PREFIX[kind].length) : "");

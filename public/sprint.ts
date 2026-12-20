@@ -4,6 +4,7 @@ import {
   compareBoardOrder,
   nextRelease,
   parseRelease,
+  releaseLabels,
   type Project,
   type QueueView,
   type Sprint,
@@ -536,11 +537,6 @@ const STATUS_MEANING: Record<TicketStatus, Parameters<typeof meaningPill>[0]> = 
 
 function statusPill(s: TicketStatus): string {
   return meaningPill(STATUS_MEANING[s], s === "draft" ? "Backlog" : s === "queued" ? "Ready" : STATUS_LABEL[s]);
-}
-
-/** Labels already used, for "รอบใหม่วันนี้". */
-export function releaseLabels(tickets: Ticket[], kind: "uat" | "prod"): string[] {
-  return tickets.map((t) => (kind === "uat" ? t.uatRelease : t.prodRelease)).filter((x): x is string => !!x);
 }
 
 async function moveUat() {

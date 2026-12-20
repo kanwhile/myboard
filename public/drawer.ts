@@ -4,6 +4,8 @@ import {
   TICKET_STATUSES,
   TICKET_TYPES,
   nextRelease,
+  releaseField,
+  releaseLabels,
   type ReleaseKind,
   type Sprint,
   isImageType,
@@ -176,10 +178,7 @@ async function load(ref: string, live = false) {
       api<{ tickets: Ticket[] }>("/api/tickets").catch(() => ({ tickets: [] as Ticket[] })),
     ]);
     if (seq !== loadSeq || state.ref !== ref) return;
-    const releases = {
-      uat: tickets.map((x) => x.uatRelease).filter((x): x is string => !!x),
-      prod: tickets.map((x) => x.prodRelease).filter((x): x is string => !!x),
-    };
+    const releases = { uat: releaseLabels(tickets, "uat"), prod: releaseLabels(tickets, "prod") };
     Object.assign(state, { ticket, project, todos: requests, placement, sprints, releases, error: "" });
   } catch (err) {
     if (seq !== loadSeq || state.ref !== ref) return;
@@ -434,17 +433,19 @@ function sprintFields(t: Ticket): string {
   const sprints = state.sprints.filter((s) => s.state !== "closed" || s.id === t.sprint?.id);
   const sprintChoices: [string, string][] = sprints.map((s) => [String(s.id), `${s.name}${s.state === "active" ? " · ปัจจุบัน" : s.state === "closed" ? " · ปิดแล้ว" : ""}`]);
   if (t.sprint && !sprints.some((s) => s.id === t.sprint!.id)) sprintChoices.push([String(t.sprint.id), t.sprint.name]);
-  const release = (kind: ReleaseKind, field: "uatRelease" | "prodRelease", label: string, placeholder: string) =>
-    `<span class="dw-release">
+  const release = (kind: ReleaseKind, label: string, placeholder: string) => {
+    const field = releaseField(kind);
+    return `<span class="dw-release">
       <wa-input size="s" class="dw-control dw-release-input sr-label" label="${label}" data-tfield="${field}" value="${esc(t[field] ?? "")}" placeholder="${placeholder}" autocomplete="off"></wa-input>
       <wa-button size="xs" appearance="outlined" data-dw-release="${kind}" title="เติมรอบถัดไปของวันนี้">รอบใหม่วันนี้</wa-button>
     </span>`;
+  };
   return `
     ${row("Sprint", pick("sprint", "Sprint", t.sprint ? String(t.sprint.id) : null, sprintChoices), "is-group")}
     ${row("Type", pick("type", "Type", t.type, TICKET_TYPES.map((v) => [v, v])))}
     ${row("Severity", pick("severity", "Severity", t.severity, SEVERITIES.map((v) => [v, v])))}
-    ${row("รอบ UAT", release("uat", "uatRelease", "รอบ UAT", "uat-YYYY.MM.DD-N"))}
-    ${row("รอบ Prod", release("prod", "prodRelease", "รอบ Prod", "vYYYY.MM.DD-N"))}`;
+    ${row("รอบ UAT", release("uat", "รอบ UAT", "uat-YYYY.MM.DD-N"))}
+    ${row("รอบ Prod", release("prod", "รอบ Prod", "vYYYY.MM.DD-N"))}`;
 }
 
 /** Today as YYYY-MM-DD on this machine. */
@@ -1111,7 +1112,7 @@ function onDrawerClick(e: MouseEvent) {
   if (release) {
     const kind = release.dataset.dwRelease as ReleaseKind;
     const label = nextRelease(kind, localToday(), state.releases[kind]);
-    return void patchTicket(t.ref, { [kind === "uat" ? "uatRelease" : "prodRelease"]: label }, `${t.ref} → ${label}`);
+    return void patchTicket(t.ref, { [releaseField(kind)]: label }, `${t.ref} → ${label}`);
   }
   if (target.closest("[data-dw-note]")) return openNew({ project: t.project, ticket: t.ref });
   if (target.closest("[data-dw-delete]")) return void deleteTicket(t);

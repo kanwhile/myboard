@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { BoardError, clip, type Board } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import { optionalText, type Sprint } from "./domain.ts";
-import { currentSprintRow, findSprintRow, toSprint, type SprintRow } from "./sprint-lookup.ts";
+import { currentSprintRow, findSprintRow, isSprintId, toSprint, type SprintRow } from "./sprint-lookup.ts";
 
 /**
  * Board Core — Sprints, shared by every ระบบ. Only the owner creates, edits, starts
@@ -114,7 +114,7 @@ export function createSprints(db: Database, board: Board, desk: AgentDesk, now: 
   }
 
   function byId(id: unknown): SprintRow {
-    if (typeof id === "number" || (typeof id === "string" && /^\d+$/.test(id))) return findSprintRow(db, id);
+    if (isSprintId(id)) return findSprintRow(db, id);
     throw new BoardError("invalid", "id ของ Sprint ต้องเป็นตัวเลข");
   }
 
