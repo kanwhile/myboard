@@ -9,13 +9,14 @@ import {
   prNeedsFix,
   SECTION,
   TICKET_STATUSES,
+  TICKET_TYPES,
   type QueueView,
   type ReviewNext,
   type Ticket,
   type TicketPr,
   type TicketStatus,
 } from "./domain.ts";
-import type { WorkReport } from "./tickets.ts";
+import { fieldChanges, type WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
@@ -62,12 +63,52 @@ export type Tracker = ReturnType<typeof createTracker>;
  * (runner.ts), handed in so the คิว shows the board's words.
  */
 export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, cannotRun: (ref: string) => string | null = () => null) {
-  /** `list_cards`: Tickets in one status. The queue leaves out Tickets still blocked. */
-  function listCards(status: unknown, project?: unknown): Ticket[] {
+  /**
+   * `list_cards`: Tickets in one status. The queue leaves out Tickets still blocked.
+   * Optional filters: `sprint` (id, exact name or "current"; "current" with no active
+   * Sprint lists nothing), `assignee` (the whole name, any case) and `type`.
+   */
+  function listCards(status: unknown, project?: unknown, filters: { sprint?: unknown; assignee?: unknown; type?: unknown } = {}): Ticket[] {
     const s = oneOf(status, TICKET_STATUSES, "status");
-    const code = project === undefined || project === null || project === "" ? null : String(project);
-    const cards = board.listTicketsByStatus(s, code);
+    const code = given(project) ? String(project) : null;
+    let sprintId: number | null = null;
+    if (given(filters.sprint)) {
+      const sprint = filters.sprint === "current" ? board.currentSprint() : board.findSprint(filters.sprint);
+      if (!sprint) return [];
+      sprintId = sprint.id;
+    }
+    const type = given(filters.type) ? oneOf(filters.type, TICKET_TYPES, "type") : null;
+    const assignee = given(filters.assignee) ? text(filters.assignee, "assignee", 200).toLowerCase() : null;
+    const cards = board
+      .listTicketsByStatus(s, code)
+      .filter((t) => sprintId === null || t.sprint?.id === sprintId)
+      .filter((t) => type === null || t.type === type)
+      .filter((t) => assignee === null || t.by.toLowerCase() === assignee);
     return s === "queued" ? cards.filter((t) => !t.blocked) : cards;
+  }
+
+  /**
+   * `set_card_fields`: an Agent sets or clears (null) the Sprint, รอบ UAT, รอบ Prod,
+   * Severity, Type or Assignee of a Ticket. Never the status. One Activity line per change.
+   */
+  function setCardFields(agentId: string, ref: unknown, input: Record<string, unknown>) {
+    const agent = desk.getAgent(agentId);
+    desk.authorize(agent, "write");
+    const extra = Object.keys(input).filter((k) => k !== "ref" && !CARD_FIELDS.includes(k as (typeof CARD_FIELDS)[number]));
+    if (extra.length) {
+      throw new BoardError("invalid", `set_card_fields ไม่รับ ${extra.join(", ")} (รับ: ${CARD_FIELDS.join(", ")}) — เปลี่ยนสถานะใช้ set_card_status`);
+    }
+    const before = board.getTicket(requireRef(ref));
+    const patch: Record<string, unknown> = {};
+    for (const key of CARD_FIELDS) {
+      if (input[key] === undefined) continue;
+      if (key === "assignee") patch.by = input.assignee === null ? "" : text(input.assignee, "assignee", 200);
+      else patch[key] = input[key];
+    }
+    if (Object.keys(patch).length === 0) throw new BoardError("invalid", `ส่งอย่างน้อยหนึ่งช่อง: ${CARD_FIELDS.join(", ")}`);
+    const after = board.updateTicket(before.ref, patch, agent.name);
+    for (const line of fieldChanges(before, after)) desk.logProgress(agent.id, after.project, line);
+    return { card: board.getTicket(after.ref) };
   }
 
   /**
@@ -468,6 +509,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
   return {
     sampleConfig,
     listCards,
+    setCardFields,
     getCard,
     setCardStatus: holding(setCardStatus),
     reportCard: holding(reportCard),
@@ -484,6 +526,13 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
 }
 
 const MAX_SECTION_BODY = 4000;
+
+/** What `set_card_fields` may set; `assignee` is the Ticket's `by`. */
+const CARD_FIELDS = ["sprint", "uatRelease", "prodRelease", "severity", "type", "assignee"] as const;
+
+function given(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== "";
+}
 
 /** `source` of the decision todos filed from a write-back. */
 const DECISION_SOURCES = [`## ${SECTION.question}`, `## ${SECTION.ownerDecision}`];

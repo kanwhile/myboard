@@ -13,9 +13,11 @@ import {
   type Phase,
   type Project,
   type ProjectFilter,
+  type Sprint,
   type Ticket,
 } from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
+import { currentSprintRow, findSprintRow, toSprint } from "./sprint-lookup.ts";
 import { OFFLINE_AFTER_MS } from "./runner-protocol.ts";
 import { createAttachmentRules } from "./attachments.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
@@ -307,6 +309,12 @@ export function createBoard(
       const refs = tickets.moveUnfinishedOutOfSprint(sprintId, to);
       for (const ref of refs) ticketChanged("ticket.updated", tickets.getTicket(ref));
       return refs;
+    },
+    /** A Sprint by id, exact name or "current" (`not-found` if none); see sprint-lookup.ts. */
+    findSprint: (ref: unknown): Sprint => toSprint(findSprintRow(db, ref)),
+    currentSprint: (): Sprint | null => {
+      const row = currentSprintRow(db);
+      return row ? toSprint(row) : null;
     },
     setTicketAgent: tickets.setAgent,
     ticketAgent: tickets.agentOf,
