@@ -8,6 +8,7 @@ import { INBOX_TOOLS } from "./mcp-inbox.ts";
 import { TRACKER_TOOLS } from "./mcp-tracker.ts";
 import type { Tracker } from "../core/tracker.ts";
 import type { Plans } from "../core/plans.ts";
+import type { Sprints } from "../core/sprints.ts";
 import { PLAN_TOOLS } from "./mcp-plans.ts";
 import type { Notes } from "../core/notes.ts";
 import { NOTE_TOOLS } from "./mcp-notes.ts";
@@ -38,6 +39,7 @@ export type ToolContext = {
   tracker: Tracker;
   plans: Plans;
   notes: Notes;
+  sprints: Sprints;
 };
 
 export type ToolDef = {

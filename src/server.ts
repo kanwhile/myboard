@@ -7,6 +7,7 @@ import { createMachines, type MachineOptions } from "./core/machines.ts";
 import { createNotes } from "./core/notes.ts";
 import { createNoteBridges } from "./core/note-bridges.ts";
 import { createPlans } from "./core/plans.ts";
+import { createSprints } from "./core/sprints.ts";
 import { createAttention } from "./core/attention.ts";
 import { createRunner, type RunOptions } from "./core/runner.ts";
 import { createPrSync, type GithubOptions } from "./core/pr-sync.ts";
@@ -23,6 +24,7 @@ import { machineRoutes, runnerRoutes } from "./http/machines-rest.ts";
 import { noteRoutes } from "./http/notes-rest.ts";
 import { noteBridgeRoutes } from "./http/note-bridges-rest.ts";
 import { planRoutes } from "./http/plans-rest.ts";
+import { sprintRoutes } from "./http/sprints-rest.ts";
 import { createEventHub } from "./http/events.ts";
 import { mcpRoutes } from "./http/mcp.ts";
 import { remoteRoutes } from "./http/remote-rest.ts";
@@ -62,6 +64,7 @@ export function startServer(options: ServerOptions): RunningServer {
   const desk = createAgentDesk(db, board, options.now);
   const inbox = createInbox(db, board, desk, options.now);
   const plans = createPlans(db, board, desk, options.now);
+  const sprints = createSprints(db, board, desk, options.now);
   const notes = createNotes(db, board, desk, options.now);
   const noteBridges = createNoteBridges(board, notes, inbox, desk);
   const attention = createAttention(board, inbox);
@@ -89,9 +92,10 @@ export function startServer(options: ServerOptions): RunningServer {
         ...agentRoutes(desk),
         ...inboxRoutes(inbox, attention, prSync, messages),
         ...planRoutes(plans),
+        ...sprintRoutes(sprints, board),
         ...noteRoutes(notes),
         ...noteBridgeRoutes(noteBridges),
-        ...mcpRoutes({ board, desk, inbox, messages, tracker, plans, notes }),
+        ...mcpRoutes({ board, desk, inbox, messages, tracker, plans, notes, sprints }),
         ...trackerRoutes(tracker, runner, messages),
         ...systemRoutes(db, desk, options.dbPath),
         ...remoteRoutes(remote),

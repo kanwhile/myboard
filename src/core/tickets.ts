@@ -484,9 +484,14 @@ export function createTicketRules(
    * The owner moves many Tickets to one รอบ UAT (null = out of any): one Activity line per ระบบ.
    * Statuses stay as they are.
    */
-  function moveToUatRelease(refs: string[], release: unknown): Ticket[] {
-    const to = normalizeRelease("uat", release, "to");
-    const rows = refs.map(requireRow);
+  function moveToUatRelease(body: { refs?: unknown; to?: unknown }): Ticket[] {
+    const { refs } = body;
+    if (!Array.isArray(refs) || refs.length === 0 || refs.some((r) => typeof r !== "string")) {
+      throw new BoardError("invalid", "refs ต้องเป็นรายการ ref ของ Ticket อย่างน้อย 1 ใบ");
+    }
+    if (!("to" in body)) throw new BoardError("invalid", "ระบุ to: รอบ UAT ปลายทาง (uat-YYYY.MM.DD-N) หรือ null");
+    const to = normalizeRelease("uat", body.to, "to");
+    const rows = [...new Set((refs as string[]).map((r) => r.trim().toUpperCase()))].map(requireRow);
     const stamp = now().toISOString();
     db.transaction(() => {
       for (const row of rows) {

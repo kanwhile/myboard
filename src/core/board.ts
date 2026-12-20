@@ -300,8 +300,8 @@ export function createBoard(
     setTicketQuotaStop: (...args: Parameters<typeof tickets.setQuotaStop>) =>
       ticketChanged("ticket.updated", tickets.setQuotaStop(...args)),
     /** The owner's "ย้ายไปรอบ…" on the UAT Release view: many Tickets to one รอบ UAT. */
-    moveTicketsToUatRelease: (refs: string[], to: unknown) =>
-      tickets.moveToUatRelease(refs, to).map((t) => ticketChanged("ticket.updated", t)),
+    moveTicketsToUatRelease: (body: { refs?: unknown; to?: unknown }) =>
+      tickets.moveToUatRelease(body).map((t) => ticketChanged("ticket.updated", t)),
     /** Only through `sprints.close`, which records the Activity. */
     moveUnfinishedOutOfSprint: (sprintId: number, to: number | null) => {
       const refs = tickets.moveUnfinishedOutOfSprint(sprintId, to);
