@@ -1,5 +1,5 @@
 /**
- * The top menu (spec "การนำทางและ route"): seven menus in order of
+ * The top menu (spec "การนำทางและ route"): eight menus in order of
  * importance, each grouping one or more of the board's views as sub-tabs.
  *
  * A view keeps its own route (`#/<view id>`, with an optional `?query`), so
@@ -44,6 +44,17 @@ export const MENUS: Menu[] = [
     ],
   },
   { id: "queue", label: "คิว", countTone: "neutral", subs: one("queue", "คิว", "list-ol") },
+  {
+    id: "sprint",
+    label: "Sprint",
+    countTone: "neutral",
+    subs: [
+      { view: "sprint", label: "Sprint Board", icon: "columns" },
+      { view: "sprint/current", label: "Current Sprint", icon: "flag" },
+      { view: "sprint/uat", label: "UAT Release", icon: "layers" },
+      { view: "sprint/queue", label: "Agent Queue", icon: "list-ol" },
+    ],
+  },
   { id: "notes", label: "คลังโน้ต", countTone: "neutral", subs: one("notes", "คลังโน้ต", "book") },
   {
     id: "agents",
