@@ -1153,7 +1153,7 @@ wa-radio-group.choice wa-radio[aria-checked="true"] { background: var(--ink); bo
 /* ===== หน้า Sprint (Sprint Board 02) ===== */
 .sprint-page { gap: 20px; }
 .sprint-filters { margin-top: -8px; }
-.sprint-kanban { grid-template-columns: repeat(7, minmax(180px, 1fr)); overflow-x: auto; padding: 4px; }
+.sprint-kanban { grid-template-columns: repeat(7, minmax(150px, 1fr)); overflow-x: auto; padding: 4px; }
 @media (max-width: 700px) { .sprint-kanban { grid-template-columns: repeat(7, 220px); } }
 .sprint-row .spacer, .sprint-page .row .spacer { flex: 1; }
 .sprint-uat-bar { gap: 10px; }
@@ -1163,6 +1163,8 @@ wa-radio-group.choice wa-radio[aria-checked="true"] { background: var(--ink); bo
 .sprint-page .queue-group.row { display: flex; align-items: center; gap: 8px; }
 .dw-release { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dw-release wa-input { flex: 1; min-width: 180px; }
+.dw-release-input::part(input) { font-family: var(--font-mono); }
 .inline-add-ticket { display: flex; gap: 6px; align-items: center; }
 .inline-add-ticket wa-input { flex: 1; min-width: 0; }
 .inline-add-ticket wa-select { width: 96px; flex: none; }
+.sprint-page .queue-group .mono { text-transform: none; letter-spacing: 0; }

@@ -426,7 +426,7 @@ const NO_VALUE = "__none";
 /** The Sprint Board fields (Sprint Board spec "ช่องใหม่บน Ticket"): each may be empty. */
 function sprintFields(t: Ticket): string {
   const pick = (field: string, label: string, value: string | null, choices: [string, string][]) =>
-    `<wa-select size="s" class="dw-control dw-narrow sr-label" label="${label}" data-tfield="${field}" value="${value ? optionValue(value) : NO_VALUE}">
+    `<wa-select size="s" class="dw-control ${field === "sprint" ? "" : "dw-narrow "}sr-label" label="${label}" data-tfield="${field}" value="${value ? optionValue(value) : NO_VALUE}">
       <wa-option value="${NO_VALUE}">ไม่มี</wa-option>
       ${choices.map(([v, l]) => `<wa-option value="${optionValue(v)}">${esc(l)}</wa-option>`).join("")}
     </wa-select>`;
@@ -436,7 +436,7 @@ function sprintFields(t: Ticket): string {
   if (t.sprint && !sprints.some((s) => s.id === t.sprint!.id)) sprintChoices.push([String(t.sprint.id), t.sprint.name]);
   const release = (kind: ReleaseKind, field: "uatRelease" | "prodRelease", label: string, placeholder: string) =>
     `<span class="dw-release">
-      <wa-input size="s" class="dw-control code-input sr-label" label="${label}" data-tfield="${field}" value="${esc(t[field] ?? "")}" placeholder="${placeholder}" autocomplete="off"></wa-input>
+      <wa-input size="s" class="dw-control dw-release-input sr-label" label="${label}" data-tfield="${field}" value="${esc(t[field] ?? "")}" placeholder="${placeholder}" autocomplete="off"></wa-input>
       <wa-button size="xs" appearance="outlined" data-dw-release="${kind}" title="เติมรอบถัดไปของวันนี้">รอบใหม่วันนี้</wa-button>
     </span>`;
   return `

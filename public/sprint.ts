@@ -551,7 +551,7 @@ async function moveUat() {
   const moved = await formDialog(
     `ย้าย ${refs.length} ใบไปรอบ UAT`,
     `<p class="small mono">${esc(refs.join(", "))}</p>
-     <wa-input name="to" label="รอบ UAT (uat-YYYY.MM.DD-N · เว้นว่าง = ถอดรอบ UAT)" value="${esc(rounds[0] ?? fresh)}" autocomplete="off" class="code-input"></wa-input>
+     <wa-input name="to" label="รอบ UAT (uat-YYYY.MM.DD-N · เว้นว่าง = ถอดรอบ UAT)" value="${esc(rounds[0] ?? fresh)}" autocomplete="off" class="dw-release-input"></wa-input>
      <div class="row">
        <wa-button size="s" appearance="outlined" data-uat-fresh="${esc(fresh)}">รอบใหม่วันนี้ (${esc(fresh)})</wa-button>
        ${rounds.slice(0, 4).map((r) => `<wa-button size="s" appearance="plain" data-uat-fresh="${esc(r)}">${esc(r)}</wa-button>`).join("")}
