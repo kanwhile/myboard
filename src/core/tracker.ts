@@ -15,7 +15,7 @@ import {
   type TicketPr,
   type TicketStatus,
 } from "./domain.ts";
-import type { WorkReport } from "./tickets.ts";
+import { CARD_FIELDS, cardFieldPatch, type WorkReport } from "./tickets.ts";
 import type { Agent } from "./agent-domain.ts";
 import { UAT } from "./request-domain.ts";
 import { parseOptions } from "./write-back.ts";
@@ -86,12 +86,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
       throw new BoardError("invalid", `set_card_fields ไม่รับ ${extra.join(", ")} (รับ: ${CARD_FIELDS.join(", ")}) — เปลี่ยนสถานะใช้ set_card_status`);
     }
     const before = board.getTicket(requireRef(ref));
-    const patch: Record<string, unknown> = {};
-    for (const key of CARD_FIELDS) {
-      if (input[key] === undefined) continue;
-      if (key === "assignee") patch.by = input.assignee === null ? "" : text(input.assignee, "assignee", 200);
-      else patch[key] = input[key];
-    }
+    const patch = cardFieldPatch(input);
     if (Object.keys(patch).length === 0) throw new BoardError("invalid", `ส่งอย่างน้อยหนึ่งช่อง: ${CARD_FIELDS.join(", ")}`);
     const after = desk.updateTicketAs(agent, before.ref, patch);
     return { card: board.getTicket(after.ref) };
@@ -513,9 +508,6 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
 }
 
 const MAX_SECTION_BODY = 4000;
-
-/** What `set_card_fields` may set; `assignee` is the Ticket's `by`. */
-const CARD_FIELDS = ["sprint", "uatRelease", "prodRelease", "severity", "type", "assignee"] as const;
 
 /** `source` of the decision todos filed from a write-back. */
 const DECISION_SOURCES = [`## ${SECTION.question}`, `## ${SECTION.ownerDecision}`];

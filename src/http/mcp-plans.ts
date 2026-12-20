@@ -1,5 +1,5 @@
-import { PRIORITIES, SEVERITIES, TICKET_TYPES } from "../core/domain.ts";
-import { sprintArg } from "./mcp-tracker.ts";
+import { PRIORITIES } from "../core/domain.ts";
+import { cardFieldProperties } from "./mcp-tracker.ts";
 import type { ToolDef } from "./mcp.ts";
 
 /** MCP tools for the planner (OpenBot): send a แผน, read the owner's comment, send a revision. */
@@ -17,12 +17,7 @@ const ticketSchema = (withRef: boolean) => ({
       items: { anyOf: [{ type: "string" }, { type: "integer", minimum: 1 }] },
       description: "ref ของ Ticket ที่มีอยู่ (เช่น PAY-GW-3) หรือตัวเลขลำดับ (เริ่มที่ 1) ของ Ticket ก่อนหน้าในรายการนี้",
     },
-    sprint: { ...sprintArg("Sprint ที่ยังไม่ปิด"), type: ["string", "integer", "null"] },
-    uatRelease: { type: ["string", "null"], description: "รอบ UAT เช่น uat-2026.12.20-1" },
-    prodRelease: { type: ["string", "null"], description: "รอบ Prod เช่น v2026.12.21-1" },
-    severity: { type: ["string", "null"], enum: [...SEVERITIES, null] },
-    type: { type: ["string", "null"], enum: [...TICKET_TYPES, null] },
-    assignee: { type: ["string", "null"], description: "ผู้รับงาน (คนหรือชื่อ Agent) — ไม่ใส่ = ว่าง" },
+    ...cardFieldProperties,
   },
   required: ["title"],
   additionalProperties: false,

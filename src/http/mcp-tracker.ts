@@ -1,4 +1,5 @@
 import { PICK_STEPS, PR_STATES, SEVERITIES, TICKET_STATUSES, TICKET_TYPES, isImageType } from "../core/domain.ts";
+import type { CARD_FIELDS } from "../core/tickets.ts";
 import type { ToolDef } from "./mcp.ts";
 
 /** A Sprint as an Agent names it. */
@@ -6,6 +7,16 @@ export const sprintArg = (what: string) => ({
   type: ["string", "integer"],
   description: `${what}: id, ชื่อ Sprint ตรงทั้งคำ หรือ "current" (Sprint ปัจจุบัน)`,
 });
+
+/** The schema of each of CARD_FIELDS, for set_card_fields and the Tickets of a แผน; null clears one. */
+export const cardFieldProperties = {
+  sprint: { ...sprintArg("Sprint ที่ยังไม่ปิด"), type: ["string", "integer", "null"] },
+  uatRelease: { type: ["string", "null"], description: "รอบ UAT เช่น uat-2026.12.20-1" },
+  prodRelease: { type: ["string", "null"], description: "รอบ Prod เช่น v2026.12.21-1" },
+  severity: { type: ["string", "null"], enum: [...SEVERITIES, null] },
+  type: { type: ["string", "null"], enum: [...TICKET_TYPES, null] },
+  assignee: { type: ["string", "null"], description: "ผู้รับงาน (คนหรือชื่อ Agent) — null = ว่าง" },
+} satisfies Record<(typeof CARD_FIELDS)[number], object>;
 
 /**
  * MCP tools of the `devboard` tracker (the five actions of trackers.md plus
@@ -47,12 +58,7 @@ export const TRACKER_TOOLS: ToolDef[] = [
       type: "object",
       properties: {
         ref: refArg,
-        sprint: { ...sprintArg("Sprint ที่ยังไม่ปิด"), type: ["string", "integer", "null"] },
-        uatRelease: { type: ["string", "null"], description: "รอบ UAT เช่น uat-2026.12.20-1" },
-        prodRelease: { type: ["string", "null"], description: "รอบ Prod เช่น v2026.12.21-1" },
-        severity: { type: ["string", "null"], enum: [...SEVERITIES, null] },
-        type: { type: ["string", "null"], enum: [...TICKET_TYPES, null] },
-        assignee: { type: ["string", "null"], description: "ผู้รับงาน (คนหรือชื่อ Agent)" },
+        ...cardFieldProperties,
       },
       required: ["ref"],
       additionalProperties: false,

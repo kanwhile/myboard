@@ -52,6 +52,29 @@ export type TicketInput = {
 
 export type TicketPatch = Partial<TicketInput>;
 
+/**
+ * The Sprint Board fields an Agent sets by name (create_plan, revise_plan,
+ * set_card_fields). `assignee` is the Ticket's `by`; see `cardFieldPatch`.
+ */
+export const CARD_FIELDS = ["sprint", "uatRelease", "prodRelease", "severity", "type", "assignee"] as const;
+
+/**
+ * The patch for the CARD_FIELDS present in `input`: `assignee` becomes `by`
+ * (null clears it), the rest pass through for `fieldColumns` to check.
+ * `label` prefixes the field name in errors, e.g. `tickets[0].`.
+ */
+export function cardFieldPatch(input: Record<string, unknown>, label = ""): TicketPatch {
+  const patch: Record<string, unknown> = {};
+  for (const key of CARD_FIELDS) {
+    if (input[key] === undefined) continue;
+    if (key === "assignee") patch.by = optionalText(input.assignee, `${label}assignee`, MAX_ASSIGNEE);
+    else patch[key] = input[key];
+  }
+  return patch as TicketPatch;
+}
+
+const MAX_ASSIGNEE = 200;
+
 /** The Sprint Board fields of a Ticket, as columns, for the ones present in `input` (null clears). */
 type FieldColumns = {
   sprint_id?: number | null;
