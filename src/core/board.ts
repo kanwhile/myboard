@@ -377,6 +377,14 @@ export function createBoard(
     /** The owner's "ย้ายไปรอบ…" on the UAT Release view: many Tickets to one รอบ UAT. */
     moveTicketsToUatRelease: (body: { refs?: unknown; to?: unknown }) =>
       tickets.moveToUatRelease(body).map((t) => ticketChanged("ticket.updated", t)),
+    /** A renamed Sprint: its Tickets show the Sprint's name, so push each again. */
+    republishSprintTickets: (sprintId: number) => {
+      const refs = db.query("SELECT ref FROM tickets WHERE sprint_id = ? ORDER BY id").all(sprintId) as { ref: string }[];
+      for (const { ref } of refs) {
+        const ticket = tickets.getTicket(ref);
+        changes.publish({ type: "ticket.updated", project: ticket.project, data: ticket });
+      }
+    },
     /** Only through `sprints.close`, which records the Activity. */
     moveUnfinishedOutOfSprint: (sprintId: number, to: number | null) => {
       const refs = tickets.moveUnfinishedOutOfSprint(sprintId, to);

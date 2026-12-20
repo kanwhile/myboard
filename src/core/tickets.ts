@@ -603,6 +603,7 @@ export function fieldChanges(before: Ticket, after: Ticket): string[] {
   return lines;
 }
 
+/** A Sprint Board field is cleared by null or "" (an emptied input on the page sends ""). */
 function cleared(value: unknown): boolean {
   return value === null || value === "";
 }

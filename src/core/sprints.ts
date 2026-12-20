@@ -64,13 +64,7 @@ export function createSprints(db: Database, board: Board, desk: AgentDesk, now: 
     const sprint = get(row.id);
     if (name !== row.name) desk.recordActivity({ text: `เปลี่ยนชื่อ ${row.name} เป็น ${sprint.name}` });
     if (start !== row.start_date || end !== row.end_date) desk.recordActivity({ text: `${sprint.name}: ${start} – ${end}` });
-    // Tickets show their Sprint's name.
-    if (name !== row.name) {
-      for (const ref of refsIn(row.id)) {
-        const ticket = board.getTicket(ref);
-        board.changes.publish({ type: "ticket.updated", project: ticket.project, data: ticket });
-      }
-    }
+    if (name !== row.name) board.republishSprintTickets(row.id);
     return publish(sprint);
   }
 
@@ -116,10 +110,6 @@ export function createSprints(db: Database, board: Board, desk: AgentDesk, now: 
   function byId(id: unknown): SprintRow {
     if (isSprintId(id)) return findSprintRow(db, id);
     throw new BoardError("invalid", "id ของ Sprint ต้องเป็นตัวเลข");
-  }
-
-  function refsIn(sprintId: number): string[] {
-    return (db.query("SELECT ref FROM tickets WHERE sprint_id = ? ORDER BY id").all(sprintId) as { ref: string }[]).map((r) => r.ref);
   }
 
   function requireFreeName(name: string, self: number | null) {
