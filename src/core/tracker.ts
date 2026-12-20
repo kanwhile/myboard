@@ -73,7 +73,7 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
     const code = given(project) ? String(project) : null;
     let sprintId: number | null = null;
     if (given(filters.sprint)) {
-      const sprint = filters.sprint === "current" ? board.currentSprint() : board.findSprint(filters.sprint);
+      const sprint = String(filters.sprint).trim() === "current" ? board.currentSprint() : board.findSprint(filters.sprint);
       if (!sprint) return [];
       sprintId = sprint.id;
     }

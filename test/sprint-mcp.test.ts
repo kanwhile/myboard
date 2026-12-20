@@ -185,6 +185,7 @@ describe("list_cards filters", () => {
     const { token } = await setup();
     await addTicket("POS");
     expect((await tool(token, "list_cards", { status: "queued", sprint: "current" })).cards).toEqual([]);
+    expect((await tool(token, "list_cards", { status: "queued", sprint: " current " })).cards).toEqual([]);
   });
 });
 
