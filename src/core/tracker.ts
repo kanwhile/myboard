@@ -1,4 +1,4 @@
-import { BoardError, type Board } from "./board.ts";
+import { BoardError, hasValue, type Board, type RawTicketFilter } from "./board.ts";
 import type { AgentDesk } from "./agents.ts";
 import type { Inbox } from "./inbox.ts";
 import {
@@ -9,7 +9,6 @@ import {
   prNeedsFix,
   SECTION,
   TICKET_STATUSES,
-  TICKET_TYPES,
   type QueueView,
   type ReviewNext,
   type Ticket,
@@ -68,22 +67,10 @@ export function createTracker(board: Board, desk: AgentDesk, inbox: Inbox, canno
    * Optional filters: `sprint` (id, exact name or "current"; "current" with no active
    * Sprint lists nothing), `assignee` (the whole name, any case) and `type`.
    */
-  function listCards(status: unknown, project?: unknown, filters: { sprint?: unknown; assignee?: unknown; type?: unknown } = {}): Ticket[] {
+  function listCards(status: unknown, project?: unknown, filters: RawTicketFilter = {}): Ticket[] {
     const s = oneOf(status, TICKET_STATUSES, "status");
-    const code = given(project) ? String(project) : null;
-    let sprintId: number | null = null;
-    if (given(filters.sprint)) {
-      const sprint = String(filters.sprint).trim() === "current" ? board.currentSprint() : board.findSprint(filters.sprint);
-      if (!sprint) return [];
-      sprintId = sprint.id;
-    }
-    const type = given(filters.type) ? oneOf(filters.type, TICKET_TYPES, "type") : null;
-    const assignee = given(filters.assignee) ? text(filters.assignee, "assignee", 200).toLowerCase() : null;
-    const cards = board
-      .listTicketsByStatus(s, code)
-      .filter((t) => sprintId === null || t.sprint?.id === sprintId)
-      .filter((t) => type === null || t.type === type)
-      .filter((t) => assignee === null || t.by.toLowerCase() === assignee);
+    const code = hasValue(project) ? String(project) : null;
+    const cards = board.filterTickets(board.listTicketsByStatus(s, code), filters, { none: false });
     return s === "queued" ? cards.filter((t) => !t.blocked) : cards;
   }
 
@@ -529,10 +516,6 @@ const MAX_SECTION_BODY = 4000;
 
 /** What `set_card_fields` may set; `assignee` is the Ticket's `by`. */
 const CARD_FIELDS = ["sprint", "uatRelease", "prodRelease", "severity", "type", "assignee"] as const;
-
-function given(value: unknown): boolean {
-  return value !== undefined && value !== null && value !== "";
-}
 
 /** `source` of the decision todos filed from a write-back. */
 const DECISION_SOURCES = [`## ${SECTION.question}`, `## ${SECTION.ownerDecision}`];

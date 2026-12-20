@@ -15,11 +15,11 @@ import {
   type Phase,
   type Project,
   type ProjectFilter,
-  type Sprint,
   type Ticket,
+  type TicketType,
 } from "./domain.ts";
 import { createTicketRules } from "./tickets.ts";
-import { currentSprintRow, findSprintRow, toSprint } from "./sprint-lookup.ts";
+import { currentSprintRow, findSprintRow } from "./sprint-lookup.ts";
 import { OFFLINE_AFTER_MS } from "./runner-protocol.ts";
 import { createAttachmentRules } from "./attachments.ts";
 import { createChangeFeed, type ChangeFeed } from "./changes.ts";
@@ -79,6 +79,22 @@ type ProjectRow = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Ticket list filters as the owner or an Agent sends them; see `readTicketFilter`. */
+export type RawTicketFilter = { sprint?: unknown; type?: unknown; assignee?: unknown };
+
+/** A read Ticket filter: a field left out keeps every Ticket, null keeps those without one. */
+type TicketFilter = { sprint?: number | null; type?: TicketType | null; assignee?: string | null };
+
+/** A filter value was sent: not absent, null or blank. */
+export function hasValue(value: unknown): boolean {
+  return value !== undefined && value !== null && String(value).trim() !== "";
+}
+
+function filterText(value: unknown, field: string): string {
+  if (typeof value !== "string") throw new BoardError("invalid", `${field} ต้องเป็นข้อความ`);
+  return value.trim();
+}
 
 /**
  * Where the board writes the owner's edits so they show in the ระบบ's Activity.
@@ -275,38 +291,56 @@ export function createBoard(
   }
 
   /**
-   * The หน้า Sprint's list: every Ticket of every ระบบ in board order
-   * (`compareBoardOrder`). Filters, each optional: `project` (code), `sprint`
-   * (id, exact name, "current" or "none"; "current" with no active Sprint lists
-   * nothing), `type` (a Type or "none"), `assignee` (the whole name in any case, or "none").
+   * Read the sprint / type / assignee filters of a Ticket list; a blank one keeps
+   * every Ticket. `sprint` is an id, exact name or "current"; `assignee` is the
+   * whole name in any case. With `none` (the REST), "none" keeps the Tickets
+   * without that field. Returns null when nothing can match: "current" while no
+   * Sprint is active.
    */
-  function listBoardTickets(filter: { project?: string | null; sprint?: string | null; type?: string | null; assignee?: string | null }): Ticket[] {
-    const has = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "";
-    let sprint: number | null | undefined; // undefined = any, null = none
-    if (has(filter.sprint)) {
-      const ref = filter.sprint.trim();
-      if (ref === "none") sprint = null;
+  function readTicketFilter(raw: RawTicketFilter, opts: { none: boolean }): TicketFilter | null {
+    const out: TicketFilter = {};
+    const none = (v: string) => opts.none && v === "none";
+    if (hasValue(raw.sprint)) {
+      const ref = String(raw.sprint).trim();
+      if (none(ref)) out.sprint = null;
       else if (ref === "current") {
         const row = currentSprintRow(db);
-        if (!row) return [];
-        sprint = row.id;
-      } else sprint = findSprintRow(db, ref).id;
+        if (!row) return null;
+        out.sprint = row.id;
+      } else out.sprint = findSprintRow(db, ref).id;
     }
-    let type: string | null | undefined;
-    if (has(filter.type)) {
-      type = filter.type.trim();
-      if (type === "none") type = null;
-      else if (!(TICKET_TYPES as readonly string[]).includes(type)) {
-        throw new BoardError("invalid", `type ต้องเป็นหนึ่งใน ${TICKET_TYPES.join(", ")} หรือ none`);
-      }
+    if (hasValue(raw.type)) {
+      const type = filterText(raw.type, "type");
+      if (none(type)) out.type = null;
+      else if ((TICKET_TYPES as readonly string[]).includes(type)) out.type = type as TicketType;
+      else throw new BoardError("invalid", `type ต้องเป็นหนึ่งใน ${TICKET_TYPES.join(", ")}${opts.none ? " หรือ none" : ""}`);
     }
-    const assignee = has(filter.assignee) ? filter.assignee.trim().toLowerCase() : undefined;
-    return tickets
-      .listAll(has(filter.project) ? filter.project.trim() : null)
-      .filter((t) => sprint === undefined || (t.sprint?.id ?? null) === sprint)
-      .filter((t) => type === undefined || t.type === type)
-      .filter((t) => assignee === undefined || (assignee === "none" ? t.by === "" : t.by.toLowerCase() === assignee))
-      .sort(compareBoardOrder);
+    if (hasValue(raw.assignee)) {
+      const assignee = filterText(raw.assignee, "assignee");
+      out.assignee = none(assignee) ? null : assignee.toLowerCase();
+    }
+    return out;
+  }
+
+  /** `list` cut down to what `raw` asks for (see `readTicketFilter`), in the order given. */
+  function filterTickets(list: Ticket[], raw: RawTicketFilter, opts: { none: boolean }): Ticket[] {
+    const f = readTicketFilter(raw, opts);
+    if (!f) return [];
+    return list.filter(
+      (t) =>
+        (f.sprint === undefined || (t.sprint?.id ?? null) === f.sprint) &&
+        (f.type === undefined || t.type === f.type) &&
+        (f.assignee === undefined || (f.assignee === null ? t.by === "" : t.by.toLowerCase() === f.assignee)),
+    );
+  }
+
+  /**
+   * The หน้า Sprint's list: every Ticket of every ระบบ (or `project`) in board
+   * order (`compareBoardOrder`), through `filterTickets` with "none" allowed.
+   */
+  function listBoardTickets(filter: RawTicketFilter & { project?: string | null }): Ticket[] {
+    const code = hasValue(filter.project) ? String(filter.project).trim() : null;
+    return filterTickets(tickets.listAll(code), filter, { none: true }).sort(compareBoardOrder);
   }
 
   /** A Ticket write also moves its ระบบ (progress, "อัปเดตล่าสุด"); push both. */
@@ -326,6 +360,7 @@ export function createBoard(
     listTickets: tickets.listTickets,
     listTicketsByStatus: tickets.listByStatus,
     listBoardTickets,
+    filterTickets,
     getTicket: tickets.getTicket,
     createTicket: (...args: Parameters<typeof tickets.createTicket>) =>
       ticketChanged("ticket.created", tickets.createTicket(...args)),
@@ -347,12 +382,6 @@ export function createBoard(
       const refs = tickets.moveUnfinishedOutOfSprint(sprintId, to);
       for (const ref of refs) ticketChanged("ticket.updated", tickets.getTicket(ref));
       return refs;
-    },
-    /** A Sprint by id, exact name or "current" (`not-found` if none); see sprint-lookup.ts. */
-    findSprint: (ref: unknown): Sprint => toSprint(findSprintRow(db, ref)),
-    currentSprint: (): Sprint | null => {
-      const row = currentSprintRow(db);
-      return row ? toSprint(row) : null;
     },
     setTicketAgent: tickets.setAgent,
     ticketAgent: tickets.agentOf,
