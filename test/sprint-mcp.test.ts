@@ -186,3 +186,58 @@ describe("list_cards filters", () => {
     expect((await tool(token, "list_cards", { status: "queued", sprint: "current" })).cards).toEqual([]);
   });
 });
+
+describe("plans carry the new fields", () => {
+  test("create_plan and revise_plan set Sprint, releases, Severity, Type and Assignee on drafts", async () => {
+    const { token } = await setup();
+    const s = await createSprint({ name: "Sprint 5", start: "2026-12-21", end: "2026-12-27" });
+    await board.post(`/api/sprints/${s.id}/start`, {});
+
+    const { plan } = await tool(token, "create_plan", {
+      project: "POS",
+      title: "บั๊กหน้าเงินสด",
+      tickets: [
+        {
+          title: "ปัดเศษผิด",
+          type: "Bug",
+          severity: "High",
+          sprint: "current",
+          uatRelease: "uat-2026.12.22-1",
+          prodRelease: "v2026.12.23-1",
+          assignee: "Claude Code",
+        },
+        { title: "เขียนคู่มือ", type: "Docs" },
+      ],
+    });
+    expect(plan.tickets[0]).toMatchObject({
+      status: "draft",
+      type: "Bug",
+      severity: "High",
+      sprint: { id: s.id, name: "Sprint 5" },
+      uatRelease: "uat-2026.12.22-1",
+      prodRelease: "v2026.12.23-1",
+      by: "Claude Code",
+    });
+    expect(plan.tickets[1]).toMatchObject({ type: "Docs", severity: null, sprint: null, by: "" });
+
+    await board.post(`/api/plans/${plan.id}/send-back`, { comment: "ไม่ต้องใส่ Sprint" });
+    const revised = (
+      await tool(token, "revise_plan", {
+        planId: plan.id,
+        tickets: [{ ref: plan.tickets[0].ref, title: "ปัดเศษผิด", sprint: null, severity: "Critical", assignee: null }],
+      })
+    ).plan;
+    expect(revised.tickets[0]).toMatchObject({ sprint: null, severity: "Critical", type: "Bug", by: "" });
+  });
+
+  test("a bad field in a plan refuses the whole plan", async () => {
+    const { token } = await setup();
+    const err = await toolError(token, "create_plan", {
+      project: "POS",
+      title: "x",
+      tickets: [{ title: "a" }, { title: "b", uatRelease: "uat-2026.12.32-1" }],
+    });
+    expect(err.kind).toBe("invalid");
+    expect((await (await board.get("/api/projects/POS/tickets")).json()).tickets).toEqual([]);
+  });
+});
